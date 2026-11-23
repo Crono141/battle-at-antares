@@ -1229,6 +1229,148 @@ namespace antares::commands::internal {
             out.Int("industry", MOX::colony[c].production[ECON_INDUSTRY]);
         }
 
+        // A colony's numbers that a building can change, as the colony calculation gives them.
+        struct s_colony_numbers {
+            int64_t max_population;
+            int64_t growth;
+            int64_t food; // after the colonists eat
+            int64_t industry; // after the industry Cybernetic and Android colonists use (as the build time)
+            int64_t research;
+            int64_t morale; // percent
+            int64_t income; // after building upkeep
+        };
+
+        s_colony_numbers Colony_Numbers(int16_t c) {
+            s_colony* colony = &MOX::colony[c];
+            COLCALC::Pre_Import_Computing(colony);
+            COLCALC::Colony_Pop_Grows(colony);
+            s_colony_numbers n{};
+            n.max_population = COLCALC::Planet_Max_Population_For_Player(&MOX::planet[colony->planet], colony->owner);
+            for (int r = 0; r < 10; ++r) {
+                n.growth += colony->pop_growth[r];
+            }
+            n.food = (int64_t)colony->production[ECON_FOOD] - (uint8_t)colony->maintenance[ECON_FOOD];
+            n.industry = (int64_t)colony->production[ECON_INDUSTRY] - (uint8_t)colony->maintenance[ECON_INDUSTRY];
+            n.research = colony->production[ECON_RESEARCH];
+            n.income = (int64_t)colony->production[ECON_BC] - (uint8_t)colony->maintenance[ECON_BC];
+            n.morale = (int64_t)(int8_t)colony->morale * 5;
+            return n;
+        }
+
+        // The climates Terraforming can give the planet (ERICNET's completion: a barren planet in
+        // the middle orbit becomes tundra or desert at random).
+        std::vector<int8_t> Terraformed_Climates(int16_t p) {
+            const int8_t climate = (int8_t)MOX::planet[p].climate;
+            const auto& star = MOX::star[MOX::planet[p].star_index];
+            switch (climate) {
+                case PLANET_CLIMATE_BARREN:
+                    if (star.planet_index[0] == p || star.planet_index[1] == p) {
+                        return {PLANET_CLIMATE_DESERT};
+                    }
+                    if (star.planet_index[3] == p || star.planet_index[4] == p) {
+                        return {PLANET_CLIMATE_TUNDRA};
+                    }
+                    return {PLANET_CLIMATE_TUNDRA, PLANET_CLIMATE_DESERT};
+                case PLANET_CLIMATE_DESERT:
+                    return {PLANET_CLIMATE_ARID};
+                case PLANET_CLIMATE_TUNDRA:
+                    return {PLANET_CLIMATE_SWAMP};
+                case PLANET_CLIMATE_OCEAN:
+                case PLANET_CLIMATE_SWAMP:
+                case PLANET_CLIMATE_ARID:
+                    return {PLANET_CLIMATE_TERRAN};
+                default:
+                    return {};
+            }
+        }
+
+        void Add_Effect(s_out& list, const char* key, int64_t before, int64_t after) {
+            if (before == after) {
+                return;
+            }
+            s_out e = list.Append_Object();
+            e.Str("key", key);
+            e.Int("before", before);
+            e.Int("after", after);
+        }
+
+        // What a building, or Trade Goods or Housing in place of what's building now, would change at a colony, worked out by the colony calculation on the
+        // colony as it would be with it, then put back: {outcomes: [{climate?, effects: [{key,
+        // before, after}]}]}. More than one outcome when the result is random. The build pane asks
+        // on hover.
+        void Query_Building_Effects(int16_t, const s_args& args, s_out& out) {
+            if (!Have_Game(out)) {
+                return;
+            }
+            int64_t colony_id = -1;
+            int64_t id = -1;
+            if (!args.Int("colony", &colony_id) || !args.Int("item", &id) || id < INT16_MIN || id > INT16_MAX) {
+                out.Fail("bad_args", "colony: one of the player's colonies; item: a build item");
+                return;
+            }
+            if (!Player_Colony(colony_id, out)) {
+                return;
+            }
+            const int16_t c = (int16_t)colony_id;
+            out.Int("colony", c);
+            out.Int("item", id);
+            s_out outcomes = out.Add_List("outcomes");
+            const bool instead = id == COLONY_PRODUCTION_TRADE_GOODS || id == COLONY_PRODUCTION_HOUSING; // in place of what's building
+            if ((!instead && (id <= BUILDING_NO_BUILDING || id >= BUILDING_COUNT)) || MOX::colony[c].outpost_flag != 0) {
+                return;
+            }
+            const int16_t p = MOX::colony[c].planet;
+            const s_colony saved_colony = MOX::colony[c];
+            const s_planet_data saved_planet = MOX::planet[p];
+            const s_colony_numbers before = Colony_Numbers(c);
+
+            // Each outcome: a climate to give the planet (-1: none), applied with the building.
+            std::vector<int8_t> climates{-1};
+            if (id == BUILDING_TERRAFORMING) {
+                climates = Terraformed_Climates(p);
+            } else if (id == BUILDING_GAIA_TRANSFORMATION) {
+                climates.clear();
+                if (MOX::planet[p].climate == PLANET_CLIMATE_TERRAN) {
+                    climates.push_back(PLANET_CLIMATE_GAIA);
+                }
+            }
+            for (int8_t climate : climates) {
+                s_planet_data& planet = MOX::planet[p];
+                if (climate >= 0) {
+                    planet.food_per_farmer += MOX::food_per_farmer_table[climate] - MOX::food_per_farmer_table[planet.climate];
+                    planet.climate = climate;
+                } else if (instead) {
+                    MOX::colony[c].producing[0] = (int16_t)id;
+                } else if (id == BUILDING_SOIL_ENRICHMENT) {
+                    planet.food_per_farmer += COLCALC::food_farmer_bonus.soil_enrichment;
+                } else {
+                    MOX::colony[c].buildings[id] = 1;
+                }
+                const s_colony_numbers after = Colony_Numbers(c);
+                MOX::colony[c] = saved_colony;
+                MOX::planet[p] = saved_planet;
+
+                s_out outcome = outcomes.Append_Object();
+                if (climate >= 0) {
+                    outcome.Int("climate_before", saved_planet.climate);
+                    outcome.Int("climate", climate);
+                    outcome.Str("climate_before_name", Utf8(MOX::planet_climate_string[saved_planet.climate], 40));
+                    outcome.Str("climate_name", Utf8(MOX::planet_climate_string[climate], 40));
+                }
+                s_out effects = outcome.Add_List("effects");
+                Add_Effect(effects, "morale", before.morale, after.morale);
+                Add_Effect(effects, "max_population", before.max_population, after.max_population);
+                Add_Effect(effects, "growth", before.growth, after.growth);
+                Add_Effect(effects, "food", before.food, after.food);
+                Add_Effect(effects, "industry", before.industry, after.industry);
+                Add_Effect(effects, "research", before.research, after.research);
+                Add_Effect(effects, "income", before.income, after.income);
+            }
+            // The "before" pass recomputed the colony in place too.
+            MOX::colony[c] = saved_colony;
+            MOX::planet[p] = saved_planet;
+        }
+
         void Query_Build_Options(int16_t, const s_args& args, s_out& out) {
             if (!Have_Game(out)) {
                 return;
@@ -1513,6 +1655,7 @@ namespace antares::commands::internal {
         table->push_back({"set_occupation", e_kind::command, galaxy, 0, "colony, annihilate", Set_Occupation});
         table->push_back({"build_options", e_kind::query, ANY_SCREEN, 1, "colony", Query_Build_Options});
         table->push_back({"build_turns", e_kind::query, ANY_SCREEN, 1, "colony, item", Query_Build_Turns});
+        table->push_back({"building_effects", e_kind::query, ANY_SCREEN, 1, "colony, item", Query_Building_Effects});
         table->push_back({"build_commit", e_kind::command, galaxy, 0, "colony, edits [{add, repeat} / {delete} / {move} / {refit, design}], auto", Build_Commit});
     }
 

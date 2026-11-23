@@ -69,6 +69,8 @@ func _ready() -> void:
 	$Box/Buttons/Cancel.pressed.connect(cancel)
 	$Box/Buttons/Ok.pressed.connect(_ok)
 	tabs_refit.toggled.connect(func(_on: bool): _show_items())
+	var bar := detail_scroll.get_v_scroll_bar()
+	bar.visibility_changed.connect(func(): get_tree().call_group(&"build_detail_gap", "set_visible", bar.visible))
 	preload("../themes.gd").glowing(tabs_refit)
 	for b: Button in [auto_button, repeat_button]:
 		preload("../themes.gd").glowing(b)
@@ -885,15 +887,111 @@ func _show_turns(result: Dictionary) -> void:
 	if not result.get("ok", false) or int(result.get("item", -1)) != _cost_item or int(result.get("colony", -1)) != colony_id \
 			or not is_instance_valid(_cost_label) or not result.has("turns"):
 		return
-	_cost_label.text = "Cost here %s · Build time %d" % [_thousands(int(result.cost)), int(result.turns)]
+	_cost_label.text = _thousands(int(result.cost))
 	_cost_label.set_meta("industry", int(result.get("industry", -1)))
+	if is_instance_valid(_turns_label):
+		_turns_label.text = str(int(result.turns))
 	if _names.has(_cost_item):
 		_names[_cost_item]["turns"] = int(result.turns)
+
+
+## The detail box's effect rows, and their item.
+var _effects_box: VBoxContainer
+var _effects_item := -1
+
+const EFFECT_GOOD := Color(0.45, 0.9, 0.45)
+const EFFECT_BAD := Color(1.0, 0.4, 0.35)
+## Each effect's label (food, industry and income: what the colony has left, as the build time
+## counts industry).
+const EFFECT_NAMES := {
+	"morale": "Morale",
+	"max_population": "Max population",
+	"growth": "Growth",
+	"food": "Net food",
+	"industry": "Net industry",
+	"research": "Research",
+	"income": "Net income (BC)",
+}
+
+
+## Whether the detail box asks building_effects for an item: buildings, Trade Goods (-2), Housing (-3).
+func _previews(item: Dictionary) -> bool:
+	if not item.has("id") or item.has("hull") or item.has("refit_cost"):
+		return false
+	var id := int(item.id)
+	return id > 0 or id == -2 or id == -3
+
+
+## The building_effects answer: a row per number the item changes here (change, then before →
+## after), under the cost rows.
+func _show_effects(result: Dictionary) -> void:
+	if not result.get("ok", false) or int(result.get("item", -1)) != _effects_item or int(result.get("colony", -1)) != colony_id \
+			or not is_instance_valid(_effects_box):
+		return
+	var outcomes: Array = result.get("outcomes", [])
+	var rows := _effects_box
+	for i in outcomes.size():
+		var outcome: Dictionary = outcomes[i]
+		if outcome.has("climate"):
+			var prefix := "Climate" if outcomes.size() == 1 else ("One of:  " if i == 0 else "Or:  ")
+			rows.add_child(_effect_text("%s  %s → %s" % [prefix, outcome.climate_before_name, outcome.climate_name], null))
+		for e in outcome.get("effects", []):
+			rows.add_child(_effect_row(e))
+	_effects_box.visible = true
+
+
+func _effect_row(e: Dictionary) -> HBoxContainer:
+	var key := String(e.key)
+	var before := int(e.before)
+	var after := int(e.after)
+	var unit := "k/turn" if key == "growth" else ("%" if key == "morale" else "")
+	var row := HBoxContainer.new()
+	var name_label := _effect_text(String(EFFECT_NAMES.get(key, key.capitalize())), null)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	row.add_child(_effect_text("%+d%s" % [after - before, unit], EFFECT_GOOD if after > before else EFFECT_BAD))
+	var fmt := "%+d" if key in ["food", "income"] else "%d" # a surplus or a shortfall
+	var pct := "%" if key == "morale" else ""
+	var span := _effect_text(("  " + fmt + "%s → " + fmt + "%s") % [before, pct, after, pct], null)
+	span.theme_type_variation = &"Dim"
+	row.add_child(span)
+	_scroll_gap(row)
+	return row
+
+
+## A "name  value" row, the value right-aligned as the effect rows give theirs.
+func _value_row(name: String, value: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var name_label := _effect_text(name, null)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	row.add_child(_effect_text(value, null))
+	_scroll_gap(row)
+	return row
+
+
+## Room between a row's right-aligned number and the detail box's scroll bar, while it shows.
+func _scroll_gap(row: HBoxContainer) -> void:
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 8
+	gap.visible = detail_scroll.get_v_scroll_bar().visible
+	gap.add_to_group(&"build_detail_gap")
+	row.add_child(gap)
+
+
+func _effect_text(text: String, color: Variant) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 15)
+	if color != null:
+		l.add_theme_color_override("font_color", color)
+	return l
 
 
 ## The detail box's cost line, and its item: the build time is asked for on each hover, at the
 ## colony's production now (owner, 2026-11-20: colonists moved with the pane open change it).
 var _cost_label: Label
+var _turns_label: Label
 var _cost_item := -1
 
 
@@ -910,7 +1008,10 @@ func smoke_show_ground_building() -> String:
 
 func _show_detail(item: Dictionary) -> void:
 	_cost_label = null
+	_turns_label = null
 	_cost_item = -1
+	_effects_box = null
+	_effects_item = -1
 	for child in detail.get_children():
 		detail.remove_child(child)
 		child.queue_free()
@@ -925,12 +1026,21 @@ func _show_detail(item: Dictionary) -> void:
 	name_label.theme_type_variation = &"Name"
 	name_label.text = String(item.get("name", ""))
 	detail.add_child(name_label)
-	var lines: Array = []
+	# The numbers at this colony, a row each: cost and build time, then what the item would change.
 	if item.has("refit_cost"):
-		lines.append("Refit cost %s" % _thousands(int(item.refit_cost)))
+		detail.add_child(_value_row("Refit cost (production)", _thousands(int(item.refit_cost))))
 	elif item.has("cost"):
-		lines.append("Cost here %s · Build time %d" % [_thousands(int(item.cost)), int(item.get("turns", 0))])
-	if int(item.get("upkeep", 0)) > 0:
+		var cost_row := _value_row("Cost here (production)", _thousands(int(item.cost)))
+		var turns_row := _value_row("Build time (turns)", str(int(item.get("turns", 0))))
+		detail.add_child(cost_row)
+		detail.add_child(turns_row)
+		if item.has("id"):
+			_cost_label = cost_row.get_child(1)
+			_turns_label = turns_row.get_child(1)
+			_cost_item = int(item.id)
+			command.emit({"verb": "query", "what": "build_turns", "colony": colony_id, "item": _cost_item, "_reply_to": "_show_turns"})
+	var lines: Array = []
+	if int(item.get("upkeep", 0)) > 0 and not _previews(item): # buildings: with the effects below
 		lines.append("Upkeep %d BC" % int(item.upkeep))
 	if item.has("hull"):
 		lines.append("%s · %s · %s" % [item.hull, item.shield, item.computer])
@@ -947,15 +1057,25 @@ func _show_detail(item: Dictionary) -> void:
 		l.text = lines[i]
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		detail.add_child(l)
-		if i == 0 and not item.has("refit_cost") and item.has("cost") and item.has("id"):
-			_cost_label = l
-			_cost_item = int(item.id)
-			command.emit({"verb": "query", "what": "build_turns", "colony": colony_id, "item": _cost_item, "_reply_to": "_show_turns"})
+	# What a building would change here, asked for on hover; filled in by _show_effects.
+	_effects_box = VBoxContainer.new()
+	_effects_box.visible = false
+	detail.add_child(_effects_box)
+	_effects_item = -1
+	if _previews(item):
+		_effects_item = int(item.id)
+		command.emit({"verb": "query", "what": "building_effects", "colony": colony_id, "item": _effects_item, "_reply_to": "_show_effects"})
 	var description := String(item.get("description", "")).strip_edges()
 	if description != "":
-		var gap := Control.new()
-		gap.custom_minimum_size.y = 6
-		detail.add_child(gap)
+		# The line between this colony's numbers and the game's help text.
+		var divider := HSeparator.new()
+		divider.add_theme_constant_override("separation", 10)
+		divider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var divider_row := HBoxContainer.new()
+		divider_row.add_theme_constant_override("separation", 0)
+		divider_row.add_child(divider)
+		_scroll_gap(divider_row)
+		detail.add_child(divider_row)
 		var d := Label.new()
 		d.text = description
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
