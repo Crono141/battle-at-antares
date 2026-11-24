@@ -1120,6 +1120,11 @@ namespace antares::commands::internal {
             if (COLBLDG::Colony_Production_Is_Building(id)) {
                 item.Int("upkeep", TECHDATA::buildings[id].maintenance);
             }
+            if (COLBLDG::Colony_Production_Is_Queued_Ship(id)) {
+                // A ship in the queue is a ship record of its own, its design copied into it.
+                Design_Parts(MOX::ship[COLBLDG::Colony_Production_Ship_Index(id)].d, item);
+                return;
+            }
             if (!COLBLDG::Colony_Production_Is_Ship_Design(id)) {
                 return;
             }
@@ -1284,6 +1289,11 @@ namespace antares::commands::internal {
                     break;
                 }
                 s_out q = queue.Append_Object();
+                if (COLBLDG::Colony_Production_Is_Queued_Ship(id)) {
+                    // No option has its id (the options offer the design): its own details.
+                    Build_Item(c, id, q);
+                    continue;
+                }
                 q.Int("id", id);
                 q.Str("name", Item_Name(MOX::colony[c], id));
                 if (id != COLONY_PRODUCTION_REPEAT) {
