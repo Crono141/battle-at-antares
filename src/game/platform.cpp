@@ -586,7 +586,7 @@ namespace platform {
                 case SDLK_ESCAPE: *translated_key_code = 0x011B; return true;
                 case SDLK_BACKSPACE: *translated_key_code = 0x0E08; return true;
                 case SDLK_TAB: *translated_key_code = 0x0F09; return true;
-                case SDLK_RETURN: *translated_key_code = 0x1C0D; return true;
+                case SDLK_RETURN: *translated_key_code = key::KEY_ENTER; return true;
                 case SDLK_PAGEUP: *translated_key_code = key::KEY_PAGE_UP; return true;
                 case SDLK_PAGEDOWN: *translated_key_code = key::KEY_PAGE_DOWN; return true;
                 case SDLK_END: *translated_key_code = 0x4FE0; return true;
@@ -727,7 +727,7 @@ namespace platform {
                 return;
             }
 
-            translated_key_code = key::Translate_Numeric_Keypad_Key(key_event.scancode, key_event.mod);
+            translated_key_code = key::Translate_Keypad_Key(key_event.scancode, key_event.mod);
             if (translated_key_code != 0 || Translate_Non_Character_Key(key_event.key, &translated_key_code)) {
                 Enqueue_Key_Input_Event(translated_key_code, scan_code);
                 return;
@@ -1400,6 +1400,32 @@ namespace platform {
         if (Exit_Requested()) {
             throw process_exit_requested{};
         }
+    }
+
+    int Show_Yes_No_Message(const char* title, const char* message) {
+        struct Dialog {
+            const char* title;
+            const char* message;
+            int choice = -1;
+            static void SDLCALL Show(void* data) {
+                auto& dialog = *static_cast<Dialog*>(data);
+                const SDL_MessageBoxButtonData buttons[] = {
+                    {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Yes"},
+                    {0, 0, "No"},
+                };
+                const SDL_MessageBoxData box = {SDL_MESSAGEBOX_INFORMATION,
+                    static_cast<SDL_Window*>(g_main_window), dialog.title, dialog.message, 2, buttons, nullptr};
+                if (!SDL_ShowMessageBox(&box, &dialog.choice)) {
+                    SDL_Log("Unable to show multiplayer disconnect prompt: %s", SDL_GetError());
+                    dialog.choice = -1;
+                }
+            }
+        } dialog{title, message};
+        if (!SDL_RunOnMainThread(Dialog::Show, &dialog, true)) {
+            return -1;
+        }
+        Check_Exit();
+        return dialog.choice;
     }
 
     void __cdecl Mark_Game_Thread_Exited() {

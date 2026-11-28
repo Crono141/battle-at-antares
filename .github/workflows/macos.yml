@@ -169,6 +169,7 @@ jobs:
             done
           done
           echo "$V" > "$R/version.txt"
+          [ -f WHATS-NEW.md ] && cp WHATS-NEW.md "$R/WHATS-NEW.md"  # shown once on the release's first start
           printf 'This file keeps saves, settings, packages and the copied Master of Orion II files in\n~/Library/Application Support/Battle at Antares, not in this app.\n' > "$R/user-folder"
           cp resources/icons/antares.icns "$R/antares.icns"
           cat > "$C/Info.plist" <<PLIST

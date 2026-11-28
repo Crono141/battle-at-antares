@@ -10,6 +10,7 @@
 #include "game/mainscr.h"
 #include "game/netmox.h"
 #include "game/netturn.h"
+#include "../fixtures/game_state.h"
 
 namespace MULTPLAY {
     extern void (*g_chat_box_input_loop_hook)();
@@ -20,6 +21,18 @@ namespace TEST_LUA_NETWORK {
     extern bool authority_allowed;
     extern int authority_calls;
     extern int32_t authority_host, authority_local;
+}
+
+namespace TEST_NETTURN_DROP {
+    extern int (*confirm_hook)(const char*);
+    extern void (*turn_hook)();
+    extern std::string prompt;
+    extern int16_t saved_slot;
+    extern int ended_for_player;
+    extern uint8_t saved_objectives[MAX_PLAYERS];
+    extern int32_t saved_stardate;
+    extern bool save_succeeds;
+    extern int uninit_calls;
 }
 
 namespace {
@@ -245,6 +258,37 @@ DOCTEST_TEST_CASE("returns no host for empty input") {
     DOCTEST_CHECK(NETTURN::Determine_Lowest_Active_Host_Player(static_cast<const s_player*>(nullptr), 0) == -1);
 }
 
+DOCTEST_TEST_CASE_FIXTURE(Network_Flags_Fixture_, "No during resolution saves the checkpoint with the human empire") {
+    using namespace TEST_NETTURN_DROP;
+    using test::s_saved_value;
+    s_saved_value silent(MULTPLAY::silent_player_drop);
+    s_saved_value confirm(confirm_hook);
+    s_saved_value simulate(turn_hook);
+    s_saved_value save_ok(save_succeeds);
+    s_saved_value stardate(MOX::stardate);
+    s_saved_value stars(MOX::NUM_STARS);
+    s_saved_value chat_hook(MULTPLAY::g_chat_box_input_loop_hook);
+    MULTPLAY::silent_player_drop = false;
+    save_succeeds = true;
+    MOX::NUM_STARS = 0;
+    MOX::NUM_PLAYERS = 2;
+    players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+    players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    NETMOX::net.num_connected_players = 2;
+    NETMOX::net.local_net_id = NETMOX::net.net_host_id = players[0].network_player_id;
+    NETMOX::net.host_active_player_id = -1;
+    MULTPLAY::g_chat_box_input_loop_hook = [] { NETMOX::net.sync_state = NET_SYNC_STATE_HOST_BEGIN_TURN; };
+    confirm_hook = [](const char*) { return 0; };
+    turn_hook = [] {
+        ++MOX::stardate;
+        NETMOX::Handle_Network_Player_Disconnected(1);
+    };
+    DOCTEST_CHECK_THROWS_AS(NETTURN::Host_Next_Turn(), netcode::session_lost);
+    DOCTEST_CHECK(saved_stardate == stardate.saved);
+    DOCTEST_CHECK(saved_objectives[1] == PLAYER_OBJECTIVE_HUMAN);
+    DOCTEST_CHECK(players[1].objectives == PLAYER_OBJECTIVE_HUMAN);
+}
+
 DOCTEST_TEST_CASE("client next turn preserves a payload that arrives before the final wait loop") {
     s_player players[2]{};
     s_leader_data leaders[MAX_LEADERS]{};
@@ -326,6 +370,103 @@ DOCTEST_TEST_CASE("Lua game data accepts only the elected sender with full decod
 }
 
 DOCTEST_TEST_SUITE("netmox disconnect recovery") {
+
+DOCTEST_TEST_CASE_FIXTURE(Network_Flags_Fixture_, "the turn host decides whether to autosave after a player disconnects") {
+    using namespace TEST_NETTURN_DROP;
+    test::s_saved_value silent(MULTPLAY::silent_player_drop);
+    test::s_saved_value confirm(confirm_hook);
+    test::s_saved_value save_ok(save_succeeds);
+
+    MOX::NUM_PLAYERS = 2;
+    NETMOX::net.net_host_id = players[0].network_player_id;
+    NETMOX::net.sync_state = NET_SYNC_STATE_READY;
+    NETMOX::net.num_connected_players = 2;
+    players[1].objectives = PLAYER_OBJECTIVE_HUMAN;
+    strlcpy(players[1].name, "Orion", sizeof(players[1].name));
+    prompt.clear();
+    saved_slot = -1;
+    ended_for_player = -1;
+    save_succeeds = true;
+    MULTPLAY::silent_player_drop = false;
+
+    bool leaves = false;
+    bool saves = false;
+    bool shows_prompt = true;
+    bool takes_over = true;
+    confirm_hook = [](const char*) -> int {
+        DOCTEST_CHECK(MOX::player[1].objectives == PLAYER_OBJECTIVE_HUMAN);
+        return 1;
+    };
+    DOCTEST_SUBCASE("Yes continues") {}
+    DOCTEST_SUBCASE("No autosaves and leaves") {
+        confirm_hook = [](const char*) -> int {
+            DOCTEST_CHECK(MOX::player[1].objectives == PLAYER_OBJECTIVE_HUMAN);
+            return 0;
+        };
+        leaves = saves = true;
+        takes_over = false;
+    }
+    DOCTEST_SUBCASE("a failed autosave does not leave") {
+        save_succeeds = false;
+        saves = true;
+        confirm_hook = [](const char* message) -> int {
+            DOCTEST_CHECK(MOX::player[1].objectives == PLAYER_OBJECTIVE_HUMAN);
+            if (saved_slot == 9) {
+                DOCTEST_CHECK(std::strstr(message, "Autosave failed") != nullptr);
+                return 1;
+            }
+            return 0;
+        };
+    }
+    DOCTEST_SUBCASE("silent mode skips the prompt") {
+        MULTPLAY::silent_player_drop = true;
+        shows_prompt = false;
+    }
+    DOCTEST_SUBCASE("a non-host does not prompt") {
+        MOX::NUM_PLAYERS = 3;
+        MOX::PLAYER_NUM = 2;
+        NETMOX::net.net_host_id = players[2].network_player_id;
+        players[0].objectives = PLAYER_OBJECTIVE_HUMAN;
+        shows_prompt = false;
+        takes_over = false;
+    }
+
+    bool saved_and_left = false;
+    try {
+        NETMOX::Handle_Network_Player_Disconnected(1);
+    } catch (const netcode::session_lost& ended) {
+        DOCTEST_CHECK(ended.reason == netcode::e_session_end_reason::local_save);
+        saved_and_left = true;
+    }
+    DOCTEST_CHECK(saved_and_left == leaves);
+    DOCTEST_CHECK((!prompt.empty()) == shows_prompt);
+    if (shows_prompt) {
+        DOCTEST_CHECK(prompt.find("Player Orion has disconnected") != std::string::npos);
+    }
+    DOCTEST_CHECK(saved_slot == (saves ? 9 : -1));
+    DOCTEST_CHECK(ended_for_player == (leaves ? 1 : -1));
+    if (saves) {
+        DOCTEST_CHECK(saved_objectives[1] == PLAYER_OBJECTIVE_HUMAN);
+    }
+    DOCTEST_CHECK(players[1].objectives == (takes_over ? PLAYER_OBJECTIVE_DIPLOMATIC : PLAYER_OBJECTIVE_HUMAN));
+    DOCTEST_CHECK(static_cast<int>(players[1].network_player_id) == (takes_over ? -1 : 101));
+}
+
+DOCTEST_TEST_CASE_FIXTURE(Network_Flags_Fixture_, "dropping the player currently supplying orders releases the host wait") {
+    MOX::NUM_PLAYERS = 3;
+    NETMOX::net.local_net_id = NETMOX::net.net_host_id = players[0].network_player_id;
+    NETMOX::net.num_connected_players = 3;
+    NETMOX::net.host_sync_counter = 1;
+    NETMOX::net.host_active_player_id = 1;
+    NETMOX::net.sync_state = NET_SYNC_STATE_HOST_RECEIVING_PLAYER_DATA;
+
+    NETMOX::Handle_Network_Player_Disconnected(1);
+
+    DOCTEST_CHECK(NETMOX::net.sync_state == NET_SYNC_STATE_HOST_WAITING_FOR_ORDERS);
+    DOCTEST_CHECK(NETMOX::net.host_active_player_id == -1);
+    DOCTEST_CHECK(NETMOX::net.host_orders_received_flags[1] == 1);
+    DOCTEST_CHECK(NETMOX::net.host_sync_counter == 2);
+}
 
 DOCTEST_TEST_CASE("client handles host disconnect when local player becomes recovery coordinator") {
     s_player players[3]{};

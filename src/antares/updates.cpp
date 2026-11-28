@@ -98,6 +98,90 @@ namespace antares::updates {
         }
     } // namespace
 
+    namespace {
+        // Inline markdown as plain text: **bold**, *em*, `code` marks dropped; [words](url) -> words.
+        std::string Plain_(const std::string& line) {
+            std::string out;
+            for (size_t i = 0; i < line.size(); ++i) {
+                const char c = line[i];
+                if (c == '*' || c == '`') continue;
+                if (c == '[') {
+                    const size_t close = line.find("](", i);
+                    const size_t end = close == std::string::npos ? std::string::npos : line.find(')', close);
+                    if (end != std::string::npos) {
+                        out += Plain_(line.substr(i + 1, close - i - 1));
+                        i = end;
+                        continue;
+                    }
+                }
+                out += c;
+            }
+            return out;
+        }
+
+        std::string Trim_(const std::string& text) {
+            const size_t a = text.find_first_not_of(" \t");
+            if (a == std::string::npos) return "";
+            return text.substr(a, text.find_last_not_of(" \t") - a + 1);
+        }
+    } // namespace
+
+    std::vector<s_note_block> Note_Blocks(const std::string& markdown) {
+        std::vector<s_note_block> blocks;
+        bool open = false; // the last block takes the next plain line (a wrapped paragraph or bullet)
+        size_t at = 0;
+        while (at <= markdown.size()) {
+            size_t end = markdown.find('\n', at);
+            if (end == std::string::npos) end = markdown.size();
+            std::string line = markdown.substr(at, end - at);
+            at = end + 1;
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const std::string trimmed = Trim_(line);
+            if (trimmed.empty()) {
+                open = false;
+                if (end == markdown.size()) break;
+                continue;
+            }
+            if (trimmed.rfind("# ", 0) == 0) {
+                blocks.push_back({NOTE_TITLE, Plain_(Trim_(trimmed.substr(2))), {}});
+                open = false;
+            } else if (trimmed[0] == '#') {
+                const size_t words = trimmed.find_first_not_of('#');
+                if (words != std::string::npos) blocks.push_back({NOTE_HEADING, Plain_(Trim_(trimmed.substr(words))), {}});
+                open = false;
+            } else if (trimmed[0] == '|') {
+                s_note_block row{NOTE_ROW, "", {}};
+                bool rule = true; // |---|---|
+                size_t from = 1;
+                while (from < trimmed.size()) {
+                    size_t bar = trimmed.find('|', from);
+                    if (bar == std::string::npos) bar = trimmed.size();
+                    const std::string cell = Trim_(trimmed.substr(from, bar - from));
+                    if (cell.find_first_not_of("-: ") != std::string::npos) rule = false;
+                    row.cells.push_back(Plain_(cell));
+                    from = bar + 1;
+                }
+                if (rule) {
+                    // The row above a |---| rule is the table's header: not an entry.
+                    if (!blocks.empty() && blocks.back().kind == NOTE_ROW) blocks.pop_back();
+                } else {
+                    blocks.push_back(row);
+                }
+                open = false;
+            } else if (trimmed.rfind("- ", 0) == 0 || trimmed.rfind("* ", 0) == 0) {
+                blocks.push_back({NOTE_BULLET, Plain_(Trim_(trimmed.substr(2))), {}});
+                open = true;
+            } else if (open && !blocks.empty()) {
+                blocks.back().text += " " + Plain_(trimmed);
+            } else {
+                blocks.push_back({NOTE_PARAGRAPH, Plain_(trimmed), {}});
+                open = true;
+            }
+            if (end == markdown.size()) break;
+        }
+        return blocks;
+    }
+
     bool Parse_Release(const std::string& json, s_release* release, std::string* error) {
         yyjson_doc* document = yyjson_read(json.data(), json.size(), 0);
         if (document == nullptr) {
@@ -109,7 +193,8 @@ namespace antares::updates {
         release->version = Str_(root, "tag_name");
         if (!release->version.empty() && (release->version[0] == 'v' || release->version[0] == 'V')) release->version.erase(0, 1);
         release->page_url = Str_(root, "html_url");
-        release->intro = Intro_(Str_(root, "body"));
+        release->notes = Str_(root, "body");
+        release->intro = Intro_(release->notes);
         yyjson_val* assets = yyjson_obj_get(root, "assets");
         size_t index, count;
         yyjson_val* asset;

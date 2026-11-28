@@ -10375,6 +10375,19 @@ func _smoke_map_is_the_games() -> bool:
 	return overlay.visible and _views.has("dialog") and _views.dialog.visible
 
 
+## Waits (at most 5 s) until the map's camera flight has landed and the zoom holds still.
+func _smoke_camera_settled() -> void:
+	var t := 0.0
+	var last := -1.0
+	while t < 5.0:
+		await get_tree().create_timer(0.1).timeout
+		t += 0.1
+		var now: float = galaxy.camera.zoom.x
+		if not (galaxy._flight != null and galaxy._flight.is_running()) and absf(now - last) < 0.0001:
+			return
+		last = now
+
+
 func _smoke_pan(shots: String) -> void:
 	# The scrim over the map: with `-skip-intro` the screens that hide it never run, so it is still
 	# up and swallows both pointer events and zooms (found 2026-11-26 while checking a trackpad fix:
@@ -10389,7 +10402,9 @@ func _smoke_pan(shots: String) -> void:
 	# factor. A middle zoom, so neither step is at its closest or furthest limit.
 	var gesture_middle: float = sqrt(galaxy.zoom_for_scale(galaxy.MIN_SCALE) * galaxy.furthest_zoom())
 	galaxy._fly(Vector2(float(galaxy.data.width), float(galaxy.data.height)) * 0.5, gesture_middle)
-	await get_tree().create_timer(0.6).timeout
+	# Until the flight lands, not a fixed time: it takes the camera-speed setting's time (on a
+	# slower setting the "before" was read mid-flight and a notch measured x1.9, 2026-11-28).
+	await _smoke_camera_settled()
 	var clear_at: Vector2 = _smoke_clear_map_point()
 	if clear_at == Vector2.ZERO:
 		await host.smoke_fail("no point on the map was free of the interface, so a gesture could not be aimed at it")
@@ -10400,7 +10415,7 @@ func _smoke_pan(shots: String) -> void:
 		return
 	var gesture_before: float = galaxy.camera.zoom.x
 	_smoke_pan_gesture(Vector2(0.0, -galaxy.PAN_NOTCH_DELTA), in_at)
-	await get_tree().create_timer(0.6).timeout
+	await _smoke_camera_settled()
 	var gesture_in: float = galaxy.camera.zoom.x
 	var in_factor: float = gesture_in / gesture_before
 	print("smoke: pan gesture zoom %.4f -> %.4f = x%.4f (a notch in; a wheel notch is x%.4f)" % [
@@ -10414,7 +10429,7 @@ func _smoke_pan(shots: String) -> void:
 		print("smoke: pan: one notch in measured; the checks after it were skipped, the game has a dialog up (%s)" % _smoke_map_is_the_games())
 		return
 	_smoke_pan_gesture(Vector2(0.0, galaxy.PAN_NOTCH_DELTA), out_at)
-	await get_tree().create_timer(0.6).timeout
+	await _smoke_camera_settled()
 	var out_factor: float = galaxy.camera.zoom.x / gesture_in
 	print("smoke: pan gesture zoom %.4f -> %.4f = x%.4f (a notch back out)" % [gesture_in, galaxy.camera.zoom.x, out_factor])
 	if absf(out_factor * galaxy.WHEEL_NOTCH_ZOOM - 1.0) > 0.01:
@@ -10427,7 +10442,8 @@ func _smoke_pan(shots: String) -> void:
 	var over_stars: Array = galaxy.data.get("stars", [])
 	if not over_stars.is_empty():
 		_on_star_clicked(int(over_stars[0].get("id", 0)))
-		await get_tree().create_timer(0.6).timeout
+		await get_tree().create_timer(0.3).timeout
+		await _smoke_camera_settled() # the system's flight lands first: else "must not move" saw it fly
 		var over_pane := _view("system_pane")
 		if over_pane.visible:
 			# A point of the pane that has one of its controls under the pointer: the map takes the
@@ -10451,6 +10467,7 @@ func _smoke_pan(shots: String) -> void:
 			if over == Vector2.ZERO:
 				print("smoke: pan: no point of the system pane had one of its controls under the pointer, so the over-a-pane check was skipped")
 			else:
+				await _smoke_camera_settled()
 				var over_zoom: float = galaxy.camera.zoom.x
 				_smoke_pan_gesture(Vector2(0.0, -galaxy.PAN_NOTCH_DELTA), over)
 				await get_tree().create_timer(0.4).timeout
