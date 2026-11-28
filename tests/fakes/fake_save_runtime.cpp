@@ -75,9 +75,10 @@ namespace LOADSAVE {
 } // namespace LOADSAVE
 
 namespace FILEDEF {
-    void __cdecl Save_Game(int16_t slot) {
+    bool __cdecl Save_Game(int16_t slot) { // bool since Redone 450575dd
         ++TEST_SAVE::saves;
         TEST_SAVE::last_slot = slot;
+        return true;
     }
     uint32_t __cdecl Load_Game(int16_t slot) {
         ++TEST_SAVE::loads;
