@@ -5,9 +5,10 @@ extends Control
 ## as one place.
 ##
 ## Art, best first (each optional; the view works with the game's own art alone):
-##   art/title/backdrop_wide.webp + .json  the scene widened to 21:9, no frame, no logo (derived
-##                                        from the game's art: written by Moo2Mods tools/titleart.py,
-##                                        git-ignored like the theme art)
+##   art/title/backdrop_wide.webp + .json  the scene at 32:9 (7680x2160), no frame, no logo: a
+##                                        Blender render of the original's station and fighters
+##                                        (installed by Moo2Mods tools/titleart.py, git-ignored like
+##                                        the theme art); inner_rect is the original's 4:3 picture
 ##   art/title/frame/                     the metal border in pieces (same tool), drawn round any
 ##                                        aspect ratio
 ##   title/logo.png                       the wordmark (our own art, committed)
