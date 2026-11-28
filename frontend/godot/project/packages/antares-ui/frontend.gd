@@ -7659,6 +7659,25 @@ func _smoke_title(shots: String) -> bool:
 	await get_tree().create_timer(1.0).timeout
 	if shots != "":
 		await host.shot(shots + "/title-newgame-custom.png")
+	# A right click on a special ability: its help (owner, 2026-11-28).
+	var special_box: Control = null
+	for found in new_game.find_children("*", "CheckBox", true, false):
+		if (found as CheckBox).text.begins_with("Telepathic"):
+			special_box = found
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	if special_box != null:
+		special_box.gui_input.emit(right)
+	await get_tree().create_timer(0.8).timeout
+	var help_tips := preload("views/info_popup.gd")
+	var help_title := (help_tips._current.find_children("*", "Label", true, false)[0] as Label).text if help_tips.is_open() else "none"
+	if shots != "":
+		await host.shot(shots + "/title-newgame-help.png")
+	print("smoke: title: custom race help on Telepathic: '%s'" % help_title)
+	help_tips.close_current()
+	if not help_title.begins_with("Telepathic"):
+		return false
 	# RANDOMIZE (owner, 2026-11-27): 200 races, every one legal; how many picks they leave unused.
 	var illegal := 0
 	var unused := 0
