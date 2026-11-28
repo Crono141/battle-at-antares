@@ -96,6 +96,7 @@ namespace launcher {
         settings_path_ = user_paths::Is_Enabled() ? config_dir_ + SETTINGS_FILE : game_dir_ + SETTINGS_FILE;
         Load_Settings_();
         Update_Begin_(); // after the settings: they say whether to look
+        News_Begin_();   // this release's notes on its first start
         Init_Settings_();
         if (!start_profile.empty()) {
             last_profile_ = start_profile;
@@ -118,6 +119,7 @@ namespace launcher {
         Setup_Close_(); // stops a copy in progress
         Hd_Stop_();     // a partial download is kept and resumed next time
         Update_Stop_();
+        News_Stop_();
         Gog_Stop_();
         Save_Settings_();
         if (game_ != nullptr) {
@@ -144,6 +146,7 @@ namespace launcher {
         if (yyjson_is_str(yyjson_obj_get(root, "launcher_look")))
             chrome::Set_Look(SDL_strcmp(yyjson_get_str(yyjson_obj_get(root, "launcher_look")), "glass") == 0 ? chrome::LOOK_GLASS : chrome::LOOK_CHROME);
         load_save_ = std::clamp(static_cast<int>(yyjson_get_int(yyjson_obj_get(root, "load_save"))), 0, 10);
+        if (yyjson_is_str(yyjson_obj_get(root, "whats_new_seen"))) seen_version_ = yyjson_get_str(yyjson_obj_get(root, "whats_new_seen"));
         yyjson_doc_free(document);
     }
 
@@ -159,6 +162,7 @@ namespace launcher {
         yyjson_mut_obj_add_bool(document, root, "auto_window_size", auto_window_);
         yyjson_mut_obj_add_bool(document, root, "check_updates", update_.check);
         yyjson_mut_obj_add_str(document, root, "launcher_look", chrome::Look() == chrome::LOOK_GLASS ? "glass" : "chrome");
+        if (!seen_version_.empty()) yyjson_mut_obj_add_strcpy(document, root, "whats_new_seen", seen_version_.c_str());
         size_t length = 0;
         char* json = yyjson_mut_write(document, YYJSON_WRITE_PRETTY, &length);
         yyjson_mut_doc_free(document);
@@ -554,6 +558,7 @@ namespace launcher {
         Setup_Poll_();
         Hd_Poll_();
         Update_Poll_();
+        News_Poll_();
         if (game_ == nullptr) return;
         int exit_code = 0;
         if (SDL_WaitProcess(game_, false, &exit_code)) {
@@ -665,6 +670,7 @@ namespace launcher {
         Draw_Toggle_Popup_();
         Draw_Exit_Popup_();
         Draw_Hd_Window_();
+        Draw_News_();
         ImGui::End();
         return !quit_;
     }

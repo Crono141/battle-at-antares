@@ -395,10 +395,21 @@ namespace launcher {
             if (ImGui::SmallButton("Cancel##update")) update_.progress.cancel = true;
         } else if (Update_Installable_()) {
             ImGui::BeginDisabled(game_ != nullptr || hd_.busy);
-            if (ImGui::SmallButton("Update")) update_.start_requested = true; // started by Update_Poll_
+            // Its notes first (owner 2026-11-28): Update now in that window starts it.
+            if (ImGui::SmallButton("Update")) {
+                if (update_.release.notes.empty()) {
+                    update_.start_requested = true; // started by Update_Poll_
+                } else {
+                    Open_News_(update_.release.version, update_.release.notes, update_.release.page_url, true);
+                }
+            }
             ImGui::EndDisabled();
-        } else if (ImGui::SmallButton("Release page")) {
-            (void)SDL_OpenURL(update_.release.page_url.c_str());
+        } else {
+            if (!update_.release.notes.empty()) {
+                if (ImGui::SmallButton("What's new")) Open_News_(update_.release.version, update_.release.notes, update_.release.page_url, false);
+                ImGui::SameLine();
+            }
+            if (ImGui::SmallButton("Release page")) (void)SDL_OpenURL(update_.release.page_url.c_str());
         }
         if (!update_.error.empty()) {
             ImGui::SameLine();

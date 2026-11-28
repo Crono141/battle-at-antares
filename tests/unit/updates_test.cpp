@@ -71,3 +71,32 @@ TEST_SUITE("updates (WP5.19)") {
         DOCTEST_CHECK(!up::Can_Install(up::KIND_FLATPAK));
     }
 }
+
+TEST_CASE("updates: release notes as What's New blocks") {
+    namespace up = antares::updates;
+    const std::string notes =
+        "# Battle at Antares 0.8.1\r\n\r\nFixes since 0.8.0: a **crash**, `code`\nand [the page](https://x.y/z).\n\n"
+        "## Downloads\n\n| File | For |\n|---|---|\n| `a.exe` | **Windows** |\n\n"
+        "## Fixed\n\n- **Dismissing a leader** crashed.\n  Continued line.\n- Second.\n#\n";
+    const auto blocks = up::Note_Blocks(notes);
+    REQUIRE(blocks.size() == 7); // title, paragraph, heading, a row (its header dropped), heading, 2 bullets ('#' alone: nothing)
+    CHECK(blocks[0].kind == up::NOTE_TITLE);
+    CHECK(blocks[0].text == "Battle at Antares 0.8.1");
+    CHECK(blocks[1].kind == up::NOTE_PARAGRAPH);
+    CHECK(blocks[1].text == "Fixes since 0.8.0: a crash, code and the page.");
+    CHECK(blocks[2].kind == up::NOTE_HEADING);
+    CHECK(blocks[3].kind == up::NOTE_ROW); // the header row and the |---| rule are dropped
+    CHECK(blocks[3].cells == std::vector<std::string>{"a.exe", "Windows"});
+    CHECK(blocks[4].text == "Fixed");
+    CHECK(blocks[5].kind == up::NOTE_BULLET);
+    CHECK(blocks[5].text == "Dismissing a leader crashed. Continued line.");
+    CHECK(blocks[6].text == "Second.");
+}
+
+TEST_CASE("updates: a release's whole notes are kept") {
+    antares::updates::s_release release;
+    std::string error;
+    REQUIRE(antares::updates::Parse_Release(R"({"tag_name":"v0.8.1","html_url":"u","body":"# T\n\nFirst.\n\n- b"})", &release, &error));
+    CHECK(release.notes == "# T\n\nFirst.\n\n- b");
+    CHECK(release.intro == "First.");
+}

@@ -24,8 +24,27 @@ namespace antares::updates {
         std::string version;  // the tag without its "v"
         std::string page_url; // the release's page
         std::string intro;    // the notes' first paragraph, plain text
+        std::string notes;    // the whole notes (markdown), shown before updating
         std::vector<s_asset> assets;
     };
+
+    /** One release by its tag ("v0.8.1"): its notes for What's New when the shipped copy is missing. */
+    inline constexpr char RELEASE_TAG_API_URL[] = "https://api.github.com/repos/Crono141/battle-at-antares/releases/tags/v";
+    inline constexpr char WHATS_NEW_FILE[] = "WHATS-NEW.md"; // this release's notes, beside version.txt
+
+    /** Release notes as the launcher's What's New shows them: markdown reduced to blocks of plain
+     *  text (emphasis and code marks dropped, a link as its words). */
+    enum e_note_kind { NOTE_TITLE,
+        NOTE_HEADING,
+        NOTE_PARAGRAPH,
+        NOTE_BULLET,
+        NOTE_ROW }; // a table row: `cells`
+    struct s_note_block {
+        e_note_kind kind = NOTE_PARAGRAPH;
+        std::string text;
+        std::vector<std::string> cells;
+    };
+    std::vector<s_note_block> Note_Blocks(const std::string& markdown);
 
     /** A GitHub release (the JSON of RELEASE_API_URL). False with `error` when it isn't one. */
     bool Parse_Release(const std::string& json, s_release* release, std::string* error);

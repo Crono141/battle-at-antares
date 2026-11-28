@@ -107,6 +107,10 @@ namespace launcher {
         void Update_When_Available() {
             update_auto_ = true;
         }
+        /** -whats-new (tests): Update's What's New opens as soon as the check finds a release. */
+        void News_When_Update_Available() {
+            news_auto_ = true;
+        }
         bool Setup_Open() const {
             return setup_.active;
         }
@@ -359,6 +363,26 @@ namespace launcher {
         bool Update_Installable_() const;
         bool Update_Apply_(std::string* error);
         void Draw_Update_Notice_(float x, float y);
+        // What's New (owner 2026-11-28, launcher_news.cpp): a release's notes before Update
+        // installs it, and this release's notes once on its first start.
+        struct s_news {
+            bool open = false;
+            bool for_update = false;            // Update now / Later, else Close
+            std::string version;                // whose notes
+            std::string page_url;
+            std::vector<antares::updates::s_note_block> blocks;
+            std::thread worker;                 // the notes from GitHub when WHATS-NEW.md is missing
+            std::mutex mutex;
+            bool fetched = false;               // the worker's answer is in `fetched_notes`
+            std::string fetched_notes;
+        } news_;
+        bool news_auto_ = false;   // -whats-new
+        std::string seen_version_; // launcher.json: the release whose notes were last shown
+        void News_Begin_();
+        void News_Poll_();
+        void News_Stop_();
+        void Open_News_(const std::string& version, const std::string& notes, const std::string& page_url, bool for_update);
+        void Draw_News_();
         void Draw_Updates_Row_();
         void Draw_Look_Row_();
         bool Gog_Available_() const;
