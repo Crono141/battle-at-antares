@@ -11,7 +11,9 @@ namespace FILEDEF {
     /* Writes the current game state to a zero-based save slot.
      * slot_index: Save slot index to write.
      */
-    void __cdecl Save_Game(int16_t slot_index);
+    bool __cdecl Save_Game(int16_t slot_index);
+    /** Writes an already-serialized autosave without running UI or network callbacks. */
+    bool Write_Autosave(const void* data, size_t size);
     /* Loads a saved game from a zero-based save slot.
      * slot_index: Save slot index to read.
      */
