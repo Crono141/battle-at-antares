@@ -22,6 +22,7 @@ const HELP_SPECIAL := 452 # + special ability
 const HELP_GOVERNMENT := 474 # + government
 const HELP_CLEAR := 478
 const HELP_PICKS := 479
+const HELP_SCORE := 480
 const HELP_CANCEL := 557
 const HELP_ACCEPT := 556
 
@@ -628,6 +629,11 @@ func _count_picks() -> Vector2i:
 	return Vector2i(picks, negative)
 
 
+## The custom race's score multiplier in percent: the original's (picks left + 10) x 10, at least 0.
+static func score_percent(picks_left: int) -> int:
+	return maxi((picks_left + 10) * 10, 0)
+
+
 func _custom_problem() -> String:
 	var counts := _count_picks()
 	if counts.x < 0:
@@ -792,12 +798,18 @@ func _build_custom() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(gap)
-	# Picks left, and the race's total (owner, 2026-11-27: "need total score").
+	# The negative picks, the score multiplier and the picks left (owner, 2026-11-27: "need total
+	# score"; 2026-11-28: the original's Score, raceopt.cpp Draw: (picks left + 10) x 10 %, never
+	# below 0, as RACEOPT::Player_Score_Modifier applies it to the final score).
 	var counts := _count_picks()
-	var starting := int(rules.get("starting", 10))
-	var total := Label.new()
-	total.text = "Total: %d of %d    Negative: %d of %d" % [starting - counts.x, starting, counts.y, int(rules.get("negative_limit", -10))]
-	top.add_child(total)
+	var negatives := Label.new()
+	negatives.text = "Negative: %d of %d" % [counts.y, int(rules.get("negative_limit", -10))]
+	top.add_child(negatives)
+	var score := Label.new()
+	score.theme_type_variation = &"Name"
+	score.text = "Score: %d%%" % score_percent(counts.x)
+	_help(score, HELP_SCORE)
+	top.add_child(score)
 	var picks_label := Label.new()
 	picks_label.theme_type_variation = &"Name"
 	picks_label.text = "Picks left: %d" % counts.x

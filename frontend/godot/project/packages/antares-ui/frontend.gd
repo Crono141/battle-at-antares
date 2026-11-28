@@ -7675,6 +7675,15 @@ func _smoke_title(shots: String) -> bool:
 	if shots != "":
 		await host.shot(shots + "/title-newgame-help.png")
 	print("smoke: title: custom race help on Telepathic: '%s'" % help_title)
+	# The Score multiplier (raceopt.cpp: (picks left + 10) x 10 %): 100 % with every pick spent,
+	# 200 % with all ten left (CLEAR), as the original shows them.
+	var score_label := ""
+	for found in new_game.find_children("*", "Label", true, false):
+		if (found as Label).text.begins_with("Score:"):
+			score_label = (found as Label).text
+	print("smoke: title: custom race %s with %d picks left; cleared %d%%" % [score_label, new_game._count_picks().x, new_game.score_percent(10)])
+	if score_label != "Score: %d%%" % new_game.score_percent(new_game._count_picks().x) or new_game.score_percent(0) != 100 or new_game.score_percent(10) != 200:
+		return false
 	help_tips.close_current()
 	if not help_title.begins_with("Telepathic"):
 		return false
