@@ -9,6 +9,22 @@ extends PanelContainer
 
 signal command(dict: Dictionary)
 signal closed
+## A right click's help (owner, 2026-11-28): a HELP.LBX record, shown by the frontend at `at`.
+signal help_requested(topic: int, at: Control)
+
+## The original screens' help records (newgame.cpp, racesel.cpp, raceopt.cpp help lists).
+const HELP_SCREEN := 545 # the New Game screen
+const HELP_GALAXY := {"difficulty": 546, "size": 547, "age": 544, "players": 552, "tech": 551,
+	"tactical": 554, "events": 553, "antarans": 555}
+const HELP_RACE := 630 # + race; 643 custom, 644 the race select screen
+const HELP_STAT := 443 # + stat group (population .. spying)
+const HELP_SPECIAL := 452 # + special ability
+const HELP_GOVERNMENT := 474 # + government
+const HELP_CLEAR := 478
+const HELP_PICKS := 479
+const HELP_SCORE := 480
+const HELP_CANCEL := 557
+const HELP_ACCEPT := 556
 
 var art: Node
 
@@ -75,6 +91,7 @@ func _ready() -> void:
 	foot.add_theme_constant_override("separation", 8)
 	outer.add_child(foot)
 	_cancel = _footer_button("CANCEL", _cancel_game)
+	_help(_cancel, HELP_CANCEL)
 	foot.add_child(_cancel)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -82,7 +99,19 @@ func _ready() -> void:
 	_back = _footer_button("BACK", _go_back)
 	foot.add_child(_back)
 	_next = _footer_button("NEXT", _go_next)
+	_help(_next, HELP_ACCEPT)
 	foot.add_child(_next)
+
+
+## A right click on `control` (and its children that let clicks through) shows help record `topic`.
+func _help(control: Control, topic: int) -> void:
+	control.gui_input.connect(func(event: InputEvent):
+		var press := event as InputEventMouseButton
+		if press != null and press.pressed and press.button_index == MOUSE_BUTTON_RIGHT:
+			help_requested.emit(topic, control)
+			control.accept_event())
+	if control is Label or control is TextureRect:
+		control.mouse_filter = Control.MOUSE_FILTER_STOP if control is TextureRect else Control.MOUSE_FILTER_PASS
 
 
 func _footer_button(text: String, on_press: Callable) -> Button:
@@ -292,6 +321,7 @@ func _build_galaxy() -> void:
 		check.custom_minimum_size.x = 300
 		var key: String = item[0]
 		check.toggled.connect(func(on: bool): _choice[key] = on)
+		_help(check, int(HELP_GALAXY[key]))
 		toggles.add_child(check)
 	bottom.add_child(_framed(toggles))
 
@@ -323,6 +353,7 @@ func _option_group(title: String, key: String, names: Array, lbx: String, pictur
 	var row := HBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 14)
+	var topic: int = HELP_GALAXY.get(key, HELP_SCREEN)
 	var side := clampf(minf((size.y - 340.0) * 0.5, (size.x - 180.0) / 3.0 - 250.0), 110.0, 480.0) # inside its frame
 	var picture := TextureRect.new()
 	picture.custom_minimum_size = Vector2(side, side)
@@ -332,19 +363,22 @@ func _option_group(title: String, key: String, names: Array, lbx: String, pictur
 	picture.mouse_filter = Control.MOUSE_FILTER_STOP
 	picture.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	picture.tooltip_text = "Click for the next choice (right click: the one before)"
-	row.add_child(picture)
+	row.add_child(picture) # (its right click steps back a choice: help is on the rest of the group)
+	_help(row, topic)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	var heading := Label.new()
 	heading.theme_type_variation = &"Name"
 	heading.text = title
 	column.add_child(heading)
+	_help(heading, topic)
 	var pick := OptionButton.new()
 	pick.focus_mode = Control.FOCUS_NONE
 	pick.custom_minimum_size = Vector2(190, 36)
 	for n in names:
 		pick.add_item(str(n))
 	column.add_child(pick)
+	_help(pick, topic)
 	row.add_child(column)
 	var choose := func(i: int):
 		_choice[key] = i
@@ -403,8 +437,10 @@ func _build_race() -> void:
 		button.pressed.connect(func():
 			_race = id
 			_show_race(detail))
+		_help(button, HELP_RACE + id)
 		list.add_child(button)
 	var custom := _race_button("CUSTOM RACE...")
+	_help(custom, HELP_RACE + 13)
 	custom.pressed.connect(func():
 		_custom = true
 		_custom_stage = "looks"
@@ -448,6 +484,7 @@ func _show_race(detail: HBoxContainer) -> void:
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	detail.add_child(portrait)
 	_set_texture(portrait, "RACESEL.LBX", 0x0F + _race)
+	_help(portrait, HELP_RACE + _race)
 	var text := VBoxContainer.new()
 	text.custom_minimum_size.x = TRAITS_WIDTH
 	text.add_theme_constant_override("separation", 8)
@@ -534,6 +571,7 @@ func _build_looks() -> void:
 			_race = id
 			_start_custom(_race_picks(id), "")
 			_rebuild())
+		_help(button, HELP_RACE + id)
 		box.add_child(button)
 		var name := Label.new()
 		name.text = str(race.name)
@@ -589,6 +627,11 @@ func _count_picks() -> Vector2i:
 			if cost < 0:
 				negative += cost
 	return Vector2i(picks, negative)
+
+
+## The custom race's score multiplier in percent: the original's (picks left + 10) x 10, at least 0.
+static func score_percent(picks_left: int) -> int:
+	return maxi((picks_left + 10) * 10, 0)
 
 
 func _custom_problem() -> String:
@@ -730,6 +773,7 @@ func _build_custom() -> void:
 			(_picks.specials as Array).append(0)
 		_show_note("")
 		_rebuild())
+	_help(clear, HELP_CLEAR)
 	top.add_child(clear)
 	var random := Button.new()
 	random.text = "RANDOMIZE"
@@ -754,15 +798,22 @@ func _build_custom() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(gap)
-	# Picks left, and the race's total (owner, 2026-11-27: "need total score").
+	# The negative picks, the score multiplier and the picks left (owner, 2026-11-27: "need total
+	# score"; 2026-11-28: the original's Score, raceopt.cpp Draw: (picks left + 10) x 10 %, never
+	# below 0, as RACEOPT::Player_Score_Modifier applies it to the final score).
 	var counts := _count_picks()
-	var starting := int(rules.get("starting", 10))
-	var total := Label.new()
-	total.text = "Total: %d of %d    Negative: %d of %d" % [starting - counts.x, starting, counts.y, int(rules.get("negative_limit", -10))]
-	top.add_child(total)
+	var negatives := Label.new()
+	negatives.text = "Negative: %d of %d" % [counts.y, int(rules.get("negative_limit", -10))]
+	top.add_child(negatives)
+	var score := Label.new()
+	score.theme_type_variation = &"Name"
+	score.text = "Score: %d%%" % score_percent(counts.x)
+	_help(score, HELP_SCORE)
+	top.add_child(score)
 	var picks_label := Label.new()
 	picks_label.theme_type_variation = &"Name"
 	picks_label.text = "Picks left: %d" % counts.x
+	_help(picks_label, HELP_PICKS)
 	picks_label.add_theme_color_override("font_color", Color(1, 0.5, 0.4) if counts.x < 0 else Color(0.7, 1, 0.7))
 	top.add_child(picks_label)
 
@@ -787,11 +838,13 @@ func _build_custom() -> void:
 		title.theme_type_variation = &"Name"
 		title.text = str(groups[g].title)
 		box.add_child(title)
+		_help(title, HELP_STAT + g)
 		var group := ButtonGroup.new()
 		group.allow_unpress = true
 		var choices: Array = groups[g].choices
 		for c in choices.size():
 			var radio := _radio("%s   %+d" % [str(choices[c].label), int(choices[c].cost)], group, int(_picks.primary[g]) == c + 1)
+			_help(radio, HELP_STAT + g)
 			var gi := g
 			var value := c + 1
 			radio.pressed.connect(func():
@@ -822,6 +875,7 @@ func _build_custom() -> void:
 	var gov_choices: Array = gov.get("choices", [])
 	for c in gov_choices.size():
 		var radio := _radio("%s   %+d" % [str(gov_choices[c].label), int(gov_choices[c].cost)], gov_group, int(_picks.government) == c)
+		_help(radio, HELP_GOVERNMENT + c)
 		var index := c
 		radio.pressed.connect(func():
 			var before := int(_picks.government)
@@ -863,6 +917,7 @@ func _build_custom() -> void:
 		check.button_pressed = int(_picks.specials[s]) != 0
 		for state in ["font_pressed_color", "font_hover_pressed_color"]:
 			check.add_theme_color_override(state, PICKED_COLOR)
+		_help(check, HELP_SPECIAL + s)
 		var index := s
 		check.toggled.connect(func(on: bool):
 			_picks.specials[index] = 1 if on else 0
