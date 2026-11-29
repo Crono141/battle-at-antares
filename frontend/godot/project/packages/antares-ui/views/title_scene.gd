@@ -262,38 +262,87 @@ func _build_pbr(dir: String, model: Node) -> void:
 				mi.set_surface_override_material(i, material)
 
 
-## The two fighters fly in from behind the camera, pass their poses in the still at STILL_TIME,
-## arc round behind the head close to the hull and leave on the right; off screen at the loop's
-## seam. Two roughly parallel paths: the leader (Fighter2, lower, ahead in the still) on the
-## inner lane meets each turn first; each banks with its own path's curvature. A blue light at
-## each fighter's engines lights the hull it passes (the baked station too, see _build_baked).
-const STILL_TIME := 8.0      # seconds into the loop when the fighters are where the still has them
-const FLIGHT_SPEED := 0.45   # station units a second (the head is 1.44 in radius)
-const BANK := 1.8            # lean into a turn: up tilts by atan(BANK * curvature)
-const LANES := {"Fighter2": {"radius": 1.95, "height": -0.1}, "Fighter1": {"radius": 2.35, "height": 0.25}}
+## The two fighters make two passes a loop (PASS seconds each): in from behind the camera, past
+## their poses in the still, a wide arc round the head's left side and behind it, then a smooth
+## run off the right of the screen, speeding up. Two roughly parallel lanes: the leader (Fighter2,
+## lower and ahead in the still) on the inner lane meets each turn first. They bank into turns
+## (smoothed, at most MAX_BANK, never a roll) and shrink to FAR_SCALE as they fly away, which
+## sells the station's size; off screen at each pass's seam. A blue light at each fighter's engines
+## lights the hull it passes (the baked station too, see _build_baked).
+const PASS := 30.0             # seconds a pass; two a loop
+const STILL_TIME := 6.0        # seconds into a pass when the fighters are where the still has them
+const FLIGHT_SPEED := 0.9      # station units a second (the head is 1.44 in radius)
+const EXIT_BOOST := 1.6        # extra speed, eased in after the turn behind the station
+const MAX_BANK := deg_to_rad(30.0)
+const BANK_GAIN := 1.2         # bank = atan(gain x curvature), capped
+const FAR_SCALE := 0.75
+const STEP := 1.0 / 120.0      # the flight is tabulated at this time step
+const LANES := {"Fighter2": {"scale": 0.85, "height": -0.05}, "Fighter1": {"scale": 1.0, "height": 0.2}}
+# the outer lane's waypoints after the still pose (x, z; the station's axis is the origin)
+const WAYPOINTS: Array[Vector2] = [Vector2(-2.7, 0.6), Vector2(-1.6, -2.3), Vector2(1.0, -2.9),
+		Vector2(4.0, -2.4), Vector2(9.0, -1.8), Vector2(18.0, -1.5)]
 const ENGINE_LIGHT := Color(0.45, 0.65, 1.0)
 var _flights: Array[Dictionary] = []
 
 
 func _flight_curve(p0: Vector3, fwd: Vector3, lane: Dictionary) -> Curve3D:
-	var r: float = lane.radius
-	var y: float = lane.height
-	var pts: Array[Vector3] = [p0 - fwd * 4.5, p0, p0 + fwd * 1.1]
-	for deg in [155.0, 190.0, 225.0, 260.0, 295.0, 330.0, 365.0, 395.0]:
-		var a := deg_to_rad(deg)
-		pts.append(Vector3(r * cos(a), y + 0.1 * sin(a * 2.0), r * sin(a)))
-	pts.append(Vector3(3.4, y + 0.3, 2.9))
-	pts.append(Vector3(7.5, y + 0.6, 6.0))
+	var pts: Array[Vector3] = [p0 - fwd * 4.7, p0]
+	for i in WAYPOINTS.size():
+		var w: Vector2 = WAYPOINTS[i]
+		var k: float = lane.scale if i < 4 else 1.0 # the inner lane hugs the hull round the turn
+		var y: float = lane.height + 0.3 * clampf((i - 3) / 2.0, 0.0, 1.0)
+		pts.append(Vector3(w.x * k, y, w.y * k))
 	var curve := Curve3D.new()
 	curve.bake_interval = 0.02
 	for i in pts.size():
-		var prev := pts[maxi(i - 1, 0)]
-		var next := pts[mini(i + 1, pts.size() - 1)]
-		var h := (next - prev) / 6.0 # Catmull-Rom
-		if i == 1: # through the still's pose along the still's heading
-			h = fwd * (next - prev).length() / 6.0
+		var h := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]) / 6.0 # Catmull-Rom
 		curve.add_point(pts[i], -h, h)
 	return curve
+
+
+## The pass tabulated in time: position, heading, bank and scale every STEP seconds.
+func _flight_table(curve: Curve3D, s_still: float, s_far: float) -> Dictionary:
+	var length := curve.get_baked_length()
+	# bank along the path, from the signed curvature, smoothed over about a unit either side
+	const DS := 0.05
+	var n := int(length / DS) + 1
+	var raw := PackedFloat32Array()
+	raw.resize(n)
+	for i in n:
+		var s := i * DS
+		var a := curve.sample_baked(maxf(s - 0.3, 0.0), true)
+		var p := curve.sample_baked(s, true)
+		var b := curve.sample_baked(minf(s + 0.3, length), true)
+		var fwd := (b - a).normalized()
+		var right := fwd.cross(Vector3.UP).normalized()
+		var bend := (a + b - 2.0 * p) / (0.3 * 0.3)
+		raw[i] = clampf(atan(BANK_GAIN * bend.dot(right)), -MAX_BANK, MAX_BANK)
+	var bank := PackedFloat32Array()
+	bank.resize(n)
+	const W := 20 # +-1 unit
+	for i in n:
+		var sum := 0.0
+		var cnt := 0
+		for j in range(maxi(i - W, 0), mini(i + W + 1, n)):
+			sum += raw[j]
+			cnt += 1
+		bank[i] = sum / cnt
+	var s_turn := s_far + 2.0
+	var xs: Array[Transform3D] = []
+	var s := 0.0
+	var t_still := 0.0
+	while s < length:
+		if s <= s_still:
+			t_still = xs.size() * STEP
+		var boost := 1.0 + EXIT_BOOST * smoothstep(s_turn, s_turn + 4.0, s)
+		var p := curve.sample_baked(s, true)
+		var fwd := (curve.sample_baked(minf(s + 0.1, length), true) - curve.sample_baked(maxf(s - 0.1, 0.0), true)).normalized()
+		var roll: float = bank[mini(int(s / DS), n - 1)]
+		var size := lerpf(1.0, FAR_SCALE, smoothstep(s_still, s_far, s))
+		var basis := Basis(fwd, roll) * Basis.looking_at(fwd, Vector3.UP)
+		xs.append(Transform3D(basis.scaled_local(Vector3.ONE * size), p))
+		s += FLIGHT_SPEED * boost * STEP
+	return {"frames": xs, "t_still": t_still}
 
 
 func _build_flights(model: Node) -> void:
@@ -307,6 +356,11 @@ func _build_flights(model: Node) -> void:
 		var pose: Dictionary = info[fighter_name]
 		var p0 := _vec(pose.position)
 		var curve := _flight_curve(p0, _vec(pose.forward).normalized(), LANES[fighter_name])
+		var s_still := curve.get_closest_offset(p0)
+		# fully shrunk when it's behind the station: the waypoint behind (the third)
+		var w: Vector2 = WAYPOINTS[2] * float(LANES[fighter_name].scale)
+		var s_far := curve.get_closest_offset(Vector3(w.x, 0.0, w.y))
+		var table := _flight_table(curve, s_still, s_far)
 		var jets := Vector3.ZERO
 		var n := 0
 		for mi in _materials_named(node, "EngineJet"):
@@ -314,35 +368,30 @@ func _build_flights(model: Node) -> void:
 			n += 1
 		var light := OmniLight3D.new()
 		light.light_color = ENGINE_LIGHT
-		light.light_energy = 5.0
-		light.omni_range = 1.4
+		light.light_energy = 3.0
+		light.omni_range = 2.0
 		light.omni_attenuation = 1.6
 		# the hull and the ring only: at its own tail the light blows the fighter out
 		light.light_cull_mask = (1 << (LAYER_STATION - 1)) | (1 << (LAYER_BAKED - 1))
 		viewport.add_child(light)
-		_flights.append({"node": node, "curve": curve, "s0": curve.get_closest_offset(p0),
+		_flights.append({"node": node, "frames": table.frames, "t_still": table.t_still,
 			"scale": node.global_basis.get_scale().x,
 			"jets": node.global_transform.affine_inverse() * (jets / maxi(n, 1)), "light": light})
 
 
 func _fly() -> void:
 	for f in _flights:
-		var curve: Curve3D = f.curve
+		var frames: Array[Transform3D] = f.frames
+		var u := fposmod(loop_time - STILL_TIME + float(f.t_still), PASS)
+		var i := int(u / STEP)
+		var shown := i + 1 < frames.size()
 		var node: Node3D = f.node
-		var s: float = f.s0 + FLIGHT_SPEED * (loop_time - STILL_TIME)
-		var shown := s > 0.0 and s < curve.get_baked_length()
 		node.visible = shown
 		(f.light as Light3D).visible = shown
 		if not shown:
 			continue
-		const D := 0.15
-		var p := curve.sample_baked(s, true)
-		var a := curve.sample_baked(s - D, true)
-		var b := curve.sample_baked(s + D, true)
-		var bend := (a + b - 2.0 * p) / (D * D) # towards the turn's centre, length = curvature
-		var up := (Vector3.UP + bend * BANK).normalized()
-		var basis := Basis.looking_at((b - a).normalized(), up).scaled_local(Vector3.ONE * float(f.scale))
-		node.global_transform = Transform3D(basis, p)
+		var x := frames[i].interpolate_with(frames[i + 1], u / STEP - i)
+		node.global_transform = Transform3D(x.basis.scaled(Vector3.ONE * float(f.scale)), x.origin)
 		(f.light as Light3D).global_position = node.global_transform * (f.jets as Vector3)
 
 
