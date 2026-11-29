@@ -9,7 +9,7 @@ Orion II engine, in the way [Augustus](https://github.com/Keriew/augustus) is to
 
 ![The galaxy map](docs/screenshots/galaxy.jpg)
 
-**Version 0.8.1** for Windows, Linux and (experimental) Apple Silicon macOS is on the
+**Version 0.9.0** for Windows, Linux and (experimental) Apple Silicon macOS is on the
 [releases page](https://github.com/Crono141/battle-at-antares/releases): an installer for each
 system, and a setup that finds your Master of Orion II by itself. You need your own copy of
 Master of Orion II 1.31 (GOG or Steam); if you don't have it installed, the setup can get it for
@@ -21,6 +21,10 @@ If you enjoy it, you can support the work on [Ko-fi](https://ko-fi.com/crono141)
 
 Every panel works through the same rules code the original screens use, so the game plays exactly
 as Master of Orion II does, and saves, mods and multiplayer are unchanged.
+
+**From the title on.** Since 0.9 the whole game is in the new interface: an animated title screen
+(the original's station rebuilt in 3D, fighters flying past), the new game set up step by step,
+with help on every choice, and the Hall of Fame.
 
 **The galaxy** is the home view. The wheel zooms smoothly, a drag pans, and wide screens show more
 of the galaxy. Influence borders, fleets with their routes and arrival times, and the map's hidden
@@ -163,7 +167,7 @@ Download the file for your system from the
 |---|---|---|
 | Windows 10 or 11 | `...-windows-x86_64-setup.exe` | Run it. It installs for your user only (no administrator needed), with a Start menu entry and, if you tick it, a desktop icon. Uninstall from Settings > Apps. |
 | Linux, any desktop | `...-x86_64.AppImage` | Make it executable (`chmod +x`, or the file's Properties) and run it. The setup's last page offers to add it to your applications menu. |
-| Linux, Flatpak | `...-x86_64.flatpak` | `flatpak install --user battle-at-antares-0.8.1-x86_64.flatpak`, then start it from your menu or with `flatpak run io.github.crono141.battle-at-antares`. Needs Flathub's GNOME runtime, which Flatpak fetches. |
+| Linux, Flatpak | `...-x86_64.flatpak` | `flatpak install --user battle-at-antares-0.9.0-x86_64.flatpak`, then start it from your menu or with `flatpak run io.github.crono141.battle-at-antares`. Needs Flathub's GNOME runtime, which Flatpak fetches. |
 | macOS 11 or later, Apple Silicon | `...-macos-arm64.dmg` | Open it and drag **Battle at Antares** into Applications. See [the first start on a Mac](#the-first-start-on-a-mac). |
 
 Rather not install anything? The `.zip` (Windows) and `.tar.gz` (Linux) archives are the same game
