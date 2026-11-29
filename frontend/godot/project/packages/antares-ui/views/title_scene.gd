@@ -66,6 +66,7 @@ func setup(dir: String) -> bool:
 	_build_pbr(dir, model)
 	_build_beacons(model)
 	_build_flights(model)
+	_build_sound(dir)
 	_build_jets(model)
 	return true
 
@@ -409,10 +410,12 @@ func _fly() -> void:
 		node.visible = shown
 		(f.light as Light3D).visible = shown
 		if not shown:
+			_sound(0.0, f, false)
 			continue
 		var x := frames[i].interpolate_with(frames[i + 1], u / STEP - i)
 		node.global_transform = Transform3D(x.basis.scaled(Vector3.ONE * float(f.scale)), x.origin)
 		(f.light as Light3D).global_position = node.global_transform * (f.jets as Vector3)
+		_sound(x.basis.get_scale().x, f, true)
 
 
 ## The engine plumes (compose.py jet_material): blue emission over transparency, densest at the
@@ -482,6 +485,74 @@ func _build_jets(model: Node) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_jets.append(material)
 		i += 1
+
+
+## The fly-by sound (owner's picks, 2026-11-28; both CC0 from Freesound, see title/scene/SOUNDS.md):
+## BAKED plays Nox_Sound's jet pass-by once a pass, its loudest moment as the fighters pass the
+## camera (its own Doppler and left-to-right pan); DOPPLER puts Jace's rocket roar (a loop) on each
+## fighter's engines and lets Godot add the Doppler and panning from the flight, the volume
+## following the fighter's size: full near the camera, silent once it has shrunk to FAR_SCALE.
+enum FlybySound { BAKED, DOPPLER }
+var flyby_sound := FlybySound.DOPPLER
+var sound_volume := 1.0 # 0..1, the game's sound volume (the lobby sets it)
+const FLYBY_PEAK_AT := 4.5     # loop seconds into a pass when the fighters pass the camera
+const FLYBY_FILE_PEAK := 3.385 # the loudest moment of flyby_jet.ogg
+const ENGINE_DB := 0.0
+var _flyby: AudioStreamPlayer
+var _last_time := 0.0
+
+
+func _load_ogg(path: String, loop: bool) -> AudioStream:
+	var stream: AudioStream = load(path) if ResourceLoader.exists(path) else AudioStreamOggVorbis.load_from_file(path)
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = loop
+	return stream
+
+
+func _build_sound(dir: String) -> void:
+	viewport.audio_listener_enable_3d = true
+	camera.doppler_tracking = Camera3D.DOPPLER_TRACKING_IDLE_STEP
+	if flyby_sound == FlybySound.BAKED:
+		if FileAccess.file_exists(dir + "/flyby_jet.ogg"):
+			_flyby = AudioStreamPlayer.new()
+			_flyby.stream = _load_ogg(dir + "/flyby_jet.ogg", false)
+			viewport.add_child(_flyby)
+		return
+	if not FileAccess.file_exists(dir + "/engine_roar_loop.ogg"):
+		return
+	var roar := _load_ogg(dir + "/engine_roar_loop.ogg", true)
+	for f in _flights:
+		var engine := AudioStreamPlayer3D.new()
+		engine.stream = roar
+		engine.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_IDLE_STEP
+		engine.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		engine.unit_size = 1.5
+		engine.max_distance = 30.0
+		viewport.add_child(engine)
+		f["engine"] = engine
+
+
+func _sound(size: float, f: Dictionary, shown: bool) -> void:
+	var engine: AudioStreamPlayer3D = f.get("engine")
+	if engine == null:
+		return
+	if not shown or frozen:
+		engine.stop()
+		return
+	engine.global_position = (f.light as Light3D).global_position
+	var gain := smoothstep(FAR_SCALE, 1.0, size) * sound_volume
+	engine.volume_db = ENGINE_DB + linear_to_db(maxf(gain, 1e-4))
+	if not engine.playing:
+		engine.play(randf() * 2.0)
+
+
+func _baked_flyby() -> void:
+	if _flyby == null or frozen:
+		return
+	var start := FLYBY_PEAK_AT - FLYBY_FILE_PEAK
+	if fposmod(loop_time - start, PASS) < fposmod(_last_time - start, PASS): # crossed the start
+		_flyby.volume_db = linear_to_db(maxf(sound_volume, 1e-4))
+		_flyby.play()
 
 
 ## The red beacons (masts and cage): each blinks with its own period (a divisor of the loop) and
@@ -568,5 +639,7 @@ func _process(delta: float) -> void:
 	for material in _beacons:
 		material.set_shader_parameter("loop_time", loop_time)
 	_fly()
+	_baked_flyby()
+	_last_time = loop_time
 	for material in _jets:
 		material.set_shader_parameter("time_s", loop_time)
