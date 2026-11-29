@@ -410,12 +410,12 @@ func _fly() -> void:
 		node.visible = shown
 		(f.light as Light3D).visible = shown
 		if not shown:
-			_sound(0.0, f, false)
+			_sound(0.0, 0.0, f, false)
 			continue
 		var x := frames[i].interpolate_with(frames[i + 1], u / STEP - i)
 		node.global_transform = Transform3D(x.basis.scaled(Vector3.ONE * float(f.scale)), x.origin)
 		(f.light as Light3D).global_position = node.global_transform * (f.jets as Vector3)
-		_sound(x.basis.get_scale().x, f, true)
+		_sound(x.basis.get_scale().x, u, f, true)
 
 
 ## The engine plumes (compose.py jet_material): blue emission over transparency, densest at the
@@ -495,7 +495,10 @@ func _build_jets(model: Node) -> void:
 enum FlybySound { BAKED, DOPPLER }
 var flyby_sound := FlybySound.DOPPLER
 var sound_volume := 1.0 # 0..1, the game's sound volume (the lobby sets it)
-const FLYBY_PEAK_AT := 4.5     # loop seconds into a pass when the fighters pass the camera
+# the climax just after the fighters enter the frame (owner: at the camera pass it came before
+# they were on screen): they enter at 4.8-5.1 s at 32:9, 5.2-5.8 s at 16:9
+const FLYBY_PEAK_AT := 5.8
+const ENGINE_LEAD_IN := 3.0    # the roar builds from silence over a pass's first seconds
 const FLYBY_FILE_PEAK := 3.385 # the loudest moment of flyby_jet.ogg
 const ENGINE_DB := 0.0
 var _flyby: AudioStreamPlayer
@@ -532,7 +535,7 @@ func _build_sound(dir: String) -> void:
 		f["engine"] = engine
 
 
-func _sound(size: float, f: Dictionary, shown: bool) -> void:
+func _sound(size: float, u: float, f: Dictionary, shown: bool) -> void:
 	var engine: AudioStreamPlayer3D = f.get("engine")
 	if engine == null:
 		return
@@ -540,7 +543,7 @@ func _sound(size: float, f: Dictionary, shown: bool) -> void:
 		engine.stop()
 		return
 	engine.global_position = (f.light as Light3D).global_position
-	var gain := smoothstep(FAR_SCALE, 1.0, size) * sound_volume
+	var gain := smoothstep(FAR_SCALE, 1.0, size) * smoothstep(0.0, ENGINE_LEAD_IN, u) * sound_volume
 	engine.volume_db = ENGINE_DB + linear_to_db(maxf(gain, 1e-4))
 	if not engine.playing:
 		engine.play(randf() * 2.0)
