@@ -1,6 +1,7 @@
 #pragma once
 
 #include "version.h"
+#include "antares/identity.h"
 
 #define BITMAP(bit_count) (((bit_count) + 7) / 8)
 
@@ -62,7 +63,7 @@ static_assert(MAX_COMBAT_GRID_HEIGHT * 20 <= INT16_MAX, "combat pixel coordinate
 
 inline constexpr const char* GAME_VERSION = orion2re::ENGINE_VERSION;
 inline constexpr const char* GAME_VERSION_LABEL = orion2re::ENGINE_VERSION_LABEL;
-inline constexpr char GAME_BUILD_DATE[] = "Nov 22 2026";
+inline constexpr const char* GAME_BUILD_DATE = antares::NETWORK_BUILD; // Antares (D31): own network identity; Redone: "Nov 22 2026"
 inline constexpr char GAME_SETTINGS_FILENAME[] = "ORION2RE.SET";
 
 //#define FULLSCREEN

@@ -1,8 +1,12 @@
 # Multiplayer
 
-Orion2 Redone supports Network, Online, and Hotseat games.
+Battle at Antares supports Network, Online, and Hotseat games. Its multiplayer comes from Orion2 Redone.
 
-Network games need a shared meeting point where players can see open games and connect to one another. Orion2 Redone calls this meeting point a multiplayer router. It is a small service that keeps the session list and passes game traffic between connected players. It does not run the game, provide mods, or store saved games.
+**Who can play together.** Every player needs the same Battle at Antares version. Antares can't join Orion2 Redone games, or Redone players Antares games: the two use slightly different battle rules, so the game refuses the mix when a player joins ("incompatible network version"). Players may use different art packs, such as the HD pack; only packages that change the rules have to match.
+
+**Screens.** Hotseat and network games use the classic screens for the galaxy, battles and game setup for now; single-player games keep the new interface.
+
+Network games need a shared meeting point where players can see open games and connect to one another. The game calls this meeting point a multiplayer router. It is a small service that keeps the session list and passes game traffic between connected players. It does not run the game, provide mods, or store saved games.
 
 For a local-network game, the host's game starts this service automatically. For an Internet game, a separate copy of the router service must be running on a computer that every player can reach. The person operating that service and the player hosting the game session can be different people.
 
@@ -14,21 +18,21 @@ For a local-network game, the host's game starts this service automatically. For
 | Online | A game over the Internet | Every player configures the same separately running meeting service and chooses the host's game. |
 | Hotseat | Several players sharing one computer | No network connection or meeting service is used. |
 
-Network and Online games use the same game rules. The difference is whether the game starts the router automatically on the local network or the players connect to a separately running router configured in `data/orion2re.cfg`.
+Network and Online games use the same game rules. The difference is whether the game starts the router automatically on the local network or the players connect to a separately running router configured in `data/antares.cfg`.
 
 ## Changes since versions 1.31 and 1.50
 
 The original version 1.31 multiplayer system came from the IPX and DirectPlay era and also included modem, null-modem or serial, and Hotseat paths. Version 1.50 retained that connectivity model while adding synchronization and save handling work, multiplayer configuration, and fixes for specific network-game problems.
 
-Orion2 Redone removes the obsolete DirectPlay, IPX, modem, and serial networking paths. Network and Online games instead use a new project-owned TCP protocol and the multiplayer router. This provides one cross-platform networking system for LAN and Internet games.
+Orion2 Redone, and so Battle at Antares, removes the obsolete DirectPlay, IPX, modem, and serial networking paths. Network and Online games instead use a new project-owned TCP protocol and the multiplayer router. This provides one cross-platform networking system for LAN and Internet games.
 
 A router lists only games created through that particular service; it is not a global matchmaking directory.
 
-Orion2 Redone also checks the game build, synchronized configuration, required mod versions, and script state during multiplayer setup. When loading a game, the host sends the saved game state to the other players rather than requiring each player to select a separate local copy.
+The game also checks the game build, synchronized configuration, required mod versions, and script state during multiplayer setup. When loading a game, the host sends the saved game state to the other players rather than requiring each player to select a separate local copy.
 
 ## Before starting
 
-Every network participant should use the same Orion2 Redone build and compatible versions of the required mods. The host distributes the gameplay configuration and checks the required mod versions during setup. Local presentation settings that do not affect the game may differ.
+Every network participant must use the same Battle at Antares version and compatible versions of the required mods. The host distributes the gameplay configuration and checks the required mod versions during setup. Local presentation settings that do not affect the game may differ.
 
 If you use mods, agree on the enabled mods and their versions before opening the session. A mod can depend on another mod or require matching script content even when its visible settings appear identical.
 
@@ -54,20 +58,20 @@ If the game does not appear, confirm that both computers are on the same local n
 
 ## Play over the Internet
 
-Online games use the standalone `orion2re-router` program as their shared meeting service. One participant or another trusted operator must start it on a computer that every player can reach. The player hosting the game session does not have to operate the router, but the router must remain running for the whole session.
+Online games use the standalone `antares-router` program as their shared meeting service. One participant or another trusted operator must start it on a computer that every player can reach. The player hosting the game session does not have to operate the router, but the router must remain running for the whole session.
 
 ### Start a router
 
-If your distribution includes `orion2re-router`, run it from a terminal or command prompt. On Windows the file may be named `orion2re-router.exe`.
+If your distribution includes `antares-router`, run it from a terminal or command prompt. On Windows the file may be named `antares-router.exe`.
 
 ```sh
-orion2re-router
+antares-router
 ```
 
 The default command listens for TCP connections on all IPv4 interfaces at port `47800`. To choose a different listen address or port, use:
 
 ```sh
-orion2re-router --host 0.0.0.0 --port 47800
+antares-router --host 0.0.0.0 --port 47800
 ```
 
 Use `--verbose` when diagnosing connection or session problems. Press Ctrl+C in the router terminal to stop it cleanly.
@@ -76,11 +80,11 @@ For Internet access, allow inbound TCP traffic to the selected port in the route
 
 The router does not encrypt connections, authenticate players, or enforce game passwords. Run it only on a computer and network where accepting these connections is appropriate, and stop it when it is no longer needed.
 
-The router is built as a separate program and might not be included in every game distribution. Source users can build only the router on Linux with the `linux-router` CMake preset described in the project README.
+The router is a separate program, `antares-router` (`antares-router.exe` on Windows), next to the game in the Linux and Windows downloads. There is no default router: `interface router` is empty until you set one. Source users can build only the router on Linux with the `linux-router` CMake preset described in the project README.
 
 ### Connect the game to the router
 
-The router operator gives every player its DNS name or IPv4 address and port. Configure the endpoint in `data/orion2re.cfg` before starting the game:
+The router operator gives every player its DNS name or IPv4 address and port. Configure the endpoint in `data/antares.cfg` before starting the game:
 
 ```cfg
 interface router = "router.example.com:47800";
@@ -110,7 +114,7 @@ The session list contains open games on the configured router. If the list remai
 A standalone router does not advertise itself on a LAN by default. An operator can enable UDP discovery with:
 
 ```sh
-orion2re-router --discovery
+antares-router --discovery
 ```
 
 Discovery uses UDP port `47800` by default and is intended for a local network. It does not replace the TCP port required for game connections and is not needed when every player uses Online mode with a known endpoint.
@@ -139,7 +143,7 @@ If a player disconnects, that empire becomes AI-controlled and the remaining pla
 
 The turn host is asked before the empire is handed over to AI. **Yes** hands over control and continues the game. **No** writes an autosave (`SAVE10.GAM`) without changing the disconnected player's empire to AI, then ends the game for everyone. The other players receive a notice and return to the main menu. If the drop interrupts turn resolution, the autosave uses the checkpoint taken before resolution began. If saving fails, the prompt stays open.
 
-To keep the previous behavior and continue without a prompt, add this local setting to the host's `data/orion2re.cfg`:
+To keep the previous behavior and continue without a prompt, add this local setting to the host's `data/antares.cfg`:
 
 ```text
 multiplayer silent_player_drop = true;

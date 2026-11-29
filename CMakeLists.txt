@@ -1481,6 +1481,7 @@ add_executable(orion2re-router
     tools/router_main.cpp
     ${ORION2RE_ROUTER_SOURCES}
 )
+set_target_properties(orion2re-router PROPERTIES OUTPUT_NAME antares-router) # Antares (WP6.1)
 install(TARGETS orion2re-router RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
 
 if(ORION2RE_EXCLUDE_RUNTIME_FROM_ALL)

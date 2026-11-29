@@ -16,6 +16,10 @@ namespace antares {
     inline constexpr char PRODUCT_VERSION[] = "0.9.0";
     /** Shown on the main menu where the original prints "Version 2.00". */
     inline constexpr char PRODUCT_VERSION_LABEL[] = "Antares 0.9.0";
+    /** The network build string (D31): the router, the setup packets and the Lua network identity
+     *  compare it, so Antares refuses Redone clients and other Antares versions at join. It was
+     *  Redone's GAME_BUILD_DATE. Changes with every release, since rules can change between them. */
+    inline constexpr const char* NETWORK_BUILD = PRODUCT_VERSION_LABEL;
 
     inline constexpr char CONFIG_FILE[] = "antares.cfg";
     /** Read on first run when antares.cfg doesn't exist yet. */
