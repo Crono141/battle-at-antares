@@ -375,6 +375,11 @@ namespace antares::native {
                 // WP3.13 (D30): single player only; hotseat and network keep the legacy setup.
                 return MOX::game_type == 0;
             }
+            if (screen == SCREEN_SHOW_COMMAND_POINTS) {
+                // WP6.1: a flyout of the native galaxy; with the legacy galaxy (hotseat, network)
+                // it stays legacy too.
+                return MOX::game_type == 0;
+            }
             if (screen != SCREEN_MAIN) {
                 return true;
             }
@@ -1081,6 +1086,12 @@ namespace antares::native {
         if (!Claimed_Kind(KIND_MESSAGE)) {
             return false;
         }
+        if (timeout_ticks != 0 && MOX::game_type >= 2) {
+            // WP6.1: a timed box in a network game (a battle's boarding results) must close by
+            // itself, or the other players wait on a click. The frontend has no timeout and a
+            // request can't be withdrawn, so the legacy box (over the legacy battle) shows it.
+            return false;
+        }
         const std::string cleaned = Without_Paragraph_Codes(raw_text);
         const char* text = cleaned.c_str();
         std::string fields;
@@ -1280,7 +1291,9 @@ namespace antares::native {
     }
 
     bool Todo_Native() {
-        return Claimed_Kind(KIND_TODO);
+        // WP6.1: the to-do list lives on the native galaxy, which is single player only
+        // (Native_Allowed). In hotseat and network games the legacy galaxy shows these prompts.
+        return MOX::game_type == 0 && Claimed_Kind(KIND_TODO);
     }
 
     std::string Leader_Json(int16_t leader, int16_t owner) {

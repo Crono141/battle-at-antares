@@ -28,6 +28,10 @@ namespace antares::commands::internal {
             if (!Have_Game(out)) {
                 return;
             }
+            if (MOX::game_type != 0) {
+                out.Fail("not_here", "preview_popup is single player only (it changes the game: bombing hits, seeds)");
+                return;
+            }
             std::string popup;
             if (!args.Str("popup", &popup)) {
                 out.Fail("bad_args", "popup: new_system, ground_combat, planet_pick, outpost_pick, attack_target, monster_tribute or colony_combat");
