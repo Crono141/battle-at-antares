@@ -3,16 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwnih3hr500vp"
-path.bptc="res://.godot/imported/sky.webp-8443d5676c5e4caad32695086729c712.bptc.ctex"
+path.bptc="res://.godot/imported/sky.webp-22702ff7292078470ac7902b10f96aa5.bptc.ctex"
+path.astc="res://.godot/imported/sky.webp-22702ff7292078470ac7902b10f96aa5.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
-source_file="res://scene/sky.webp"
-dest_files=["res://.godot/imported/sky.webp-8443d5676c5e4caad32695086729c712.bptc.ctex"]
+source_file="res://packages/antares-ui/title/scene/sky.webp"
+dest_files=["res://.godot/imported/sky.webp-22702ff7292078470ac7902b10f96aa5.bptc.ctex", "res://.godot/imported/sky.webp-22702ff7292078470ac7902b10f96aa5.astc.ctex"]
 
 [params]
 

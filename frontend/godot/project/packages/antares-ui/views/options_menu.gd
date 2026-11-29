@@ -17,6 +17,8 @@ signal scale_auto_changed(on: bool)
 signal flight_changed(seconds: float)
 ## AUTO ADDRESS TO-DOS switched (owner, 2026-11-20).
 signal todo_auto_changed(on: bool)
+## ANIMATED TITLE (DISPLAY): the title in 3D, or the still picture.
+signal animated_title_changed(on: bool)
 ## A right click's help on a row (a HELP.LBX record; the frontend shows it).
 signal help_requested(topic: int, at: Control)
 
@@ -437,6 +439,7 @@ const FRAME_LIMITS := [["No limit", 0], ["30 fps", 30], ["60 fps", 60], ["120 fp
 var _mode_pick: OptionButton
 var _vsync_button: Button
 var _limit_pick: OptionButton
+var _anim_button: Button
 
 
 func _add_display_rows() -> void:
@@ -481,7 +484,31 @@ func _add_display_rows() -> void:
 	for choice: Array in FRAME_LIMITS:
 		_limit_pick.add_item(String(choice[0]))
 	_limit_pick.item_selected.connect(func(i: int): _set_display("max_fps", int(FRAME_LIMITS[i][1])))
-	var items: Array[Control] = [title, _mode_pick, row, _limit_pick]
+	# ANIMATED TITLE (WP3.13f): the title screen in 3D (on unless turned off), or the still picture.
+	var anim_row := PanelContainer.new()
+	anim_row.theme_type_variation = &"Row"
+	var anim_line := HBoxContainer.new()
+	anim_row.add_child(anim_line)
+	var anim_label := Label.new()
+	anim_label.text = "Animated title"
+	anim_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	anim_label.tooltip_text = "The title screen's station turning and fighters flying past (off: the still picture)"
+	anim_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	anim_line.add_child(anim_label)
+	_anim_button = Button.new()
+	_anim_button.theme_type_variation = &"Toggle"
+	_anim_button.toggle_mode = true
+	_anim_button.focus_mode = Control.FOCUS_NONE
+	_anim_button.custom_minimum_size = Vector2(60, 26)
+	_anim_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_anim_button.add_theme_font_size_override("font_size", 12)
+	Themes.glowing(_anim_button)
+	_anim_button.toggled.connect(func(on: bool):
+		_anim_button.text = "ON" if on else "OFF"
+		Themes.save_value("display", "animated_title", on)
+		animated_title_changed.emit(on))
+	anim_line.add_child(_anim_button)
+	var items: Array[Control] = [title, _mode_pick, row, _limit_pick, anim_row]
 	for i in items.size():
 		box.add_child(items[i])
 		box.move_child(items[i], before + i)
@@ -506,6 +533,10 @@ func _show_display() -> void:
 		if int(FRAME_LIMITS[i][1]) == Engine.max_fps:
 			limit = i
 	_limit_pick.select(limit)
+	var anim := preload("lobby.gd").animated_title_enabled()
+	_anim_button.set_pressed_no_signal(anim)
+	_anim_button.text = "ON" if anim else "OFF"
+	Themes.glow(_anim_button)
 
 
 func _set_display(key: String, value: Variant) -> void:

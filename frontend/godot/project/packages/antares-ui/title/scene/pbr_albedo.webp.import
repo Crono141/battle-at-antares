@@ -3,16 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dukljcobrclfn"
-path.bptc="res://.godot/imported/pbr_albedo.webp-9ffaab024f69217606eac1c7b09fcdb1.bptc.ctex"
+path.bptc="res://.godot/imported/pbr_albedo.webp-eb02c381708b6bb1bfb409620f7db4bd.bptc.ctex"
+path.astc="res://.godot/imported/pbr_albedo.webp-eb02c381708b6bb1bfb409620f7db4bd.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
-source_file="res://scene/pbr_albedo.webp"
-dest_files=["res://.godot/imported/pbr_albedo.webp-9ffaab024f69217606eac1c7b09fcdb1.bptc.ctex"]
+source_file="res://packages/antares-ui/title/scene/pbr_albedo.webp"
+dest_files=["res://.godot/imported/pbr_albedo.webp-eb02c381708b6bb1bfb409620f7db4bd.bptc.ctex", "res://.godot/imported/pbr_albedo.webp-eb02c381708b6bb1bfb409620f7db4bd.astc.ctex"]
 
 [params]
 

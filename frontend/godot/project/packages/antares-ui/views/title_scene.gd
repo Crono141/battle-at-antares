@@ -174,8 +174,10 @@ void sky() {
 
 func _load_texture(path: String, mipmaps := false) -> Texture2D:
 	if ResourceLoader.exists(path):
-		return load(path) as Texture2D
-	if not FileAccess.file_exists(path):
+		var imported := load(path) as Texture2D
+		if imported != null:
+			return imported
+	if not FileAccess.file_exists(path): # not imported (a run from the sources): the file itself
 		return null
 	var image := Image.load_from_file(path)
 	if image == null:
@@ -613,7 +615,14 @@ func _build_lights() -> void:
 		light.light_specular = 1.0
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree() and _flyby != null:
+		_flyby.stop() # off the title (a game started): no fly-by over it
+
+
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	if not frozen:
 		loop_time = fmod(loop_time + delta, TURN_PERIOD)
 	if turning != null:
