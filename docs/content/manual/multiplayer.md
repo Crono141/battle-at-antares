@@ -4,7 +4,7 @@ Battle at Antares supports Network, Online, and Hotseat games. Its multiplayer c
 
 **Who can play together.** Every player needs the same Battle at Antares version. Antares can't join Orion2 Redone games, or Redone players Antares games: the two use slightly different battle rules, so the game refuses the mix when a player joins ("incompatible network version"). Players may use different art packs, such as the HD pack; only packages that change the rules have to match.
 
-**Screens.** Hotseat and network games use the classic screens for the galaxy, battles and game setup for now; single-player games keep the new interface.
+**Screens.** The Multiplayer menu and the new game's options are in the new interface. Hosting, joining, the race and banner picks, the galaxy and battles of hotseat and network games use the classic screens for now; single-player games keep the new interface throughout.
 
 Network games need a shared meeting point where players can see open games and connect to one another. The game calls this meeting point a multiplayer router. It is a small service that keeps the session list and passes game traffic between connected players. It does not run the game, provide mods, or store saved games.
 

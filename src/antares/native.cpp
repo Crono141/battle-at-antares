@@ -1220,6 +1220,13 @@ namespace antares::native {
         return Claimed_Kind(KIND_POPUP);
     }
 
+    bool Scenes_Native() {
+        // WP6.1: a scene window (the research room, the GNN) opens over the native galaxy, which
+        // is single player only; over the legacy galaxy of a hotseat or network game it never
+        // showed and the turn waited on it (Godot joiner, 2026-11-29).
+        return MOX::game_type == 0 && Popups_Native();
+    }
+
     void Hold_Music(int16_t music_id) {
         if (music_id < 0 && s_music_hold.load() >= 0) {
             s_music_release = true;

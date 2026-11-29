@@ -193,6 +193,8 @@ namespace antares::native {
     bool Popup(const char* popup, const char* text, const std::string& fields, int32_t* answer);
     // A frontend answers "popup" requests (a legacy window can skip its own drawing up front).
     bool Popups_Native();
+    // WP6.1: popups that open a scene window over the galaxy (research room, GNN): single player.
+    bool Scenes_Native();
     // A scene window open behind the requests (owner, 2026-11-14: diplomacy as a native window):
     // while set, every request carries "scene_state", the JSON object `describe` returns at that
     // moment (the room, the ambassador, the current statement), so a frontend keeps the window

@@ -401,6 +401,9 @@ namespace antares::native {
     bool Popups_Native() {
         return false;
     }
+    bool Scenes_Native() {
+        return false;
+    }
     bool Popup(const char*, const char*, const std::string&, int32_t*) {
         return false;
     }

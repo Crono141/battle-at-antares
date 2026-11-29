@@ -4888,6 +4888,13 @@ func _smoke_native() -> void:
 	if "--new-game" in OS.get_cmdline_user_args():
 		await _smoke_new_game(shots)
 		return
+	if "--net-join" in OS.get_cmdline_user_args():
+		if await _smoke_net_join(shots):
+			print("smoke: net-join OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("net-join")
+		return
 	if "--hotseat" in OS.get_cmdline_user_args():
 		if await _smoke_hotseat(shots):
 			print("smoke: hotseat OK")
@@ -7628,6 +7635,117 @@ func _smoke_hotseat(shots: String) -> bool:
 	print("smoke: hotseat: game type %d, galaxy native %s, to-do active %s (query ok %s)" % [game_type,
 		native_screen == Screens.MAIN, todo.get("active", "?"), todo.get("ok", false)])
 	return game_type == 1 and native_screen != Screens.MAIN and todo.get("ok", false) and not todo.get("active", true)
+
+
+## `--net-join --net-sync=DIR` (WP6.1, a cold title): this Godot build joins a network game that an
+## SDL instance hosts (driven from outside: tools/antares-test/net_join.sh). The native Multiplayer
+## screen, Online (the profile points at the host's router), Join; then the legacy join list, race
+## and banner by clicks, and two turns, answering every native request on the way. The outside
+## script creates DIR/race when the host has picked its race and DIR/turn1, DIR/turn2 when the
+## host has ended that turn; this side writes DIR/joined, DIR/picked, DIR/ended1, DIR/ended2.
+func _smoke_net_join(shots: String) -> bool:
+	var sync := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--net-sync="):
+			sync = arg.substr(11)
+	if sync == "":
+		print("smoke: net-join: needs --net-sync=DIR")
+		return false
+	var mark := func(name: String) -> void:
+		FileAccess.open(sync + "/" + name, FileAccess.WRITE).store_string("1")
+	if not await _wait_screen(Screens.MAIN_MENU, 60.0):
+		return false
+	await get_tree().create_timer(3.0).timeout
+	_view("lobby")._choose("multiplayer")
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		print("smoke: net-join: Multi Player did not open natively")
+		return false
+	var mp_view := _view("multiplayer")
+	await get_tree().create_timer(1.0).timeout
+	mp_view._select("online")
+	await get_tree().create_timer(1.5).timeout
+	mp_view._choose("join")
+	if not await _wait_screen(Screens.LEGACY, 10.0):
+		print("smoke: net-join: Join did not open the legacy game list (%s)" % mp_view._note.text)
+		return false
+	await get_tree().create_timer(8.0).timeout
+	if shots != "":
+		game.get_frame_image().save_png(shots + "/net-join-list.png")
+	# The list's rows are picked where the pointer is: move there first, as a player would.
+	var motion := InputEventMouseMotion.new()
+	motion.position = host._game_to_screen(Vector2(200, 120))
+	Input.parse_input_event(motion)
+	await get_tree().create_timer(0.5).timeout
+	await host.click_game(Vector2(200, 120)) # the first game in the list
+	await get_tree().create_timer(3.0).timeout
+	if shots != "":
+		game.get_frame_image().save_png(shots + "/net-join-clicked.png")
+	mark.call("joined")
+	print("smoke: net-join: joined, waiting for the host's race")
+	if not await _wait_file(sync + "/race", 120.0):
+		print("smoke: net-join: the host never picked a race")
+		return false
+	await get_tree().create_timer(4.0).timeout
+	await host.click_game(Vector2(412, 160)) # Bulrathi (the host took Alkari)
+	if not await _wait_overlay(20.0):
+		print("smoke: net-join: no ruler name")
+		return false
+	_smoke_answer()
+	await get_tree().create_timer(3.0).timeout
+	await host.click_game(Vector2(385, 190)) # green banner
+	mark.call("picked")
+	if not await _wait_overlay(120.0):
+		print("smoke: net-join: the galaxy never asked the home star's name")
+		return false
+	var setup: Dictionary = await _query("mp_setup")
+	var todo: Dictionary = await _query("todo")
+	var empire: Dictionary = await _query("empire")
+	print("smoke: net-join: on the galaxy: game type %s, to-do active %s, race %s" % [setup.get("game_type", "?"),
+		todo.get("active", "?"), empire.get("race", "?")])
+	if shots != "":
+		await host.shot(shots + "/net-join-galaxy.png")
+	_smoke_answer()
+	for turn in [1, 2]:
+		if not await _wait_file(sync + "/turn%d" % turn, 240.0):
+			print("smoke: net-join: the host never ended turn %d" % turn)
+			return false
+		await get_tree().create_timer(2.0).timeout
+		_smoke_answer()
+		if turn == 2:
+			# The new turn opened the legacy SELECT NEW RESEARCH (the native room is single player):
+			# Advanced Engineering, then back on the galaxy.
+			if shots != "":
+				game.get_frame_image().save_png(shots + "/net-join-research.png")
+			await host.click_game(Vector2(240, 57))
+			await get_tree().create_timer(4.0).timeout
+			_smoke_answer()
+		await host.click_game(Vector2(576, 453)) # TURN
+		# The turn's questions (research picks and the like), answered as they come.
+		var waited := 0.0
+		var asked := 0
+		while waited < 45.0:
+			await get_tree().create_timer(0.5).timeout
+			waited += 0.5
+			if overlay.visible:
+				if asked == 0:
+					var now: Dictionary = await _query("empire")
+					print("smoke: net-join: turn %d asked, stardate %s" % [turn, now.get("stardate", "?")])
+				asked += 1
+				_smoke_answer()
+		if shots != "":
+			game.get_frame_image().save_png(shots + "/net-join-turn%d.png" % turn)
+		print("smoke: net-join: turn %d ended, %d questions answered" % [turn, asked])
+		mark.call("ended%d" % turn)
+	return true
+
+
+func _wait_file(path: String, timeout: float) -> bool:
+	var waited := 0.0
+	while not FileAccess.file_exists(path) and waited < timeout:
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+		_smoke_answer()
+	return FileAccess.file_exists(path)
 
 
 ## Waits until a native request is showing (the dialog overlay), at most `timeout` seconds.

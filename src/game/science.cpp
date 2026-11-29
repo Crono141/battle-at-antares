@@ -220,7 +220,7 @@ namespace SCIENCE {
     } // namespace
 
     bool Native_Room_Wanted() {
-        return antares::native::Popups_Native();
+        return antares::native::Scenes_Native(); // WP6.1: single player (the native galaxy)
     }
 
     void Native_Tech_Select_With(const char* room, uint16_t count, const int16_t* techs, const char* footer) {

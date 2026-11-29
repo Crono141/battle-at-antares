@@ -2057,7 +2057,7 @@ namespace EVENTS {
         int16_t native_page = 0;
 
         bool Native_Scene() {
-            return antares::native::Popups_Native();
+            return antares::native::Scenes_Native(); // WP6.1: single player (the native galaxy)
         }
 
         void Native_Scene_Page() {
