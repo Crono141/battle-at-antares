@@ -272,36 +272,56 @@ func _build_pbr(dir: String, model: Node) -> void:
 const PASS := 30.0             # seconds a pass; two a loop
 const STILL_TIME := 6.0        # seconds into a pass when the fighters are where the still has them
 const FLIGHT_SPEED := 0.9      # station units a second (the head is 1.44 in radius)
-const EXIT_BOOST := 1.6        # extra speed, eased in after the turn behind the station
+const EXIT_BOOST := 1.0        # extra speed, eased in after the turn behind the station
 const MAX_BANK := deg_to_rad(30.0)
 const BANK_GAIN := 1.2         # bank = atan(gain x curvature), capped
 const FAR_SCALE := 0.75
 const STEP := 1.0 / 120.0      # the flight is tabulated at this time step
 const LANES := {"Fighter2": {"scale": 0.85, "height": -0.05}, "Fighter1": {"scale": 1.0, "height": 0.2}}
-# the outer lane's waypoints after the still pose (x, z; the station's axis is the origin)
-const WAYPOINTS: Array[Vector2] = [Vector2(-2.7, 0.6), Vector2(-1.6, -2.3), Vector2(1.0, -2.9),
-		Vector2(4.0, -2.4), Vector2(9.0, -1.8), Vector2(18.0, -1.5)]
+# Control points of a cubic B-spline (x, z; the station's axis is the origin): the curve stays
+# near them without passing through, and its curvature changes continuously, so there is no
+# straight run anywhere. In from behind the camera past the still poses, round the head's left
+# side and behind it, then out to the right drifting a little towards the camera.
+const CONTROLS: Array[Vector2] = [Vector2(-6.6, 7.8), Vector2(-4.6, 5.4), Vector2(-3.0, 2.9),
+		Vector2(-2.6, 0.4), Vector2(-2.2, -2.0), Vector2(0.2, -3.0), Vector2(3.0, -2.0),
+		Vector2(5.0, 0.4), Vector2(7.0, 2.8), Vector2(8.5, 5.0), Vector2(9.5, 7.0)]
+const APPROACH := 3        # the first CONTROLS that move with each fighter's still pose
+const TURN := [3, 6]       # the CONTROLS round the station (the inner lane is drawn in)
+const BEHIND := 5          # the CONTROLS behind the station: fully shrunk there
+const OUT := 7             # back to full size by here (on screen still at 32:9, near the edge at 16:9)
 const ENGINE_LIGHT := Color(0.45, 0.65, 1.0)
 var _flights: Array[Dictionary] = []
 
 
-func _flight_curve(p0: Vector3, fwd: Vector3, lane: Dictionary) -> Curve3D:
-	var pts: Array[Vector3] = [p0 - fwd * 4.7, p0]
-	for i in WAYPOINTS.size():
-		var w: Vector2 = WAYPOINTS[i]
-		var k: float = lane.scale if i < 4 else 1.0 # the inner lane hugs the hull round the turn
-		var y: float = lane.height + 0.3 * clampf((i - 3) / 2.0, 0.0, 1.0)
-		pts.append(Vector3(w.x * k, y, w.y * k))
+func _lane_point(i: int, p0: Vector3, lane: Dictionary) -> Vector3:
+	var c: Vector2 = CONTROLS[i]
+	if i < APPROACH: # keep the formation of the still: offset by this fighter's pose from the trailer's
+		var off := p0 - Vector3(-2.804, -0.36, 3.044)
+		return Vector3(c.x, p0.y, c.y) + Vector3(off.x, 0.0, off.z)
+	var k: float = lane.scale if i >= TURN[0] and i <= TURN[1] else lerpf(float(lane.scale), 1.0, 0.5)
+	var y: float = lane.height + 0.3 * clampf((i - 6) / 3.0, 0.0, 1.0)
+	return Vector3(c.x * k, y, c.y * k)
+
+
+func _flight_curve(p0: Vector3, lane: Dictionary) -> Curve3D:
+	var ctrl: Array[Vector3] = []
+	for i in CONTROLS.size():
+		ctrl.append(_lane_point(i, p0, lane))
 	var curve := Curve3D.new()
 	curve.bake_interval = 0.02
-	for i in pts.size():
-		var h := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]) / 6.0 # Catmull-Rom
-		curve.add_point(pts[i], -h, h)
+	for i in ctrl.size() - 3: # uniform cubic B-spline, densely sampled
+		for j in 32:
+			var u := j / 32.0
+			var b0 := (1.0 - u) ** 3 / 6.0
+			var b1 := (3.0 * u ** 3 - 6.0 * u ** 2 + 4.0) / 6.0
+			var b2 := (-3.0 * u ** 3 + 3.0 * u ** 2 + 3.0 * u + 1.0) / 6.0
+			var b3 := u ** 3 / 6.0
+			curve.add_point(ctrl[i] * b0 + ctrl[i + 1] * b1 + ctrl[i + 2] * b2 + ctrl[i + 3] * b3)
 	return curve
 
 
 ## The pass tabulated in time: position, heading, bank and scale every STEP seconds.
-func _flight_table(curve: Curve3D, s_still: float, s_far: float) -> Dictionary:
+func _flight_table(curve: Curve3D, s_still: float, s_far: float, s_out: float) -> Dictionary:
 	var length := curve.get_baked_length()
 	# bank along the path, from the signed curvature, smoothed over about a unit either side
 	const DS := 0.05
@@ -339,6 +359,7 @@ func _flight_table(curve: Curve3D, s_still: float, s_far: float) -> Dictionary:
 		var fwd := (curve.sample_baked(minf(s + 0.1, length), true) - curve.sample_baked(maxf(s - 0.1, 0.0), true)).normalized()
 		var roll: float = bank[mini(int(s / DS), n - 1)]
 		var size := lerpf(1.0, FAR_SCALE, smoothstep(s_still, s_far, s))
+		size = lerpf(size, 1.0, smoothstep(s_far + 1.5, s_out, s)) # growing again on the way out
 		var basis := Basis(fwd, roll) * Basis.looking_at(fwd, Vector3.UP)
 		xs.append(Transform3D(basis.scaled_local(Vector3.ONE * size), p))
 		s += FLIGHT_SPEED * boost * STEP
@@ -355,12 +376,12 @@ func _build_flights(model: Node) -> void:
 			continue
 		var pose: Dictionary = info[fighter_name]
 		var p0 := _vec(pose.position)
-		var curve := _flight_curve(p0, _vec(pose.forward).normalized(), LANES[fighter_name])
+		var lane: Dictionary = LANES[fighter_name]
+		var curve := _flight_curve(p0, lane)
 		var s_still := curve.get_closest_offset(p0)
-		# fully shrunk when it's behind the station: the waypoint behind (the third)
-		var w: Vector2 = WAYPOINTS[2] * float(LANES[fighter_name].scale)
-		var s_far := curve.get_closest_offset(Vector3(w.x, 0.0, w.y))
-		var table := _flight_table(curve, s_still, s_far)
+		var s_far := curve.get_closest_offset(_lane_point(BEHIND, p0, lane))
+		var s_out := curve.get_closest_offset(_lane_point(OUT, p0, lane))
+		var table := _flight_table(curve, s_still, s_far, s_out)
 		var jets := Vector3.ZERO
 		var n := 0
 		for mi in _materials_named(node, "EngineJet"):
