@@ -179,7 +179,20 @@ namespace NETMOX {
     int32_t __cdecl Human_Requesting_Diplomacy() { // WP6.5: no network game here
         return -1;
     }
+    uint8_t Humans_Requesting_Diplomacy() {
+        return 0;
+    }
 } // namespace NETMOX
+
+namespace CHAT { // WP6.5: the next-turn wait's chat lines
+    s_net_chat* chat_info = nullptr;
+} // namespace CHAT
+
+namespace MULTPLAY { // WP6.5: the galaxy bar's done lights (empire query)
+    int8_t __cdecl Hotseat_Player_Status(int16_t) {
+        return 0;
+    }
+} // namespace MULTPLAY
 
 namespace netcode {
     void __cdecl Net_Uninit() {}

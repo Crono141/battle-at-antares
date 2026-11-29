@@ -212,7 +212,32 @@ namespace antares::commands::internal {
         return Net_Name_Arg(args, name, out);
     }
 
+    namespace {
+        // WP6.5: a chat line from the native next-turn wait, sent as the legacy chat box does
+        // (Chat_Box_Input_Loop: CHAT::Send_Chat_Msg to every human).
+        void Net_Chat(int16_t, const s_args& args, s_out& out) {
+            std::string text;
+            args.Str("text", &text);
+            std::string clean;
+            for (const char c : text) {
+                if (c >= 0x20 && c < 0x7F && clean.size() < 80) {
+                    clean.push_back(c);
+                }
+            }
+            if (clean.empty()) {
+                out.Fail("bad_args", "text: the chat line (printable, up to 80 characters)");
+                return;
+            }
+            char line[81];
+            strlcpy(line, clean.c_str(), sizeof(line));
+            CHAT::Send_Chat_Msg(line);
+            out.Bool("sent", true);
+        }
+    } // namespace
+
     void Add_Multiplayer_Entries(std::vector<s_entry>* table) {
+        table->push_back({"net_chat", e_kind::command, Screen_Bit(SCREEN_NET_NEXT_TURN), 0,
+            "text: a chat line to the other players (the next-turn wait)", Net_Chat});
         table->push_back({"mp_setup", e_kind::query, ANY_SCREEN, 1, "", Query_Mp_Setup});
         table->push_back({"mp_choose", e_kind::command, Screen_Bit(SCREEN_MULTI_PLAYER), 0,
             "connection: lan | online | hotseat (optional); action: select | start | join | cancel", Mp_Choose});

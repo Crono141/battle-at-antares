@@ -26,7 +26,21 @@ var art: Node # the bar's icons are the theme art's (Themes.icon), not the art s
 var tax_rate := 0 # the rate in force (the tax drop-down arms it)
 
 
+## WP6.5: the legacy galaxy's top-bar lights, before TURN: a dot in each player's banner colour for
+## those who have ended their turn (hotseat, network), and a "!" for those asking for an audience.
+const BANNER_COLORS := [Color(0.86, 0.2, 0.18), Color(0.95, 0.85, 0.25), Color(0.3, 0.8, 0.3), Color(0.78, 0.8, 0.84),
+	Color(0.35, 0.45, 0.95), Color(0.65, 0.42, 0.25), Color(0.7, 0.35, 0.85), Color(1.0, 0.6, 0.15)]
+var _lights: HBoxContainer
+
+
 func _ready() -> void:
+	_lights = HBoxContainer.new()
+	_lights.name = "Lights"
+	_lights.add_theme_constant_override("separation", 4)
+	_lights.alignment = BoxContainer.ALIGNMENT_CENTER
+	_lights.hide()
+	$Row.add_child(_lights)
+	$Row.move_child(_lights, $Row/Turn.get_index())
 	game_button.pressed.connect(func(): action.emit("game_menu"))
 	# TURN ends the turn, or as TO DO (n) drops the to-do list first (WP3.4d).
 	$Row/Turn.pressed.connect(func(): action.emit("turn"))
@@ -105,7 +119,30 @@ func show_empire(empire: Dictionary) -> void:
 	freighters_label.text = "%s (%d)" % [_signed(int(empire.surplus_freighters)), int(empire.freighters)]
 	_warn(freighters_label, int(empire.surplus_freighters) < 0)
 	research.text = _research_text(empire.research)
+	_show_lights(empire.get("players_done", []), empire.get("audience_requests", []))
 	_hold_widths()
+
+
+func _show_lights(done: Array, asking: Array) -> void:
+	for child in _lights.get_children():
+		_lights.remove_child(child)
+		child.queue_free()
+	for p: Dictionary in done:
+		var dot := ColorRect.new()
+		dot.custom_minimum_size = Vector2(12, 12)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.color = BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)]
+		dot.tooltip_text = "%s (%s) has ended the turn" % [str(p.get("name", "")), str(p.get("race", ""))]
+		dot.mouse_filter = Control.MOUSE_FILTER_PASS
+		_lights.add_child(dot)
+	for p: Dictionary in asking:
+		var mark := Label.new()
+		mark.text = "!"
+		mark.add_theme_color_override("font_color", BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)])
+		mark.tooltip_text = "%s (%s) asks for an audience" % [str(p.get("name", "")), str(p.get("race", ""))]
+		mark.mouse_filter = Control.MOUSE_FILTER_PASS
+		_lights.add_child(mark)
+	_lights.visible = _lights.get_child_count() > 0
 
 
 ## The readouts keep the widest they have been (owner, 2026-11-20: research going to "none" after

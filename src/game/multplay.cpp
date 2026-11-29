@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/native.h"
 
 namespace {
     constexpr int kPlayerRemapPaletteStart = 144;
@@ -91,6 +92,7 @@ namespace MULTPLAY {
     }
 
     void __cdecl Chat_Box_Input_Loop() {
+        if (antares::native::Net_Wait_Tick()) return; // Antares (WP6.5): the native next-turn wait
         int16_t input_id;
 
         input_id = fields::Get_Input();

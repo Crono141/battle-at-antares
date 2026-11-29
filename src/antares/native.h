@@ -193,6 +193,12 @@ namespace antares::native {
     bool Popup(const char* popup, const char* text, const std::string& fields, int32_t* answer);
     // A frontend answers "popup" requests (a legacy window can skip its own drawing up front).
     bool Popups_Native();
+    // WP6.5: the network next-turn wait as a native view ("net_wait" claimed): called from
+    // MULTPLAY::Chat_Box_Input_Loop, which the wait spins on; pumps the network, runs the
+    // frontend's commands (net_chat) and posts the "net_wait" snapshot instead of drawing. False
+    // when the legacy screen should draw. Net_Wait_End: after Net_Next_Turn (the dispatcher).
+    bool Net_Wait_Tick();
+    void Net_Wait_End();
     // WP6.1: popups that open a scene window over the galaxy (research room, GNN): single player.
     bool Scenes_Native();
     // A scene window open behind the requests (owner, 2026-11-14: diplomacy as a native window):

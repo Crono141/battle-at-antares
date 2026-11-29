@@ -17,7 +17,7 @@ extends Node
 ## WP3.13 (D30): the title screen, the new game and the Hall of Fame, over one backdrop (views/lobby).
 const LOBBY_SCREENS := [Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME, Screens.MULTI_PLAYER] # WP6.1b: the Multiplayer setup
 ## The request kinds its dialog answers; the rest ("choose") keep the legacy popup.
-@export var claimed_requests: PackedStringArray = ["message", "confirm", "warning", "text", "popup", "choose", "todo", "combat", "animate"]
+@export var claimed_requests: PackedStringArray = ["message", "confirm", "warning", "text", "popup", "choose", "todo", "combat", "animate", "net_wait"]
 ## Start with the native views on (Ctrl+G switches); `-- --smoke` without `--native` starts off.
 @export var start_native := true
 
@@ -1945,6 +1945,11 @@ func _on_result(id: int, result: Dictionary) -> void:
 ## Snapshots of watched queries: the galaxy bar follows the empire.
 func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 	match snapshot_name:
+		"net_wait":
+			# WP6.5: the network next-turn wait, over the legacy frame behind it.
+			if bool(result.get("active", false)):
+				native_layer.modulate.a = 1.0
+			_view("net_wait").show_state(result)
 		"combat":
 			_combat_view().show_state(result)
 		"combat_event":
@@ -7743,6 +7748,12 @@ func _smoke_hotseat(shots: String) -> bool:
 			await host.shot(shots + "/hotseat-galaxy-%d.png" % turn_player)
 		if not todo.get("active", false) or int(todo.get("player", -1)) != int(waiting[0].player):
 			return false
+		# WP6.5: the bar's lights: the player who already ended this turn.
+		var done_names: Array = (empire.get("players_done", []) as Array).map(func(p: Dictionary) -> String: return String(p.get("race", "")))
+		var lights: Control = _view("galaxy_bar").get_node("Row/Lights")
+		print("smoke: hotseat: done players %s, lights shown %s (%d)" % [done_names, lights.visible, lights.get_child_count()])
+		if turn_player == 1 and (done_names.size() != 1 or not lights.visible):
+			return false
 		# End the turn (to-do items first: the turn waits for them).
 		if not await _smoke_clear_todo():
 			return false
@@ -7843,6 +7854,7 @@ func _smoke_net_join(shots: String) -> bool:
 		await host.shot(shots + "/net-join-galaxy.png")
 	if int(setup.get("game_type", -1)) != 3 or native_screen != Screens.MAIN:
 		return false
+	var wait_shown := 0
 	for turn in [1, 2]:
 		if not await _wait_file(sync + "/turn%d" % turn, 240.0):
 			print("smoke: net-join: the host never ended turn %d" % turn)
@@ -7854,11 +7866,33 @@ func _smoke_net_join(shots: String) -> bool:
 			print("smoke: net-join: end_turn refused: %s" % r.get("message", ""))
 			return false
 		mark.call("ended%d" % turn)
-		# The legacy next-turn wait, the host's turn, then the native galaxy at the next stardate.
+		# The next-turn wait (native since WP6.5), the host's turn, then the native galaxy at the
+		# next stardate. While it waits: the view, its players, and a chat line.
 		var waited := 0.0
-		while native_screen == Screens.MAIN and waited < 30.0:
+		var wait_view: Control = null
+		while waited < 30.0:
 			await get_tree().create_timer(0.25).timeout
 			waited += 0.25
+			wait_view = _views.get("net_wait")
+			if wait_view != null and wait_view.visible:
+				break
+		if wait_view != null and wait_view.visible:
+			var listed: Array = (wait_view.state.get("players", []) as Array).map(func(p: Dictionary) -> String: return "%s%s" % [p.get("race", ""), " (done)" if p.get("done", false) else ""])
+			_send({"verb": "net_chat", "text": "turn %d from the Godot player" % turn})
+			await get_tree().create_timer(2.0).timeout
+			var lines: Array = wait_view.state.get("chat", [])
+			print("smoke: net-join: wait view shown, players %s, chat lines %d: %s" % [listed, lines.size(), JSON.stringify(lines).left(160)])
+			if shots != "" and turn == 1:
+				await host.shot(shots + "/net-join-wait.png")
+			wait_shown += 1
+			# The view stays until the turn comes (the host ends theirs, the turn runs).
+			var held := 0.0
+			while wait_view.visible and held < 240.0:
+				await get_tree().create_timer(0.5).timeout
+				held += 0.5
+			print("smoke: net-join: wait view closed after %.0f s" % held)
+		else:
+			print("smoke: net-join: no native wait view after turn %d (it may have passed at once)" % turn)
 		if not await _wait_net_galaxy(240.0):
 			print("smoke: net-join: no native galaxy after turn %d" % turn)
 			return false
@@ -7869,7 +7903,7 @@ func _smoke_net_join(shots: String) -> bool:
 		if now != stardate + 1:
 			return false
 		stardate = now
-	return true
+	return wait_shown > 0
 
 
 ## WP6.5: waits for the network game's native galaxy with nothing asked over it, answering the

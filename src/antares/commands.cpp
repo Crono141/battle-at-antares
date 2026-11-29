@@ -438,6 +438,34 @@ namespace antares::commands {
             out.Int("command_points", player.command_points);
             out.Int("command_points_used", player.command_points_used);
             out.Int("tax_rate", player.tax_rate);
+            // WP6.5: the legacy galaxy's top-bar lights. Players who ended their turn (hotseat:
+            // Hotseat_Player_Status 1; network: players_hit_next_turn) and, in network games, those
+            // asking for an audience (Humans_Requesting_Diplomacy).
+            out.Int("game_type", MOX::game_type);
+            const auto person = [](s_out list, int16_t p) {
+                s_out item = list.Append_Object();
+                item.Int("player", p);
+                item.Str("name", Utf8(MOX::player[p].name, sizeof(MOX::player[p].name)));
+                item.Str("race", Utf8(MOX::player[p].race_name, sizeof(MOX::player[p].race_name)));
+                item.Int("color", MOX::player[p].color);
+            };
+            s_out done = out.Add_List("players_done");
+            s_out asking = out.Add_List("audience_requests");
+            const bool network = MOX::game_type == 2 || MOX::game_type == 3;
+            const uint8_t asking_mask = network ? NETMOX::Humans_Requesting_Diplomacy() : 0;
+            for (int16_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
+                if (p == MOX::PLAYER_NUM) {
+                    continue;
+                }
+                const bool is_done = MOX::game_type == 1 ? MULTPLAY::Hotseat_Player_Status(p) == 1
+                    : network ? NETMOX::net.players_hit_next_turn[p] != 0 : false;
+                if (is_done) {
+                    person(done, p);
+                }
+                if ((asking_mask >> p) & 1) {
+                    person(asking, p);
+                }
+            }
             // WP3.3d: what the legacy galaxy's side bar shows (MAINSCR::Draw_Main_Screen_Summaries,
             // mainscr_main.cpp): income after costs, freighters spare, the research box, and the
             // rates the tax popup offers (MAINPUPS::Add_Tax_Rate_Fields).

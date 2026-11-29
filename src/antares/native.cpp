@@ -85,7 +85,8 @@ namespace antares::native {
             KIND_POPUP = 32,
             KIND_TODO = 64,
             KIND_COMBAT = 128,
-            KIND_ANIMATE = 256 };
+            KIND_ANIMATE = 256,
+            KIND_NET_WAIT = 512 };
 
         uint32_t Kind_Bit(const std::string& kind) {
             return kind == "message" ? KIND_MESSAGE
@@ -97,6 +98,7 @@ namespace antares::native {
                 : kind == "todo"     ? KIND_TODO
                 : kind == "combat"   ? KIND_COMBAT
                 : kind == "animate"  ? KIND_ANIMATE
+                : kind == "net_wait" ? KIND_NET_WAIT
                                      : 0;
         }
 
@@ -1246,6 +1248,86 @@ namespace antares::native {
 
     bool Popups_Native() {
         return Claimed_Kind(KIND_POPUP);
+    }
+
+    // ---- WP6.5: the network next-turn wait (netturn.cpp) ----
+    namespace {
+        bool s_net_wait_active = false;
+        uint32_t s_net_wait_ticks = 0;
+
+        // The legacy "Network Players" screen's content: the humans, who has ended the turn, the
+        // chat lines (CHAT::chat_info, filled by Receive_Chat_Msg).
+        std::string Net_Wait_Json(bool active) {
+            std::string json = "{\"active\":" + std::string(active ? "true" : "false");
+            if (!active || MOX::player == nullptr) {
+                return json + "}";
+            }
+            json += ",\"stardate\":" + std::to_string((int)MOX::stardate) + ",\"me\":" + std::to_string((int)MOX::PLAYER_NUM);
+            json += ",\"players\":[";
+            bool first = true;
+            for (int16_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
+                const s_player& player = MOX::player[p];
+                if (player.objectives != PLAYER_OBJECTIVE_HUMAN || player.eliminated != 0) {
+                    continue;
+                }
+                json += std::string(first ? "" : ",") + "{\"player\":" + std::to_string(p) +
+                    ",\"name\":" + Json_Quote(Utf8(player.name)) + ",\"race\":" + Json_Quote(Utf8(player.race_name)) +
+                    ",\"color\":" + std::to_string((int)player.color) +
+                    ",\"done\":" + (NETMOX::net.players_hit_next_turn[p] != 0 ? "true" : "false") + "}";
+                first = false;
+            }
+            json += "],\"chat\":[";
+            if (CHAT::chat_info != nullptr) {
+                for (int32_t i = 0; i < CHAT::chat_info->count && i < 14; ++i) {
+                    const s_net_chat_msg& line = CHAT::chat_info->messages[i];
+                    const int16_t from = line.player_id;
+                    const std::string name = from < MAX_PLAYERS ? Utf8(MOX::player[from].name) : std::string("GNN");
+                    json += std::string(i == 0 ? "" : ",") + "{\"player\":" + std::to_string((int)from) +
+                        ",\"name\":" + Json_Quote(name) + ",\"text\":" + Json_Quote(Utf8(line.text)) + "}";
+                }
+            }
+            return json + "]}";
+        }
+    } // namespace
+
+    bool Net_Wait_Tick() {
+        if (MOX::current_screen != SCREEN_NET_NEXT_TURN || !Claimed_Kind(KIND_NET_WAIT)) {
+            return false;
+        }
+        if (!s_net_wait_active) {
+            s_net_wait_active = true;
+            s_net_wait_ticks = 0;
+            Drop_Legacy_Input();
+        }
+        Tick(); // the network (RUSS::Mox_Update -> NETMOX::Mox_Net_Update), music, sounds
+        Serve_Sprites(5);
+        std::deque<s_command> commands;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            commands.swap(s_commands);
+        }
+        bool changed = false;
+        for (s_command& command : commands) {
+            std::string result = Run_Command(SCREEN_NET_NEXT_TURN, command.id, command.json);
+            changed = true;
+            std::lock_guard<std::mutex> lock(s_mutex);
+            s_results.push_back(std::move(result));
+        }
+        if (changed || s_net_wait_ticks++ % 10 == 0) {
+            Post_Snapshot_Json("net_wait", Net_Wait_Json(true));
+            host::On_Publish();
+        }
+        SDL_Delay(10); // the legacy loop waited on the frame; here nothing else paces it
+        return true;
+    }
+
+    void Net_Wait_End() {
+        if (!s_net_wait_active) {
+            return;
+        }
+        s_net_wait_active = false;
+        Post_Snapshot_Json("net_wait", Net_Wait_Json(false));
+        host::On_Publish();
     }
 
     bool Scenes_Native() {

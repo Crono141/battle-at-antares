@@ -221,6 +221,7 @@ namespace MOX2 {
                     break;
                 case SCREEN_NET_NEXT_TURN:
                     NETTURN::Net_Next_Turn();
+                    antares::native::Net_Wait_End(); // Antares (WP6.5): the native wait closes
                     break;
                 case SCREEN_REPORTS:
                     MAINSCR2::Reports_Screen();
