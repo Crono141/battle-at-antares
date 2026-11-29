@@ -114,6 +114,8 @@ namespace MAINSCR {
         *exit_flag = 1;
     }
     void __cdecl Update_Star_Owners() {}
+    uint8_t warn_about_cheaters = 0; // WP6.5: the galaxy's entry warning
+    void __cdecl Warn_About_Cheating_Players() {}
     void __cdecl Set_Reload_Fleet_Box_Palette_Flag() {}
     void __cdecl Clear_Main_Screen_Fields() {}
     void __cdecl Draw_Mini_Main_Screen() {}
@@ -174,6 +176,9 @@ namespace ERIC {
 
 namespace NETMOX {
     void __cdecl Human_Abdicates(int) {}
+    int32_t __cdecl Human_Requesting_Diplomacy() { // WP6.5: no network game here
+        return -1;
+    }
 } // namespace NETMOX
 
 namespace netcode {

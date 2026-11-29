@@ -20,10 +20,17 @@
 
 namespace antares::native {
     namespace {
-        // WP6.4 (D32): the game types the native galaxy runs: single player and hotseat (network
-        // games from WP6.5).
+        // WP6.4/6.5 (D32): the game types the native galaxy runs: single player, hotseat and
+        // network games.
         bool Galaxy_Game_Type() {
-            return MOX::game_type == 0 || MOX::game_type == 1;
+            return MOX::game_type >= 0 && MOX::game_type <= 3;
+        }
+
+        // WP6.5: in a network game another player asking for an audience is answered on the legacy
+        // galaxy (Main_Screen's Check_For_Diplomacy_Request, then the legacy diplomacy screen)
+        // until network diplomacy is native (WP6.7): the native galaxy steps aside meanwhile.
+        bool Network_Request_Pending() {
+            return (MOX::game_type == 2 || MOX::game_type == 3) && NETMOX::Human_Requesting_Diplomacy() != -1;
         }
 
         std::atomic<uint64_t> s_claimed_screens{0}; // bit n: SCREEN_* n
@@ -391,7 +398,7 @@ namespace antares::native {
             if (screen != SCREEN_MAIN) {
                 return true;
             }
-            if (!Galaxy_Game_Type() || MOX::player == nullptr) { // WP6.4: hotseat too (D32)
+            if (!Galaxy_Game_Type() || MOX::player == nullptr || Network_Request_Pending()) { // WP6.4/6.5 (D32)
                 return false;
             }
             // The first turn's home star renaming: native when the frontend answers "text" requests
@@ -412,6 +419,15 @@ namespace antares::native {
             SHIPS::Set_Ship_Icon_XYs();
             MAINSCR2::main_screen_fade_in_flag = 1;
             MOX::at_least_one_tactical_combat = 0;
+            // WP6.5: as Main_Screen on entry in hotseat and network games, the warning about
+            // players caught cheating, once per turn and player.
+            if (MOX::game_type != 0) {
+                const uint8_t mask = (uint8_t)(1u << MOX::PLAYER_NUM);
+                if ((MAINSCR::warn_about_cheaters & mask) != 0) {
+                    MAINSCR::warn_about_cheaters &= (uint8_t)~mask;
+                    MAINSCR::Warn_About_Cheating_Players();
+                }
+            }
             // The galaxy palette, as Main_Screen loads it on entry: the popups that open over the
             // galaxy (research, the game menu) draw with whatever palette is loaded, and without
             // this they kept the last legacy screen's (owner, 2026-11-06: research came up dark).
@@ -835,7 +851,9 @@ namespace antares::native {
         uint32_t ticks = 0;
         // Commands that arrived for an earlier native screen still run: they were sent while the
         // frontend showed a native view, and each checks the screen it needs.
-        while (MOX::current_screen == screen && Claimed(screen)) {
+        // WP6.5: a network player's audience request hands the galaxy to the legacy one, which
+        // answers it (Network_Request_Pending) and gives it back.
+        while (MOX::current_screen == screen && Claimed(screen) && !(screen == SCREEN_MAIN && Network_Request_Pending())) {
             Tick();
             Serve_Sprites(20);
             std::deque<s_command> commands;

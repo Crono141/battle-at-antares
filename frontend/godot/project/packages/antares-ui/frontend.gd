@@ -7829,49 +7829,66 @@ func _smoke_net_join(shots: String) -> bool:
 	await get_tree().create_timer(3.0).timeout
 	await host.click_game(Vector2(385, 190)) # green banner
 	mark.call("picked")
-	if not await _wait_overlay(120.0):
-		print("smoke: net-join: the galaxy never asked the home star's name")
+	# WP6.5: the network game's galaxy is native. The first turn asks the home star's name.
+	if not await _wait_net_galaxy(180.0):
+		print("smoke: net-join: the native galaxy never came")
 		return false
 	var setup: Dictionary = await _query("mp_setup")
 	var todo: Dictionary = await _query("todo")
 	var empire: Dictionary = await _query("empire")
-	print("smoke: net-join: on the galaxy: game type %s, to-do active %s, race %s" % [setup.get("game_type", "?"),
-		todo.get("active", "?"), empire.get("race", "?")])
+	var stardate := int(empire.get("stardate", -1))
+	print("smoke: net-join: native galaxy: game type %s, to-do active %s, race %s, stardate %d" % [setup.get("game_type", "?"),
+		todo.get("active", "?"), empire.get("race", "?"), stardate])
 	if shots != "":
 		await host.shot(shots + "/net-join-galaxy.png")
-	_smoke_answer()
+	if int(setup.get("game_type", -1)) != 3 or native_screen != Screens.MAIN:
+		return false
 	for turn in [1, 2]:
 		if not await _wait_file(sync + "/turn%d" % turn, 240.0):
 			print("smoke: net-join: the host never ended turn %d" % turn)
 			return false
-		await get_tree().create_timer(2.0).timeout
-		_smoke_answer()
-		if turn == 2:
-			# The new turn opened the legacy SELECT NEW RESEARCH (the native room is single player):
-			# Advanced Engineering, then back on the galaxy.
-			if shots != "":
-				game.get_frame_image().save_png(shots + "/net-join-research.png")
-			await host.click_game(Vector2(240, 57))
-			await get_tree().create_timer(4.0).timeout
-			_smoke_answer()
-		await host.click_game(Vector2(576, 453)) # TURN
-		# The turn's questions (research picks and the like), answered as they come.
-		var waited := 0.0
-		var asked := 0
-		while waited < 45.0:
-			await get_tree().create_timer(0.5).timeout
-			waited += 0.5
-			if overlay.visible:
-				if asked == 0:
-					var now: Dictionary = await _query("empire")
-					print("smoke: net-join: turn %d asked, stardate %s" % [turn, now.get("stardate", "?")])
-				asked += 1
-				_smoke_answer()
-		if shots != "":
-			game.get_frame_image().save_png(shots + "/net-join-turn%d.png" % turn)
-		print("smoke: net-join: turn %d ended, %d questions answered" % [turn, asked])
+		if not await _smoke_clear_todo():
+			return false
+		var r: Dictionary = await _command({"verb": "end_turn"})
+		if not r.get("ok", false):
+			print("smoke: net-join: end_turn refused: %s" % r.get("message", ""))
+			return false
 		mark.call("ended%d" % turn)
+		# The legacy next-turn wait, the host's turn, then the native galaxy at the next stardate.
+		var waited := 0.0
+		while native_screen == Screens.MAIN and waited < 30.0:
+			await get_tree().create_timer(0.25).timeout
+			waited += 0.25
+		if not await _wait_net_galaxy(240.0):
+			print("smoke: net-join: no native galaxy after turn %d" % turn)
+			return false
+		var now := int((await _query("empire")).get("stardate", -1))
+		print("smoke: net-join: turn %d ended: stardate %d -> %d, back on the native galaxy" % [turn, stardate, now])
+		if shots != "":
+			await host.shot(shots + "/net-join-turn%d.png" % turn)
+		if now != stardate + 1:
+			return false
+		stardate = now
 	return true
+
+
+## WP6.5: waits for the network game's native galaxy with nothing asked over it, answering the
+## questions on the way (the home star's name, the research room, messages).
+func _wait_net_galaxy(timeout: float) -> bool:
+	var waited := 0.0
+	var settled := 0.0
+	while waited < timeout:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		if native_screen == Screens.MAIN and not overlay.visible and (_scene_window == null or not _scene_window.visible):
+			settled += 0.25
+			if settled >= 2.0:
+				return true
+			continue
+		settled = 0.0
+		if not _smoke_answer_scene():
+			_smoke_answer()
+	return false
 
 
 func _wait_file(path: String, timeout: float) -> bool:
