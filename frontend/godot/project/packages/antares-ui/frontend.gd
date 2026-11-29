@@ -7870,6 +7870,7 @@ func _smoke_hotseat_battle(shots: String) -> bool:
 		_smoke_answer()
 	# The turn: the battle at Fortuna, native, both sides human.
 	var viewers := {}
+	var handovers := []
 	var versus := false
 	var seen_battle := false
 	var waited := 0.0
@@ -7887,7 +7888,15 @@ func _smoke_hotseat_battle(shots: String) -> bool:
 				var who := int(view.state.get("player", -1))
 				if not viewers.has(who):
 					viewers[who] = true
-					print("smoke: hotseat-battle: %s's turn in the native battle (round %s)" % [who, view.state.get("round", "?")])
+					await get_tree().process_frame
+					var covered: bool = view.handover_shown()
+					handovers.append(covered)
+					print("smoke: hotseat-battle: %s's turn in the native battle (round %s): hand-over shown %s, turn line '%s'" % [who,
+						view.state.get("round", "?"), covered, view._turn_label.text])
+					if shots != "":
+						await host.shot(shots + "/hotseat-handover-%d.png" % who)
+					view.close_handover()
+					await get_tree().process_frame
 					if shots != "":
 						await host.shot(shots + "/hotseat-battle-%d.png" % who)
 					# The attacker ends its first round without firing, so the defender's ships
@@ -7908,7 +7917,7 @@ func _smoke_hotseat_battle(shots: String) -> bool:
 			continue
 		_smoke_answer()
 	print("smoke: hotseat-battle: battle seen %s, two humans %s, the view played %s (defender %d)" % [seen_battle, versus, viewers.keys(), defender])
-	return seen_battle and versus and viewers.has(0) and viewers.has(defender)
+	return seen_battle and versus and viewers.has(0) and viewers.has(defender) and handovers.size() >= 2 and not handovers.has(false)
 
 
 ## Waits until a native request is showing (the dialog overlay), at most `timeout` seconds.

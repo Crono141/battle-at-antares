@@ -142,6 +142,15 @@ var _beams: Node2D
 var _menu: Control
 var _top_left: PanelContainer
 var _round_label: Label
+## WP6.4 (owner 2026-11-29): whose turn it is, under the round, in the acting side's colour.
+var _turn_label: Label
+## A hotseat battle between two players (owner 2026-11-29): when the other player's turn begins the
+## battlefield is covered until they take the seat and click (Options: Hotseat hand-over).
+var _handover_on := true
+var _handover_viewer := -1 # the player the field was last handed to
+var _handover: Control
+var _handover_title: Label
+var _handover_text: Label
 var _round_margin: MarginContainer
 var _strength_mine: ColorRect
 var _strength_theirs: ColorRect
@@ -214,6 +223,7 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_ALL
 	clip_contents = true
 	_always_health = _load_setting("always_show_health", false)
+	_handover_on = _load_setting("hotseat_handover", true)
 	# Opaque: the backdrop art's black is see-through, and the hidden legacy combat page is below.
 	var base := ColorRect.new()
 	base.color = Color(0.0, 0.0, 0.0)
@@ -326,6 +336,76 @@ func on_request(id: int, request: Dictionary) -> void:
 	_refresh_hud()
 	_marks.queue_redraw()
 	grab_focus()
+	_maybe_hand_over()
+
+
+## A two-player hotseat battle (state "hotseat_versus"): the other player's turn starts behind a
+## cover naming them, unless their side is on Auto or the option is off.
+func _maybe_hand_over() -> void:
+	if not _handover_on or not bool(state.get("hotseat_versus", false)):
+		return
+	var viewer := int(state.get("player", -1))
+	if viewer == _handover_viewer:
+		return
+	_handover_viewer = viewer
+	if _auto_mine():
+		return
+	if _handover == null:
+		_build_handover()
+	var acting := _ship(int(state.get("ship", -1)))
+	var race := _side_name(viewer)
+	_handover_title.text = "%s's turn" % race
+	_handover_title.add_theme_color_override("font_color", _color(acting) if not acting.is_empty() else TEXT)
+	_handover_text.text = "Pass the seat to the %s player, then continue." % race
+	_handover.move_to_front()
+	_handover.show()
+	(_handover.find_child("Continue", true, false) as Button).grab_focus()
+
+
+func _build_handover() -> void:
+	_handover = Control.new()
+	_handover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_handover.mouse_filter = Control.MOUSE_FILTER_STOP
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.03, 0.05)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_handover.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_handover.add_child(center)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = &"Pane"
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(box)
+	_handover_title = Label.new()
+	_handover_title.theme_type_variation = &"Heading"
+	_handover_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_handover_title)
+	_handover_text = Label.new()
+	_handover_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_handover_text)
+	var go := Button.new()
+	go.name = "Continue"
+	go.text = "CONTINUE"
+	go.custom_minimum_size = Vector2(200, 42)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	go.pressed.connect(close_handover)
+	box.add_child(go)
+	add_child(_handover)
+
+
+func close_handover() -> void:
+	if _handover != null:
+		_handover.hide()
+	grab_focus()
+
+
+func handover_shown() -> bool:
+	return _handover != null and _handover.visible
 
 
 ## WP3.9d: an effect the rules wait for (combat_native.cpp, "animate" requests): plays it, then
@@ -543,6 +623,8 @@ func close() -> void:
 	hide()
 	_opened = false
 	_request_id = -1
+	_handover_viewer = -1
+	close_handover()
 	_close_menu()
 	for entry in _ships.values():
 		entry.sprite.queue_free()
@@ -1852,6 +1934,8 @@ func _build_hud() -> void:
 	tl.add_child(_round_label)
 	_round_number = _label("", 0)
 	tl.add_child(_round_number)
+	_turn_label = _label("", 0)
+	tl.add_child(_turn_label)
 	_strength_label = _label("", 12, DIM)
 	tl.add_child(_strength_label)
 	var bar := HBoxContainer.new()
@@ -2431,6 +2515,12 @@ func _build_options() -> void:
 		func(on: bool):
 			_always_moves = on
 			_save_setting("always_show_moves", on))
+	toggle.call("Hotseat hand-over", "In a hotseat battle between two players, the field is covered when the other player's turn begins, until they take the seat and continue", _handover_on,
+		func(on: bool):
+			_handover_on = on
+			_save_setting("hotseat_handover", on)
+			if not on:
+				close_handover())
 	section.call("SHIP SPEED")
 	_move_speed = clampi(int(_load_setting("move_speed", 1)), 0, MOVE_SPEEDS.size() - 1)
 	pick.call("How fast ships move and turn (weapons keep the original's pace)", MOVE_SPEEDS.map(func(m: Array) -> String: return String(m[0])), _move_speed,
@@ -2504,6 +2594,11 @@ func _refresh_hud() -> void:
 	var star := String(state.get("star", ""))
 	_round_label.text = "Battle at " + star if star != "" else "Space combat"
 	_round_number.text = "Round %d" % (int(state.get("round", 0)) + 1)
+	var acting_ship := _ship(int(state.get("ship", -1)))
+	_turn_label.visible = not acting_ship.is_empty()
+	if not acting_ship.is_empty():
+		_turn_label.text = "%s's turn" % _side_name(int(acting_ship.get("owner", -1)))
+		_turn_label.add_theme_color_override("font_color", _color(acting_ship))
 	var mine := 0.0
 	var theirs := 0.0
 	var my_count := 0
