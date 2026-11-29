@@ -28,10 +28,6 @@ var _info := {}
 var _turn_base := Basis()
 
 
-static func dir_of() -> String:
-	return (load("res://packages/antares-ui/views/title_scene.gd") as Script).resource_path.get_base_dir().get_base_dir() + "/title/scene"
-
-
 ## True when the scene's files are there.
 static func available(dir: String) -> bool:
 	return FileAccess.file_exists(dir + "/scene.json") and (ResourceLoader.exists(dir + "/station.glb") or FileAccess.file_exists(dir + "/station.glb"))
@@ -217,4 +213,5 @@ func _process(delta: float) -> void:
 	if not frozen:
 		loop_time = fmod(loop_time + delta, TURN_PERIOD)
 	if turning != null:
-		turning.basis = _turn_base * Basis(Vector3.UP, TAU * loop_time / TURN_PERIOD)
+		# Negative angle: clockwise seen from above (the station's head end), the owner's choice.
+		turning.basis = _turn_base * Basis(Vector3.UP, -TAU * loop_time / TURN_PERIOD)
