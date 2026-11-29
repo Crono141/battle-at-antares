@@ -282,16 +282,13 @@ const LANES := {"Fighter2": {"scale": 0.85, "height": -0.05}, "Fighter1": {"scal
 # near them without passing through, and its curvature changes continuously, so there is no
 # straight run anywhere. In from behind the camera past the still poses, round the head's left
 # side and behind it, then out to the right drifting a little towards the camera.
-# The first two start them far behind the camera, so their engines are heard coming from a
-# distance (owner: no silence-to-full pop, and no volume faded by hand).
-const CONTROLS: Array[Vector2] = [Vector2(-10.6, 12.6), Vector2(-8.6, 10.2), Vector2(-6.6, 7.8),
-		Vector2(-4.6, 5.4), Vector2(-3.0, 2.9),
+const CONTROLS: Array[Vector2] = [Vector2(-6.6, 7.8), Vector2(-4.6, 5.4), Vector2(-3.0, 2.9),
 		Vector2(-2.6, 0.4), Vector2(-2.2, -2.0), Vector2(0.2, -3.0), Vector2(3.0, -2.0),
 		Vector2(5.0, 0.4), Vector2(7.0, 2.8), Vector2(8.5, 5.0), Vector2(9.5, 7.0)]
-const APPROACH := 5        # the first CONTROLS that move with each fighter's still pose
-const TURN := [5, 8]       # the CONTROLS round the station (the inner lane is drawn in)
-const BEHIND := 7          # the CONTROLS behind the station: fully shrunk there
-const OUT := 9             # back to full size by here (on screen still at 32:9, near the edge at 16:9)
+const APPROACH := 3        # the first CONTROLS that move with each fighter's still pose
+const TURN := [3, 6]       # the CONTROLS round the station (the inner lane is drawn in)
+const BEHIND := 5          # the CONTROLS behind the station: fully shrunk there
+const OUT := 7             # back to full size by here (on screen still at 32:9, near the edge at 16:9)
 const ENGINE_LIGHT := Color(0.45, 0.65, 1.0)
 var _flights: Array[Dictionary] = []
 
@@ -302,7 +299,7 @@ func _lane_point(i: int, p0: Vector3, lane: Dictionary) -> Vector3:
 		var off := p0 - Vector3(-2.804, -0.36, 3.044)
 		return Vector3(c.x, p0.y, c.y) + Vector3(off.x, 0.0, off.z)
 	var k: float = lane.scale if i >= TURN[0] and i <= TURN[1] else lerpf(float(lane.scale), 1.0, 0.5)
-	var y: float = lane.height + 0.3 * clampf((i - 8) / 3.0, 0.0, 1.0)
+	var y: float = lane.height + 0.3 * clampf((i - 6) / 3.0, 0.0, 1.0)
 	return Vector3(c.x * k, y, c.y * k)
 
 
@@ -413,12 +410,10 @@ func _fly() -> void:
 		node.visible = shown
 		(f.light as Light3D).visible = shown
 		if not shown:
-			_sound(0.0, 0.0, f, false)
 			continue
 		var x := frames[i].interpolate_with(frames[i + 1], u / STEP - i)
 		node.global_transform = Transform3D(x.basis.scaled(Vector3.ONE * float(f.scale)), x.origin)
 		(f.light as Light3D).global_position = node.global_transform * (f.jets as Vector3)
-		_sound(x.basis.get_scale().x, u, f, true)
 
 
 ## The engine plumes (compose.py jet_material): blue emission over transparency, densest at the
@@ -490,68 +485,30 @@ func _build_jets(model: Node) -> void:
 		i += 1
 
 
-## The fly-by sound (owner's picks, 2026-11-28; both CC0 from Freesound, see title/scene/SOUNDS.md):
-## BAKED plays Nox_Sound's jet pass-by once a pass, its loudest moment as the fighters pass the
-## camera (its own Doppler and left-to-right pan); DOPPLER puts Jace's rocket roar (a loop) on each
-## fighter's engines and lets Godot add the Doppler and panning from the flight, the volume
-## following the fighter's size: full near the camera, silent once it has shrunk to FAR_SCALE.
-enum FlybySound { BAKED, DOPPLER }
-var flyby_sound := FlybySound.DOPPLER
+## The fly-by sound (owner, 2026-11-29: the baked pass-by "fits what I'm going for and gets out
+## of the way"; a Doppler roar on the engines was tried and dropped). Nox_Sound's jet pass-by
+## (CC0, see title/scene/SOUNDS.md), with its own Doppler and left-to-right pan, once a pass: its
+## climax just after the leader enters the frame (at the camera pass it came before they were on
+## screen). When that is depends on the window's shape (the camera keeps the height, so a wider
+## window sees them sooner), so it is worked out for the current size (_entry_time).
 var sound_volume := 1.0 # 0..1, the game's sound volume (the lobby sets it)
-# The climax just after the leader enters the frame (owner: at the camera pass it came before
-# they were on screen). When that is depends on the window's shape (the camera keeps the height,
-# so a wider window sees them sooner), so it is worked out for the current size (_entry_time).
 const FLYBY_AFTER_ENTRY := 0.5
+const FLYBY_FILE_PEAK := 3.385 # the loudest moment of flyby_jet.ogg
 var _entry_size := Vector2i.ZERO
 var _entry_loop_time := 5.0
-const FLYBY_FILE_PEAK := 3.385 # the loudest moment of flyby_jet.ogg
-const ENGINE_DB := 0.0
 var _flyby: AudioStreamPlayer
 var _last_time := 0.0
 
 
-func _load_ogg(path: String, loop: bool) -> AudioStream:
-	var stream: AudioStream = load(path) if ResourceLoader.exists(path) else AudioStreamOggVorbis.load_from_file(path)
-	if stream is AudioStreamOggVorbis:
-		(stream as AudioStreamOggVorbis).loop = loop
-	return stream
-
-
 func _build_sound(dir: String) -> void:
-	viewport.audio_listener_enable_3d = true
-	camera.doppler_tracking = Camera3D.DOPPLER_TRACKING_IDLE_STEP
-	if flyby_sound == FlybySound.BAKED:
-		if FileAccess.file_exists(dir + "/flyby_jet.ogg"):
-			_flyby = AudioStreamPlayer.new()
-			_flyby.stream = _load_ogg(dir + "/flyby_jet.ogg", false)
-			viewport.add_child(_flyby)
+	var path := dir + "/flyby_jet.ogg"
+	var stream: AudioStream = load(path) if ResourceLoader.exists(path) \
+			else AudioStreamOggVorbis.load_from_file(path) if FileAccess.file_exists(path) else null
+	if stream == null:
 		return
-	if not FileAccess.file_exists(dir + "/engine_roar_loop.ogg"):
-		return
-	var roar := _load_ogg(dir + "/engine_roar_loop.ogg", true)
-	for f in _flights:
-		var engine := AudioStreamPlayer3D.new()
-		engine.stream = roar
-		engine.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_IDLE_STEP
-		engine.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-		engine.unit_size = 1.5
-		engine.max_distance = 30.0
-		viewport.add_child(engine)
-		f["engine"] = engine
-
-
-func _sound(size: float, u: float, f: Dictionary, shown: bool) -> void:
-	var engine: AudioStreamPlayer3D = f.get("engine")
-	if engine == null:
-		return
-	if not shown or frozen:
-		engine.stop()
-		return
-	engine.global_position = (f.light as Light3D).global_position
-	# distance and Doppler only (owner: hear it without the volume cut by hand)
-	engine.volume_db = ENGINE_DB + linear_to_db(maxf(sound_volume, 1e-4))
-	if not engine.playing:
-		engine.play(randf() * 2.0)
+	_flyby = AudioStreamPlayer.new()
+	_flyby.stream = stream
+	viewport.add_child(_flyby)
 
 
 ## Loop seconds (in the first pass) when the leader first comes into view in this window.
