@@ -1,0 +1,597 @@
+{
+ "fighters": {
+  "Fighter1": {
+   "position": [
+    -2.804301,
+    -0.359828,
+    3.044297
+   ],
+   "forward": [
+    0.572969,
+    0.015607,
+    -0.819428
+   ],
+   "up": [
+    0.580787,
+    0.697707,
+    0.419393
+   ]
+  },
+  "Fighter2": {
+   "position": [
+    -2.528736,
+    -0.728958,
+    2.646582
+   ],
+   "forward": [
+    0.615886,
+    -0.053391,
+    -0.786024
+   ],
+   "up": [
+    0.499075,
+    0.798424,
+    0.336815
+   ]
+  }
+ },
+ "camera": {
+  "origin": [
+   -2.613008,
+   -0.093146,
+   4.610275
+  ],
+  "basis": [
+   [
+    0.966621,
+    0.110881,
+    0.230975
+   ],
+   [
+    -0.082903,
+    0.988364,
+    -0.127528
+   ],
+   [
+    -0.242427,
+    0.104122,
+    0.964566
+   ]
+  ],
+  "width": 7680,
+  "height": 2160,
+  "focal_px": 2564.8606,
+  "shift_px": [
+   5.5032,
+   -6.879
+  ]
+ },
+ "lights": [
+  {
+   "name": "ButtressGlow0",
+   "type": "POINT",
+   "color": [
+    0.42358,
+    1.0,
+    0.5371
+   ],
+   "blender_energy": 0.35,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "NeckShaft",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow0",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow1",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow2",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow3",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow4",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow5",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 0.008866,
+   "position": [
+    -0.062317,
+    -0.390012,
+    0.546458
+   ],
+   "radius": 0.05
+  },
+  {
+   "name": "ButtressGlow1",
+   "type": "POINT",
+   "color": [
+    0.42358,
+    1.0,
+    0.5371
+   ],
+   "blender_energy": 0.35,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "NeckShaft",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow0",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow1",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow2",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow3",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow4",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow5",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 0.008866,
+   "position": [
+    0.442088,
+    -0.390012,
+    0.327197
+   ],
+   "radius": 0.05
+  },
+  {
+   "name": "ButtressGlow2",
+   "type": "POINT",
+   "color": [
+    0.42358,
+    1.0,
+    0.5371
+   ],
+   "blender_energy": 0.35,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "NeckShaft",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow0",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow1",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow2",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow3",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow4",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow5",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 0.008866,
+   "position": [
+    0.504405,
+    -0.390012,
+    -0.219261
+   ],
+   "radius": 0.05
+  },
+  {
+   "name": "ButtressGlow3",
+   "type": "POINT",
+   "color": [
+    0.42358,
+    1.0,
+    0.5371
+   ],
+   "blender_energy": 0.35,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "NeckShaft",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow0",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow1",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow2",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow3",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow4",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow5",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 0.008866,
+   "position": [
+    0.062317,
+    -0.390012,
+    -0.546458
+   ],
+   "radius": 0.05
+  },
+  {
+   "name": "ButtressGlow4",
+   "type": "POINT",
+   "color": [
+    0.42358,
+    1.0,
+    0.5371
+   ],
+   "blender_energy": 0.35,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "NeckShaft",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow0",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow1",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow2",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow3",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow4",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow5",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 0.008866,
+   "position": [
+    -0.442088,
+    -0.390012,
+    -0.327197
+   ],
+   "radius": 0.05
+  },
+  {
+   "name": "ButtressGlow5",
+   "type": "POINT",
+   "color": [
+    0.42358,
+    1.0,
+    0.5371
+   ],
+   "blender_energy": 0.35,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "NeckShaft",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow0",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow1",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow2",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow3",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow4",
+     "INCLUDE"
+    ],
+    [
+     "ButtressGlow5",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 0.008866,
+   "position": [
+    -0.504405,
+    -0.390012,
+    0.219261
+   ],
+   "radius": 0.05
+  },
+  {
+   "name": "FighterFill",
+   "type": "SUN",
+   "color": [
+    1.0,
+    0.93092,
+    0.85431
+   ],
+   "blender_energy": 0.12,
+   "lights": [
+    "fighters"
+   ],
+   "link": [
+    [
+     "Fighter1",
+     "INCLUDE"
+    ],
+    [
+     "Fighter2",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 0.0382,
+   "direction": [
+    -0.136958,
+    0.29551,
+    -0.945472
+   ],
+   "angle_deg": 20.0
+  },
+  {
+   "name": "FighterKey",
+   "type": "SUN",
+   "color": [
+    1.0,
+    0.94528,
+    0.85431
+   ],
+   "blender_energy": 3.0,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "Fighter1",
+     "EXCLUDE"
+    ],
+    [
+     "Fighter2",
+     "EXCLUDE"
+    ]
+   ],
+   "energy": 0.95493,
+   "direction": [
+    0.859931,
+    -0.358753,
+    0.363064
+   ],
+   "angle_deg": 1.5
+  },
+  {
+   "name": "FighterRim",
+   "type": "SUN",
+   "color": [
+    0.88083,
+    0.93092,
+    1.0
+   ],
+   "blender_energy": 0.9,
+   "lights": [
+    "fighters"
+   ],
+   "link": [
+    [
+     "Fighter1",
+     "INCLUDE"
+    ],
+    [
+     "Fighter2",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 0.28648,
+   "direction": [
+    -0.716826,
+    -0.327086,
+    0.615772
+   ],
+   "angle_deg": 3.0
+  },
+  {
+   "name": "Fill",
+   "type": "SUN",
+   "color": [
+    1.0,
+    0.91627,
+    0.80947
+   ],
+   "blender_energy": 0.9,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "Fighter1",
+     "EXCLUDE"
+    ],
+    [
+     "Fighter2",
+     "EXCLUDE"
+    ]
+   ],
+   "energy": 0.28648,
+   "direction": [
+    0.353553,
+    0.707107,
+    -0.612372
+   ],
+   "angle_deg": 20.0
+  },
+  {
+   "name": "ShipKey",
+   "type": "SUN",
+   "color": [
+    1.0,
+    0.94528,
+    0.85431
+   ],
+   "blender_energy": 6.0,
+   "lights": [
+    "fighters"
+   ],
+   "link": [
+    [
+     "Fighter1",
+     "INCLUDE"
+    ],
+    [
+     "Fighter2",
+     "INCLUDE"
+    ]
+   ],
+   "energy": 1.90986,
+   "direction": [
+    0.535727,
+    -0.358753,
+    -0.76439
+   ],
+   "angle_deg": 1.5
+  },
+  {
+   "name": "Side",
+   "type": "SUN",
+   "color": [
+    1.0,
+    0.95469,
+    0.89624
+   ],
+   "blender_energy": 1.5,
+   "lights": [
+    "station"
+   ],
+   "link": [
+    [
+     "Fighter1",
+     "EXCLUDE"
+    ],
+    [
+     "Fighter2",
+     "EXCLUDE"
+    ]
+   ],
+   "energy": 0.47746,
+   "direction": [
+    -0.011539,
+    -0.075572,
+    -0.997074
+   ],
+   "angle_deg": 10.0
+  }
+ ],
+ "ambient": [
+  0.18975,
+  0.18975,
+  0.20598
+ ],
+ "sky": {
+  "file": "sky.webp",
+  "encoding": "y = (x/(1+x))^(1/2.2), x scene-linear",
+  "width": 8448,
+  "height": 2592,
+  "focal_px": 2564.8606,
+  "shift_px": [
+   5.5032,
+   -6.879
+  ]
+ },
+ "baked": {
+  "texture": "static.webp",
+  "atlas": 8192,
+  "encoding": "y = (x/(1+x))^(1/2.2), x scene-linear",
+  "material": "StaticBaked",
+  "albedo": "static_albedo.webp"
+ },
+ "pbr": {
+  "albedo": "pbr_albedo.webp",
+  "orm": "pbr_orm.webp",
+  "normal": "pbr_normal.webp",
+  "emission": "pbr_emission.webp",
+  "emission_scale": 1.7975,
+  "prefix": "PBR_"
+ },
+ "beacons": {
+  "material": "MastLight",
+  "emission_linear": [
+   1.0,
+   0.22,
+   0.02
+  ],
+  "strength": 3.0
+ },
+ "turning_axis": "Turning local +Y (the station's axis)",
+ "tonemap": {
+  "mode": "agx",
+  "contrast": 1.5
+ },
+ "source": "work/title-art/station/godot_export.py from scene.blend"
+}

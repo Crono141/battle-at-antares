@@ -562,6 +562,10 @@ func _show_lobby(screen: int) -> void:
 	if not lobby.options_requested.is_connected(_open_title_options):
 		lobby.options_requested.connect(_open_title_options)
 		lobby.resized.connect(_refit_title_options) # a new window size or interface scale
+		# the game's sound volume for the animated title's fly-by
+		_send({"verb": "query", "what": "options"}, func(result: Dictionary):
+			if result.has("sound"):
+				lobby.set_sound_volume(float(result.sound) / 100.0))
 	if screen != Screens.MAIN_MENU:
 		_close_title_options()
 	native_layer.move_child(lobby, 0) # under every other view and the dialog
@@ -1097,6 +1101,11 @@ func _view(scene_name: String) -> Control:
 			view.flight_changed.connect(func(seconds: float):
 				galaxy.flight_time = seconds
 				Themes.save_flight_time(seconds))
+		if view.has_signal("animated_title_changed"):
+			view.animated_title_changed.connect(func(on: bool):
+				var lobby: Control = _views.get("lobby")
+				if lobby != null:
+					lobby.set_animated(on))
 		if view.has_signal("todo_auto_changed"):
 			view.todo_auto_changed.connect(func(on: bool):
 				todo_auto = on
@@ -1170,6 +1179,9 @@ func _view(scene_name: String) -> Control:
 ## A view's command; one with "_reply_to" gets its result back through that method of the view
 ## (the system panel's colony information).
 func _on_view_command(dict: Dictionary, view: Control) -> void:
+	# The sound slider also sets the animated title's fly-by (Godot plays it, not the game).
+	if String(dict.get("verb", "")) == "set_volume" and dict.has("sound") and _views.has("lobby"):
+		_views.lobby.set_sound_volume(float(dict.sound) / 100.0)
 	# The Fleets panel's LEADERS: the Leaders panel's Ship Officers tab (owner's design).
 	if String(dict.get("verb", "")) == "open" and int(dict.get("screen", -1)) == 29 and view == _views.get("fleets_panel"):
 		var leaders_view := _view("leaders_panel")

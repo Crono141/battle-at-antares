@@ -14,6 +14,10 @@ extends Control
 ##   title/logo.png                       the wordmark (our own art, committed)
 ##   title/panel.glb                      the control panel in 3D (our own model; not used yet, the
 ##                                        swing is drawn in 2D)
+##   title/scene/                         the animated title (WP3.13f, title_scene.gd): the same
+##                                        view in 3D, the station turning and the fighters' passes
+##                                        (our own, committed); shown instead of the still unless
+##                                        the "Animated title" option is off or 3D can't run
 ## Without the wide backdrop the original title picture (MAINMENU.LBX 0, frame 0) is shown at 4:3,
 ## its own logo and frame included, and the new wordmark is left off.
 
@@ -39,6 +43,11 @@ const PANEL_GREEN := Color(0.22, 1.0, 0.35)
 var screen := -1
 var _menu := {} # the `menu` query's answer
 var _backdrop_tex: Texture2D
+const TitleScene := preload("title_scene.gd")
+const Themes := preload("../themes.gd")
+const TITLE_SIZE := Vector2(7680, 2160) # the animated title's frame: the still's (backdrop_wide)
+var _title3d: SubViewportContainer # the animated title, when on
+var _sound_volume := 1.0
 var _backdrop_inner := Rect2() # where the original 4:3 scene sits in the wide picture (pixels)
 var _wide := false
 var _frame := {} # piece name -> Texture2D, plus "info" -> Dictionary
@@ -89,6 +98,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_load_art()
+	set_animated.call_deferred(animated_title_enabled()) # once the panel and the rest are built
 	_logo = TextureRect.new()
 	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
@@ -206,6 +216,47 @@ func _load_art() -> void:
 			if tex != null:
 				_frame[piece] = tex
 	_logo_tex = _texture_at(base + "/title/logo.png")
+
+
+## The "Animated title" option (Options, DISPLAY; on unless turned off).
+static func animated_title_enabled() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(Themes.SETTINGS) == OK and cfg.has_section_key("display", "animated_title"):
+		return bool(cfg.get_value("display", "animated_title"))
+	return true
+
+
+## The animated title on or off (the option, at start and when changed): the still otherwise,
+## and also when there is no 3D (a headless run) or the scene's files are missing.
+func set_animated(on: bool) -> void:
+	var dir: String = scene_file_path.get_base_dir().get_base_dir() + "/title/scene"
+	var can := on and DisplayServer.get_name() != "headless" and TitleScene.available(dir)
+	if can and _title3d == null:
+		var scene := TitleScene.new()
+		scene.show_behind_parent = true
+		scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(scene)
+		move_child(scene, 0)
+		if scene.setup(dir):
+			_title3d = scene
+			scene.sound_volume = _sound_volume
+			_wide = true
+		else:
+			scene.queue_free()
+	elif not can and _title3d != null:
+		_title3d.queue_free()
+		_title3d = null
+		_wide = _backdrop_tex != null
+	print("title: animated %s (%s)" % [_title3d != null, "on" if on else "off"])
+	queue_redraw()
+	_layout()
+
+
+## The game's sound volume (0..1): the fly-by's.
+func set_sound_volume(volume: float) -> void:
+	_sound_volume = volume
+	if _title3d != null:
+		_title3d.sound_volume = volume
 
 
 func _build_rig() -> void:
@@ -715,7 +766,7 @@ func _show_note(text: String) -> void:
 ## it, the original 4:3 picture fitted inside.
 func picture_rect() -> Rect2:
 	var view := size
-	if _backdrop_tex == null:
+	if _backdrop_tex == null and _title3d == null:
 		var tex: Texture2D = art.texture("MAINMENU.LBX", 0, 0) if art else null
 		if tex == null:
 			return Rect2(Vector2.ZERO, view)
@@ -723,14 +774,23 @@ func picture_rect() -> Rect2:
 		var w := 640.0 * s
 		var h := 480.0 * s
 		return Rect2((view.x - w) * 0.5, (view.y - h) * 0.5, w, h)
-	var scale := view.y / float(_backdrop_tex.get_height())
-	var w := _backdrop_tex.get_width() * scale
+	var px := _backdrop_px()
+	var scale := view.y / px.y
+	var w := px.x * scale
 	if w < view.x:
 		return Rect2((view.x - w) * 0.5, 0, w, view.y)
 	return Rect2(0, 0, view.x, view.y)
 
 
+## The wide picture's size in pixels: the still's, or the animated title's (the same framing).
+func _backdrop_px() -> Vector2:
+	return _backdrop_tex.get_size() if _backdrop_tex != null else TITLE_SIZE
+
+
 func _draw() -> void:
+	if _title3d != null: # the animated title is behind (show_behind_parent): only the frame
+		_draw_frame(picture_rect())
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
 	if _backdrop_tex == null:
 		if art == null:
