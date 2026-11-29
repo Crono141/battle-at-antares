@@ -13,9 +13,9 @@ extends Node
 ## pack can replace any one of them by putting a file at the same path.
 
 ## The game's screens (SCREEN_* values, res://screens.gd) this package draws natively.
-@export var claimed_screens: Array[int] = [Screens.MAIN, Screens.SHOW_COMMAND_POINTS, Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME]
+@export var claimed_screens: Array[int] = [Screens.MAIN, Screens.SHOW_COMMAND_POINTS, Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME, Screens.MULTI_PLAYER]
 ## WP3.13 (D30): the title screen, the new game and the Hall of Fame, over one backdrop (views/lobby).
-const LOBBY_SCREENS := [Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME]
+const LOBBY_SCREENS := [Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME, Screens.MULTI_PLAYER] # WP6.1b: the Multiplayer setup
 ## The request kinds its dialog answers; the rest ("choose") keep the legacy popup.
 @export var claimed_requests: PackedStringArray = ["message", "confirm", "warning", "text", "popup", "choose", "todo", "combat", "animate"]
 ## Start with the native views on (Ctrl+G switches); `-- --smoke` without `--native` starts off.
@@ -550,7 +550,7 @@ func _show_lobby(screen: int) -> void:
 		if lobby != null and lobby.visible:
 			_close_title_options()
 			lobby.leave()
-			for name in ["new_game", "hall_of_fame"]:
+			for name in ["new_game", "hall_of_fame", "multiplayer"]:
 				var view: Control = _views.get(name)
 				if view != null:
 					view.hide()
@@ -575,15 +575,23 @@ func _show_lobby(screen: int) -> void:
 	lobby.show_screen(screen)
 	var new_game := _view("new_game")
 	var hall := _view("hall_of_fame")
+	var mp_setup := _view("multiplayer")
 	if screen == Screens.NEW_GAME:
 		hall.hide()
+		mp_setup.hide()
 		new_game.open()
 	elif screen == Screens.HALL_OF_FAME:
 		new_game.hide()
+		mp_setup.hide()
 		hall.open()
+	elif screen == Screens.MULTI_PLAYER:
+		new_game.hide()
+		hall.hide()
+		mp_setup.open()
 	else:
 		new_game.hide()
 		hall.hide()
+		mp_setup.hide()
 
 
 ## The title's OPTIONS (owner, 2026-11-27): the galaxy's options flyout, without its map rows.
@@ -4880,6 +4888,13 @@ func _smoke_native() -> void:
 	if "--new-game" in OS.get_cmdline_user_args():
 		await _smoke_new_game(shots)
 		return
+	if "--hotseat" in OS.get_cmdline_user_args():
+		if await _smoke_hotseat(shots):
+			print("smoke: hotseat OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("hotseat")
+		return
 	if "--title-cold" in OS.get_cmdline_user_args():
 		if await _smoke_title_cold(shots):
 			print("smoke: title-cold OK")
@@ -7539,6 +7554,91 @@ func _wait_screen(screen: int, timeout: float) -> bool:
 	return native_screen == screen
 
 
+## `--hotseat` (WP6.1b, a cold title: SAVE none): the native Multiplayer screen, Hotseat, the
+## native options (galaxy only) and Accept, then the legacy hotseat setup by clicks (two humans:
+## Alkari red, Bulrathi yellow; Begin, Yes) and the first player's turn. The galaxy stays legacy and
+## the to-do list is off (WP6.1a: its prompts would be parked where no one sees them).
+func _smoke_hotseat(shots: String) -> bool:
+	if not await _wait_screen(Screens.MAIN_MENU, 60.0):
+		print("smoke: hotseat: no title")
+		return false
+	await get_tree().create_timer(3.0).timeout
+	_view("lobby")._choose("multiplayer")
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		print("smoke: hotseat: Multi Player did not open natively")
+		return false
+	var mp_view := _view("multiplayer")
+	await get_tree().create_timer(1.0).timeout
+	mp_view._select("hotseat")
+	await get_tree().create_timer(1.0).timeout
+	var join_off := true
+	for button in mp_view.find_children("*", "Button", true, false):
+		if (button as Button).text == "JOIN GAME":
+			join_off = (button as Button).disabled
+	if shots != "":
+		await host.shot(shots + "/hotseat-setup.png")
+	mp_view._choose("start")
+	if not await _wait_screen(Screens.NEW_GAME, 10.0):
+		print("smoke: hotseat: Start did not open the new game")
+		return false
+	await get_tree().create_timer(1.5).timeout
+	var options_view := _view("new_game")
+	var options_only: bool = options_view._game_type == 1 and options_view.STEPS.size() == 1 and String(options_view._next.text) == "ACCEPT"
+	if shots != "":
+		await host.shot(shots + "/hotseat-options.png")
+	print("smoke: hotseat: join disabled %s, options only %s" % [join_off, options_only])
+	if not join_off or not options_only:
+		return false
+	options_view._go_next()
+	if not await _wait_screen(Screens.LEGACY, 15.0):
+		print("smoke: hotseat: Accept did not hand over to the legacy hotseat setup")
+		return false
+	await get_tree().create_timer(3.0).timeout
+	# The legacy hotseat setup (640x480 game coordinates, mapped in the SDL build).
+	var clicks := [Vector2(412, 112), Vector2(320, 238), Vector2(137, 190), # Alkari, name, red
+		Vector2(316, 228), Vector2(412, 160), Vector2(320, 238), Vector2(260, 190), # add: Bulrathi, name, yellow
+		Vector2(316, 265)] # Begin Game
+	for i in clicks.size():
+		await host.click_game(clicks[i])
+		await get_tree().create_timer(1.5).timeout
+		if i < clicks.size() - 1:
+			_smoke_answer() # the ruler names; Begin's question is answered below
+	# "Start the game with 2 human-controlled players and ...?" comes as a native confirm.
+	if not await _wait_overlay(20.0):
+		print("smoke: hotseat: no start question")
+		return false
+	_smoke_answer()
+	# The galaxy is created, then the legacy SELECT NEXT PLAYER (queries aren't served on legacy
+	# screens: the game only answers them while it waits on a native request).
+	await get_tree().create_timer(15.0).timeout
+	if shots != "":
+		await host.shot(shots + "/hotseat-select-player.png")
+	await host.click_game(Vector2(290, 220)) # the first player
+	# The first turn asks the home star's name (a native "text" request): read the state while
+	# it waits, then answer.
+	if not await _wait_overlay(60.0):
+		print("smoke: hotseat: the first player's turn asked nothing")
+		return false
+	var todo: Dictionary = await _query("todo")
+	var setup: Dictionary = await _query("mp_setup")
+	var game_type: int = int(setup.get("game_type", -1))
+	if shots != "":
+		await host.shot(shots + "/hotseat-turn.png")
+	_smoke_answer()
+	print("smoke: hotseat: game type %d, galaxy native %s, to-do active %s (query ok %s)" % [game_type,
+		native_screen == Screens.MAIN, todo.get("active", "?"), todo.get("ok", false)])
+	return game_type == 1 and native_screen != Screens.MAIN and todo.get("ok", false) and not todo.get("active", true)
+
+
+## Waits until a native request is showing (the dialog overlay), at most `timeout` seconds.
+func _wait_overlay(timeout: float) -> bool:
+	var waited := 0.0
+	while not overlay.visible and waited < timeout:
+		await get_tree().create_timer(0.2).timeout
+		waited += 0.2
+	return overlay.visible
+
+
 ## `--title` (WP3.13): the game menu's New Game to the native new game, Cancel to the native
 ## title screen (the panel swings in), the Hall of Fame and back, the Load page, then a new game
 ## through every step (a stock race; the custom race page is shown) to the native galaxy.
@@ -7776,15 +7876,37 @@ func _smoke_title_cold(shots: String) -> bool:
 		game_rows_hidden, "none" if tabs == null else str(tabs.visible)])
 	if cold_options.visible or not game_rows_hidden or (tabs != null and tabs.visible):
 		return false
-	# Multi Player (legacy), its Cancel.
+	# Multi Player (native since WP6.1b): LAN, Start New Game opens the options only (no race
+	# steps) with the net game name; its Cancel goes back to Multi Player, whose Cancel goes home.
 	_view("lobby")._choose("multiplayer")
-	if not await _wait_screen(Screens.LEGACY, 10.0):
-		print("smoke: title-cold: Multi Player did not open")
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		print("smoke: title-cold: Multi Player did not open natively")
 		return false
-	await get_tree().create_timer(3.0).timeout
+	var mp_view := _view("multiplayer")
+	await get_tree().create_timer(1.0).timeout
+	mp_view._select("lan")
+	await get_tree().create_timer(1.0).timeout
 	if shots != "":
-		game.get_frame_image().save_png(shots + "/cold-multiplayer.png")
-	await host.click_game(Vector2(320, 370)) # CANCEL
+		await host.shot(shots + "/cold-multiplayer.png")
+	var mp_shown: bool = mp_view.visible and mp_view._connection == "lan"
+	mp_view._choose("start")
+	if not await _wait_screen(Screens.NEW_GAME, 10.0):
+		print("smoke: title-cold: Multi Player's Start did not open the new game (shown %s)" % mp_shown)
+		return false
+	await get_tree().create_timer(1.5).timeout
+	var options_view := _view("new_game")
+	if shots != "":
+		await host.shot(shots + "/cold-multiplayer-options.png")
+	var options_only: bool = options_view._game_type == 2 and options_view.STEPS.size() == 1 and options_view._net_name != ""
+	print("smoke: title-cold: multiplayer shown %s, LAN options only %s (name '%s')" % [mp_shown, options_only, options_view._net_name])
+	if not mp_shown or not options_only:
+		return false
+	options_view._cancel_game()
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		print("smoke: title-cold: the multiplayer new game's Cancel did not return to Multi Player")
+		return false
+	await get_tree().create_timer(1.0).timeout
+	mp_view._choose("cancel")
 	if not await _wait_screen(Screens.MAIN_MENU, 15.0):
 		print("smoke: title-cold: Multi Player's Cancel did not return to the title")
 		return false

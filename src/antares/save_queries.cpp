@@ -107,6 +107,7 @@ namespace antares::commands::internal {
                     item.Str("description", description);
                     item.Int("stardate", header.stardate);
                     item.Str("date", File_Date(slot)); // the file exists: its time stamp
+                    item.Int("type", header.type); // WP6.1b: the game type (multiplayer saves are 1-3)
                 }
             }
         }

@@ -9,4 +9,6 @@ namespace antares::lobby {
     // The Hall of Fame entry to flash: the new entry at the end of a game, or -1.
     int16_t Flash_Entry();
     void Set_Flash_Entry(int16_t entry);
+    // WP6.1b: the saved multiplayer connection decides the game type (multiplayer_lobby.cpp).
+    void Apply_Multiplayer_Connection();
 } // namespace antares::lobby

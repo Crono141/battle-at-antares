@@ -372,8 +372,9 @@ namespace antares::native {
         // input: single player, and not on the first turn's home star renaming.
         bool Native_Allowed(int16_t screen) {
             if (screen == SCREEN_NEW_GAME) {
-                // WP3.13 (D30): single player only; hotseat and network keep the legacy setup.
-                return MOX::game_type == 0;
+                // WP3.13 (D30): single player; WP6.1b: hotseat and network too (options only, then
+                // the legacy hosting and race picks).
+                return MOX::game_type >= 0 && MOX::game_type <= 3;
             }
             if (screen == SCREEN_SHOW_COMMAND_POINTS) {
                 // WP6.1: a flyout of the native galaxy; with the legacy galaxy (hotseat, network)

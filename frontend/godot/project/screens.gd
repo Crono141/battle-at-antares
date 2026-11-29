@@ -20,3 +20,4 @@ const TURN_SUMMARY := 40
 const MAIN_MENU := 10
 const NEW_GAME := 13
 const HALL_OF_FAME := 14
+const MULTI_PLAYER := 15

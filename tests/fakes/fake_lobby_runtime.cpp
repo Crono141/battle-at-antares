@@ -9,10 +9,16 @@ namespace antares::lobby {
         return -1;
     }
     void Set_Flash_Entry(int16_t) {}
+    void Apply_Multiplayer_Connection() {}
 } // namespace antares::lobby
 
 namespace antares::commands::internal {
     void Add_Lobby_Entries(std::vector<s_entry>*) {}
+    void Add_Multiplayer_Entries(std::vector<s_entry>*) {} // WP6.1b: multiplayer_lobby.cpp
+    void Finish_Multiplayer_New_Game(const std::string&) {}
+    bool Multiplayer_Net_Name(const s_args&, std::string*, s_out&) {
+        return true;
+    }
 } // namespace antares::commands::internal
 
 namespace MAINMENU {

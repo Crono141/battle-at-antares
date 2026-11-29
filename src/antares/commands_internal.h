@@ -55,6 +55,12 @@ namespace antares::commands::internal {
     void Add_Todo_Entries(std::vector<s_entry>* table);
     // WP3.13: the title screen, the new game and the Hall of Fame (lobby.cpp).
     void Add_Lobby_Entries(std::vector<s_entry>* table);
+    // WP6.1b: the Multiplayer setup screen and its Load list (multiplayer_lobby.cpp).
+    void Add_Multiplayer_Entries(std::vector<s_entry>* table);
+    // The new game's multiplayer Accept: the network name, then hosting or the hotseat picks.
+    void Finish_Multiplayer_New_Game(const std::string& net_game_name);
+    // "name" for a network new game: empty when not given, else 1-8 printable characters.
+    bool Multiplayer_Net_Name(const s_args& args, std::string* name, s_out& out);
     // A leader's card for native views and popups (galaxy_queries.cpp): name, title, level, type,
     // portrait, skills with bonuses for `owner`.
     void Leader_Card(int16_t leader_idx, int16_t owner, s_out g);

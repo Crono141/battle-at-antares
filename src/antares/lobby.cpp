@@ -14,7 +14,7 @@
 // WP3.13 (D30, release 0.9): the title screen, the new game and the Hall of Fame as native views.
 // Each command does what the legacy screen does once the player has chosen (mainmenu.cpp,
 // newgame.cpp, racesel.cpp, raceopt.cpp, score.cpp); the choosing itself is the frontend's.
-// Single player only: hotseat and network new games keep the legacy screens (Native_Allowed).
+// WP6.1b: hotseat and network new games set the options here too; hosting and their race picks stay legacy.
 
 namespace antares::lobby {
     namespace {
@@ -52,6 +52,8 @@ namespace antares::lobby {
             }
         } else if (screen == SCREEN_MAIN_MENU) {
             MOX::game_type = 0; // as Main_Menu_Screen on every entry
+        } else if (screen == SCREEN_MULTI_PLAYER) {
+            Apply_Multiplayer_Connection(); // WP6.1b: as Add_MP_Setup_Screen_Fields on entry
         }
     }
 } // namespace antares::lobby
@@ -335,6 +337,11 @@ namespace antares::commands::internal {
 
         void Query_New_Game(int16_t, const s_args&, s_out& out) {
             NEWGAME::Globals_To_Temps();
+            // WP6.1b: hotseat (1) and network (2, 3) new games set only the options here.
+            out.Int("game_type", MOX::game_type);
+            if (MOX::game_type == 2 || MOX::game_type == 3) {
+                out.Str("net_game_name", Utf8(MOX::settings.net_game_name, sizeof(MOX::settings.net_game_name)));
+            }
             s_out settings = out.Add_Object("settings");
             settings.Int("difficulty", NEWGAME::diff_button_variable);
             settings.Int("size", NEWGAME::gal_size_button_variable);
@@ -539,10 +546,7 @@ namespace antares::commands::internal {
         // The setup screen's Accept, the race pick, naming and banner, then the dispatcher's
         // Init_New_Game (mox2.cpp, SCREEN_NEW_GAME): in one command, with the choices as arguments.
         void Create_Game(int16_t, const s_args& args, s_out& out) {
-            if (MOX::game_type != 0) {
-                out.Fail("refused", "Only single player games start here.");
-                return;
-            }
+            const bool multiplayer = MOX::game_type != 0; // WP6.1b: options only, as newgame.cpp
             // Options left out keep the saved settings (the setup screen opens on them).
             NEWGAME::Globals_To_Temps();
             int64_t difficulty = NEWGAME::diff_button_variable, size = NEWGAME::gal_size_button_variable,
@@ -556,8 +560,13 @@ namespace antares::commands::internal {
                 !Range_Arg(args, "players", 0, NEWGAME::NEW_GAME_PLAYER_COUNT_RANDOM, &players, out) ||
                 !Range_Arg(args, "tech", 0, STARTING_CIVILIZATION_LEVEL_COUNT - 1, &tech, out) ||
                 !Bool_Arg(args, "tactical", &tactical, out) || !Bool_Arg(args, "events", &events, out) ||
-                !Bool_Arg(args, "antarans", &antarans, out) || !Range_Arg(args, "race", 0, STOCK_RACE_COUNT - 1, &race, out, false) ||
-                !Range_Arg(args, "color", 0, MAX_PLAYERS - 1, &color, out, false)) {
+                !Bool_Arg(args, "antarans", &antarans, out) ||
+                (!multiplayer && (!Range_Arg(args, "race", 0, STOCK_RACE_COUNT - 1, &race, out, false) ||
+                                     !Range_Arg(args, "color", 0, MAX_PLAYERS - 1, &color, out, false)))) {
+                return;
+            }
+            std::string net_game_name;
+            if (multiplayer && !Multiplayer_Net_Name(args, &net_game_name, out)) {
                 return;
             }
             std::string leader;
@@ -578,6 +587,17 @@ namespace antares::commands::internal {
             NEWGAME::random_events_button_variable = events ? 1 : 0;
             NEWGAME::xenon_attacks_button_variable = antarans ? 1 : 0;
             NEWGAME::Temps_To_Globals();
+            if (multiplayer) {
+                // Newgame_Screen's Accept for hotseat and network games, then its end: the races
+                // are picked on the screens that follow (SCREEN_HOTSEAT, SCREEN_START_NET).
+                if (NEWGAME::Random_Player_Count_Selected()) {
+                    MOX::settings.number_of_players = MAX_PLAYERS;
+                }
+                Finish_Multiplayer_New_Game(net_game_name);
+                out.Bool("created", true);
+                out.Bool("multiplayer", true);
+                return;
+            }
 
             // Race pick (racesel.cpp, Race_Selection_Screen): player 0 gets the race's traits.
             s_player* player = MOX::player;
@@ -636,7 +656,8 @@ namespace antares::commands::internal {
         }
 
         void Cancel_New_Game(int16_t, const s_args&, s_out& out) {
-            MOX::current_screen = SCREEN_MAIN_MENU;
+            // Hotseat and network setups go back to the Multiplayer screen (newgame.cpp, return_screen).
+            MOX::current_screen = MOX::game_type != 0 ? SCREEN_MULTI_PLAYER : SCREEN_MAIN_MENU;
             out.Bool("cancelled", true);
         }
     } // namespace

@@ -28,7 +28,12 @@ const HELP_ACCEPT := 556
 
 var art: Node
 
-const STEPS := ["galaxy", "race", "leader", "start"]
+const ALL_STEPS := ["galaxy", "race", "leader", "start"]
+## WP6.1b: hotseat and network games set only the galaxy here; the races are picked on the
+## hosting and hotseat screens that follow, as in the original.
+var STEPS: Array = ALL_STEPS
+var _game_type := 0 # 0 single player, 1 hotseat, 2 LAN, 3 online (the `new_game` query)
+var _net_name := ""
 const STEP_TITLES := {"galaxy": "GALAXY", "race": "RACE", "leader": "LEADER", "start": "START"}
 const SIZE_NAMES := ["Small", "Medium", "Large", "Huge", "Maximum"]
 const AGE_NAMES := ["Young", "Average", "Old"]
@@ -139,6 +144,10 @@ func show_data(result: Dictionary) -> void:
 		_show_note(str(result.get("message", "The new game options could not be read.")))
 		return
 	_data = result
+	_game_type = int(result.get("game_type", 0))
+	STEPS = ALL_STEPS if _game_type == 0 else ["galaxy"]
+	_net_name = str(result.get("net_game_name", ""))
+	_step = "galaxy"
 	var settings: Dictionary = result.get("settings", {})
 	for key in _choice.keys():
 		if settings.has(key):
@@ -199,7 +208,7 @@ func _rebuild() -> void:
 		"start":
 			_build_start()
 	_back.disabled = false # on the first page it goes back to the title (owner, 2026-11-27)
-	_next.text = "START GAME" if _step == "start" else "NEXT"
+	_next.text = "START GAME" if _step == "start" else ("ACCEPT" if _game_type != 0 else "NEXT")
 	_scroll.scroll_vertical = 0
 
 
@@ -240,7 +249,10 @@ func _go_next() -> void:
 	if _step == "leader" and _leader.strip_edges() == "":
 		_show_note("Name your leader first.")
 		return
-	if _step == "start":
+	if _step == "start" or (_game_type != 0 and _step == "galaxy"):
+		if _game_type >= 2 and _net_name.strip_edges() == "":
+			_show_note("Name the network game first.")
+			return
 		_create()
 		return
 	_step = STEPS[STEPS.find(_step) + 1]
@@ -323,6 +335,21 @@ func _build_galaxy() -> void:
 		check.toggled.connect(func(on: bool): _choice[key] = on)
 		_help(check, int(HELP_GALAXY[key]))
 		toggles.add_child(check)
+	if _game_type >= 2:
+		# The network game's name (newgame.cpp): what joining players see in the game list; the
+		# legacy field takes 8 characters.
+		var name_label := Label.new()
+		name_label.theme_type_variation = &"Name"
+		name_label.text = "Net game name"
+		toggles.add_child(name_label)
+		var name_edit := LineEdit.new()
+		name_edit.max_length = 8
+		name_edit.text = _net_name
+		name_edit.custom_minimum_size.x = 220
+		name_edit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		name_edit.text_changed.connect(func(text: String): _net_name = text)
+		name_edit.text_submitted.connect(func(_text: String): _go_next())
+		toggles.add_child(name_edit)
 	bottom.add_child(_framed(toggles))
 
 
@@ -1076,6 +1103,11 @@ func _create() -> void:
 	_show_note("Creating the galaxy...")
 	_note.add_theme_color_override("font_color", Color(0.7, 1, 0.7))
 	var dict := {"verb": "create_game", "_reply_to": "created", "race": _race, "color": _color, "leader": _leader.strip_edges()}
+	if _game_type != 0:
+		_show_note("Starting...")
+		dict = {"verb": "create_game", "_reply_to": "created"}
+		if _game_type >= 2:
+			dict["name"] = _net_name.strip_edges()
 	for key in _choice.keys():
 		dict[key] = bool(_choice[key]) if key in ["tactical", "events", "antarans"] else int(_choice[key])
 	if _custom:

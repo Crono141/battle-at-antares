@@ -181,6 +181,7 @@ namespace antares::todo {
             if (!commands::internal::Have_Game(out)) {
                 return;
             }
+            out.Bool("active", Active()); // WP6.1: false in hotseat and network games
             Same_Turn();
             int32_t open = 0;
             int32_t builds = 0;

@@ -1,0 +1,222 @@
+#include "pch.h"
+
+#include "antares/commands_internal.h"
+#include "antares/lobby.h"
+
+#include <string>
+
+// WP6.1b (D31): the Multiplayer setup screen (multplay.cpp, Multi_Player_Screen) as a native view
+// in the lobby, and its multiplayer Load list (Load_Multi_Player_Game_Screen). Each command does
+// what the legacy screen does once the player has chosen. The host and join flows that follow
+// (SCREEN_START_NET, SCREEN_JOIN_NET, SCREEN_LOAD_NET, SCREEN_HOTSEAT) stay legacy for now.
+
+namespace antares::lobby {
+    // Set_Multi_Player_Game_Type (multplay_fields.cpp) without the legacy screen's buttons: the
+    // saved connection (settings.multi_player_game_type) decides the game type. 2 and 3 are the
+    // router ("Online", game type 3), 4 hotseat (1), anything else the LAN (2, LAN discovery).
+    void Apply_Multiplayer_Connection() {
+        const uint8_t type = MOX::settings.multi_player_game_type;
+        if (type == 2 || type == 3) {
+            MOX::settings.multi_player_game_type = 2;
+            MOX::game_type = 3;
+            NETMOX::net.mode = 1;
+        } else if (type == 4) {
+            MOX::game_type = 1;
+        } else {
+            MOX::game_type = 2;
+            NETMOX::net.mode = 0;
+        }
+    }
+} // namespace antares::lobby
+
+namespace antares::commands::internal {
+    namespace {
+        const char* Connection_Name() {
+            const uint8_t type = MOX::settings.multi_player_game_type;
+            return type == 4 ? "hotseat" : (type == 2 || type == 3) ? "online" : "lan";
+        }
+
+        bool Set_Connection(const std::string& connection, s_out& out) {
+            if (connection == "lan") {
+                MOX::settings.multi_player_game_type = 1;
+            } else if (connection == "online") {
+                MOX::settings.multi_player_game_type = 2;
+            } else if (connection == "hotseat") {
+                MOX::settings.multi_player_game_type = 4;
+            } else {
+                out.Fail("bad_args", "connection: lan | online | hotseat");
+                return false;
+            }
+            lobby::Apply_Multiplayer_Connection();
+            return true;
+        }
+
+        bool Router_Configured() {
+            return MULTPLAY::router_endpoint[0] != '\0';
+        }
+
+        // The legacy input fields take printable ASCII up to the buffer's size (8 characters).
+        bool Net_Name_Arg(const s_args& args, std::string* name, s_out& out) {
+            std::string text;
+            args.Str("name", &text);
+            name->clear();
+            for (const char c : text) {
+                if (c >= 0x20 && c < 0x7F && name->size() + 1 < sizeof(MOX::settings.net_game_name)) {
+                    name->push_back(c);
+                }
+            }
+            while (!name->empty() && name->back() == ' ') {
+                name->pop_back();
+            }
+            if (name->empty()) {
+                out.Fail("bad_args", "name: the network game's name (1-8 characters)");
+                return false;
+            }
+            return true;
+        }
+
+        void Set_Net_Game_Name(const std::string& name) {
+            strlcpy(MOX::settings.net_game_name, name.c_str(), sizeof(MOX::settings.net_game_name));
+            strlcpy(NETMOX::net.cur_game_name, name.c_str(), sizeof(NETMOX::net.cur_game_name));
+        }
+
+        // As Multi_Player_Screen's Start: an empty network name becomes "Moo II " and a letter.
+        void Ensure_Net_Game_Name() {
+            if (MOX::settings.net_game_name[0] == '\0') {
+                memcpy(MOX::settings.net_game_name, "Moo II ", sizeof("Moo II "));
+                MOX::settings.net_game_name[6] = (char)('a' + ((int32_t)clock() % 26));
+            }
+        }
+
+        void Query_Mp_Setup(int16_t, const s_args&, s_out& out) {
+            out.Str("connection", Connection_Name());
+            out.Int("game_type", MOX::game_type);
+            out.Bool("router_configured", Router_Configured());
+            out.Str("router", MULTPLAY::router_endpoint);
+            out.Str("net_game_name", Utf8(MOX::settings.net_game_name, sizeof(MOX::settings.net_game_name)));
+            int8_t types[10] = {};
+            out.Bool("has_saves", MULTPLAY::Do_Get_Valid_MP_Save_Games(types) != 0);
+        }
+
+        // Multi_Player_Screen's buttons. "connection" (lan | online | hotseat) may come with any
+        // action, or alone with "select"; the legacy screen saves the settings on every way out.
+        void Mp_Choose(int16_t, const s_args& args, s_out& out) {
+            std::string connection;
+            if (args.Str("connection", &connection) && !Set_Connection(connection, out)) {
+                return;
+            }
+            std::string action;
+            args.Str("action", &action);
+            if (action.empty() || action == "select") {
+                FILEDEF::Save_Game_Settings();
+                out.Str("connection", Connection_Name());
+                return;
+            }
+            const bool online = MOX::game_type == 3;
+            if ((action == "start" || action == "join") && online && !Router_Configured()) {
+                // The legacy flow fails later, in Do_Net_Init, with this text (netcode.cpp).
+                out.Fail("refused", "Online play requires a router. Add interface router = \"host[:port]\"; to data/antares.cfg.");
+                return;
+            }
+            if (action == "start") {
+                if (MOX::game_type != 1) {
+                    Ensure_Net_Game_Name();
+                }
+                MOX::current_screen = SCREEN_NEW_GAME;
+                MOX::return_screen = SCREEN_MULTI_PLAYER;
+            } else if (action == "join") {
+                if (MOX::game_type == 1) {
+                    out.Fail("refused", "Hotseat games are played on this computer: start or load one.");
+                    return;
+                }
+                MOX::current_screen = SCREEN_JOIN_NET;
+            } else if (action == "cancel") {
+                MOX::current_screen = SCREEN_MAIN_MENU;
+            } else {
+                out.Fail("bad_args", "action: select | start | join | cancel (load: mp_load)");
+                return;
+            }
+            FILEDEF::Save_Game_Settings();
+            out.Bool("done", true);
+        }
+
+        // Load_Multi_Player_Game_Screen's click on a slot. A network load first asks for the
+        // session's name (Change_MP_Game_Name); here it comes as "name".
+        void Mp_Load(int16_t, const s_args& args, s_out& out) {
+            int64_t slot = -1;
+            if (!args.Int("slot", &slot) || slot < 0 || slot > 9) {
+                out.Fail("bad_args", "slot: 0-9");
+                return;
+            }
+            const uint8_t type = FILEDEF::Get_Game_Type_From_Saved_Game((int16_t)slot);
+            if (type < 1 || type > 3) {
+                char text[120];
+                snprintf(text, sizeof(text), HAROLD::H_Message(0xFD), (int)slot + 1); // "not a valid multiplayer save"
+                out.Fail("refused", Utf8(text, sizeof(text)));
+                return;
+            }
+            const bool network = MOX::game_type == 2 || MOX::game_type == 3;
+            if (MOX::game_type == 3 && !Router_Configured()) {
+                out.Fail("refused", "Online play requires a router. Add interface router = \"host[:port]\"; to data/antares.cfg.");
+                return;
+            }
+            if (network) {
+                std::string name;
+                if (!Net_Name_Arg(args, &name, out)) {
+                    return;
+                }
+                Set_Net_Game_Name(name);
+            }
+            FILEDEF::Save_Game_Settings();
+            const uint8_t chosen_type = MOX::game_type;
+            if (FILEDEF::Load_Game((int16_t)slot) == 0) {
+                MOX::game_type = chosen_type;
+                MOX::current_screen = SCREEN_MULTI_PLAYER;
+                char text[120];
+                snprintf(text, sizeof(text), HAROLD::H_Message(184), (int)slot + 1); // "could not load"
+                out.Fail("failed", Utf8(text, sizeof(text)));
+                return;
+            }
+            // The connection chosen here wins over the save's, and nobody is connected yet.
+            MOX::game_type = chosen_type;
+            for (int i = 0; i < MOX::NUM_PLAYERS; ++i) {
+                MOX::player[i].network_player_id = -1;
+            }
+            MOX::current_screen = MOX::game_type == 1 ? SCREEN_HOTSEAT_SELECT_PLAYER : SCREEN_LOAD_NET;
+            out.Bool("loaded", true);
+        }
+    } // namespace
+
+    // The new game's multiplayer Accept (newgame.cpp): hotseat goes on to the players' race picks,
+    // a network game to hosting (SCREEN_START_NET), where players join and pick races.
+    void Finish_Multiplayer_New_Game(const std::string& net_game_name) {
+        if (MOX::game_type == 2 || MOX::game_type == 3) {
+            if (!net_game_name.empty()) {
+                Set_Net_Game_Name(net_game_name);
+            } else {
+                Ensure_Net_Game_Name();
+                strlcpy(NETMOX::net.cur_game_name, MOX::settings.net_game_name, sizeof(NETMOX::net.cur_game_name));
+            }
+            MOX::current_screen = SCREEN_START_NET;
+        } else {
+            MOX::current_screen = SCREEN_HOTSEAT;
+        }
+    }
+
+    bool Multiplayer_Net_Name(const s_args& args, std::string* name, s_out& out) {
+        std::string text;
+        if (!args.Str("name", &text) || text.empty()) {
+            name->clear();
+            return true; // optional: the saved name, or the legacy default
+        }
+        return Net_Name_Arg(args, name, out);
+    }
+
+    void Add_Multiplayer_Entries(std::vector<s_entry>* table) {
+        table->push_back({"mp_setup", e_kind::query, ANY_SCREEN, 1, "", Query_Mp_Setup});
+        table->push_back({"mp_choose", e_kind::command, Screen_Bit(SCREEN_MULTI_PLAYER), 0,
+            "connection: lan | online | hotseat (optional); action: select | start | join | cancel", Mp_Choose});
+        table->push_back({"mp_load", e_kind::command, Screen_Bit(SCREEN_MULTI_PLAYER), 0,
+            "slot: 0-9 (a multiplayer save); name: the network game's name (LAN and Online)", Mp_Load});
+    }
+} // namespace antares::commands::internal
