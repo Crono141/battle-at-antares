@@ -282,13 +282,16 @@ const LANES := {"Fighter2": {"scale": 0.85, "height": -0.05}, "Fighter1": {"scal
 # near them without passing through, and its curvature changes continuously, so there is no
 # straight run anywhere. In from behind the camera past the still poses, round the head's left
 # side and behind it, then out to the right drifting a little towards the camera.
-const CONTROLS: Array[Vector2] = [Vector2(-6.6, 7.8), Vector2(-4.6, 5.4), Vector2(-3.0, 2.9),
+# The first two start them far behind the camera, so their engines are heard coming from a
+# distance (owner: no silence-to-full pop, and no volume faded by hand).
+const CONTROLS: Array[Vector2] = [Vector2(-10.6, 12.6), Vector2(-8.6, 10.2), Vector2(-6.6, 7.8),
+		Vector2(-4.6, 5.4), Vector2(-3.0, 2.9),
 		Vector2(-2.6, 0.4), Vector2(-2.2, -2.0), Vector2(0.2, -3.0), Vector2(3.0, -2.0),
 		Vector2(5.0, 0.4), Vector2(7.0, 2.8), Vector2(8.5, 5.0), Vector2(9.5, 7.0)]
-const APPROACH := 3        # the first CONTROLS that move with each fighter's still pose
-const TURN := [3, 6]       # the CONTROLS round the station (the inner lane is drawn in)
-const BEHIND := 5          # the CONTROLS behind the station: fully shrunk there
-const OUT := 7             # back to full size by here (on screen still at 32:9, near the edge at 16:9)
+const APPROACH := 5        # the first CONTROLS that move with each fighter's still pose
+const TURN := [5, 8]       # the CONTROLS round the station (the inner lane is drawn in)
+const BEHIND := 7          # the CONTROLS behind the station: fully shrunk there
+const OUT := 9             # back to full size by here (on screen still at 32:9, near the edge at 16:9)
 const ENGINE_LIGHT := Color(0.45, 0.65, 1.0)
 var _flights: Array[Dictionary] = []
 
@@ -299,7 +302,7 @@ func _lane_point(i: int, p0: Vector3, lane: Dictionary) -> Vector3:
 		var off := p0 - Vector3(-2.804, -0.36, 3.044)
 		return Vector3(c.x, p0.y, c.y) + Vector3(off.x, 0.0, off.z)
 	var k: float = lane.scale if i >= TURN[0] and i <= TURN[1] else lerpf(float(lane.scale), 1.0, 0.5)
-	var y: float = lane.height + 0.3 * clampf((i - 6) / 3.0, 0.0, 1.0)
+	var y: float = lane.height + 0.3 * clampf((i - 8) / 3.0, 0.0, 1.0)
 	return Vector3(c.x * k, y, c.y * k)
 
 
@@ -495,10 +498,12 @@ func _build_jets(model: Node) -> void:
 enum FlybySound { BAKED, DOPPLER }
 var flyby_sound := FlybySound.DOPPLER
 var sound_volume := 1.0 # 0..1, the game's sound volume (the lobby sets it)
-# the climax just after the fighters enter the frame (owner: at the camera pass it came before
-# they were on screen): they enter at 4.8-5.1 s at 32:9, 5.2-5.8 s at 16:9
-const FLYBY_PEAK_AT := 5.8
-const ENGINE_LEAD_IN := 3.0    # the roar builds from silence over a pass's first seconds
+# The climax just after the leader enters the frame (owner: at the camera pass it came before
+# they were on screen). When that is depends on the window's shape (the camera keeps the height,
+# so a wider window sees them sooner), so it is worked out for the current size (_entry_time).
+const FLYBY_AFTER_ENTRY := 0.5
+var _entry_size := Vector2i.ZERO
+var _entry_loop_time := 5.0
 const FLYBY_FILE_PEAK := 3.385 # the loudest moment of flyby_jet.ogg
 const ENGINE_DB := 0.0
 var _flyby: AudioStreamPlayer
@@ -543,16 +548,34 @@ func _sound(size: float, u: float, f: Dictionary, shown: bool) -> void:
 		engine.stop()
 		return
 	engine.global_position = (f.light as Light3D).global_position
-	var gain := smoothstep(FAR_SCALE, 1.0, size) * smoothstep(0.0, ENGINE_LEAD_IN, u) * sound_volume
-	engine.volume_db = ENGINE_DB + linear_to_db(maxf(gain, 1e-4))
+	# distance and Doppler only (owner: hear it without the volume cut by hand)
+	engine.volume_db = ENGINE_DB + linear_to_db(maxf(sound_volume, 1e-4))
 	if not engine.playing:
 		engine.play(randf() * 2.0)
+
+
+## Loop seconds (in the first pass) when the leader first comes into view in this window.
+func _entry_time() -> float:
+	if _flights.is_empty():
+		return _entry_loop_time
+	var vs := Vector2i(viewport.size)
+	if vs == _entry_size:
+		return _entry_loop_time
+	_entry_size = vs
+	var f: Dictionary = _flights[0] # the leader
+	var frames: Array[Transform3D] = f.frames
+	for i in range(0, frames.size(), 3):
+		var p := frames[i].origin
+		if camera.is_position_in_frustum(p):
+			_entry_loop_time = i * STEP + STILL_TIME - float(f.t_still)
+			break
+	return _entry_loop_time
 
 
 func _baked_flyby() -> void:
 	if _flyby == null or frozen:
 		return
-	var start := FLYBY_PEAK_AT - FLYBY_FILE_PEAK
+	var start := _entry_time() + FLYBY_AFTER_ENTRY - FLYBY_FILE_PEAK
 	if fposmod(loop_time - start, PASS) < fposmod(_last_time - start, PASS): # crossed the start
 		_flyby.volume_db = linear_to_db(maxf(sound_volume, 1e-4))
 		_flyby.play()
