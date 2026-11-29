@@ -4935,6 +4935,13 @@ func _smoke_native() -> void:
 		else:
 			await host.smoke_fail("net-join")
 		return
+	if "--hotseat-diplomacy" in OS.get_cmdline_user_args():
+		if await _smoke_hotseat_diplomacy(shots):
+			print("smoke: hotseat-diplomacy OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("hotseat-diplomacy")
+		return
 	if "--hotseat-battle" in OS.get_cmdline_user_args():
 		if await _smoke_hotseat_battle(shots):
 			print("smoke: hotseat-battle OK")
@@ -7828,6 +7835,80 @@ func _wait_file(path: String, timeout: float) -> bool:
 		waited += 0.5
 		_smoke_answer()
 	return FileAccess.file_exists(path)
+
+
+## `--hotseat-diplomacy` (WP6.4, SAVE10 and ANTARES_DEV=1): an audience with another human in a
+## hotseat game is the native diplomacy scene. Player 0 proposes a treaty to the Fortuna owner
+## (made human); that human's Accept/Reject comes as a list at this machine, the proposer's
+## ambassador in the window meanwhile; Accept, then Exit.
+func _smoke_hotseat_diplomacy(shots: String) -> bool:
+	if not await _wait_screen(Screens.MAIN, 120.0):
+		return false
+	await get_tree().create_timer(3.0).timeout
+	_smoke_answer()
+	var made: Dictionary = await _command({"verb": "dev_hotseat", "star": "Fortuna"})
+	if not made.get("ok", false) or (made.get("made_human", []) as Array).is_empty():
+		print("smoke: hotseat-diplomacy: dev_hotseat %s" % JSON.stringify(made))
+		return false
+	var other := int(made.made_human[0])
+	var treaty_of := func() -> int:
+		for race: Dictionary in (await _query("races")).get("races", []):
+			if int(race.get("player", -1)) == other:
+				return int(race.get("treaty_id", -1))
+		return -1
+	var treaty_before: int = await treaty_of.call()
+	var box := {}
+	_send({"verb": "audience", "player": other}, func(r: Dictionary): box["r"] = r)
+	var waited := 0.0
+	var steps: Array = []
+	var titles := {}
+	var proposed := false
+	var answered_human := false
+	while not box.has("r") and waited < 120.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		if _scene_window == null or not _scene_window.visible:
+			continue
+		titles[String(_scene_window._title.text)] = true
+		var dialog: Control = _views.get("dialog")
+		if overlay.visible and dialog != null and dialog.visible and dialog._kind == "choose":
+			await get_tree().create_timer(0.8).timeout
+			var texts: Array = dialog.options.map(func(o: Dictionary) -> String: return String(o.get("text", "")))
+			steps.append("[%s] %s" % [_scene_window._title.text, texts])
+			var pick := -1
+			for i in texts.size():
+				var t := String(texts[i]).strip_edges().to_lower()
+				var enabled := bool(dialog.options[i].get("enabled", true))
+				if not enabled:
+					continue
+				if t.begins_with("accept"):
+					pick = i
+					answered_human = true
+					break
+				if not proposed and t.contains("treaty"):
+					pick = i
+					break
+				if proposed and not answered_human and (t.contains("peace") or t.contains("non") or t.contains("pact")):
+					pick = i
+					break
+			if pick >= 0 and String(texts[pick]).strip_edges().to_lower().contains("treaty") and not answered_human:
+				proposed = true
+			if pick < 0:
+				pick = texts.size() - 1 # Exit / Good-bye
+			if shots != "" and answered_human and pick >= 0 and String(texts[pick]).strip_edges().to_lower().begins_with("accept"):
+				await host.shot(shots + "/hotseat-diplomacy-answer.png")
+			dialog._answer(pick)
+			await get_tree().create_timer(0.5).timeout
+		elif _scene_window._id >= 0:
+			steps.append("page [%s] '%s'" % [_scene_window._title.text, _scene_window._text.text.left(60)])
+			_scene_window._frame.gui_input.emit(_smoke_left_click())
+	for step in steps:
+		print("smoke: hotseat-diplomacy: %s" % step)
+	await get_tree().create_timer(1.0).timeout
+	var treaty_after: int = await treaty_of.call()
+	print("smoke: hotseat-diplomacy: titles %s, the other human answered %s, treaty %d -> %d, audience %s" % [titles.keys(), answered_human,
+		treaty_before, treaty_after, box.get("r", {})])
+	return box.has("r") and bool(box.r.get("ok", false)) and answered_human and titles.size() >= 2 and treaty_after != treaty_before
 
 
 ## `--hotseat-battle` (WP6.4, SAVE10 and ANTARES_DEV=1): the save's Fortuna battle between two

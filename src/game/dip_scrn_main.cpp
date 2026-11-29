@@ -1021,8 +1021,9 @@ namespace DIP_SCRN {
         bool native_scene = false;
 
         bool Native_Diplomacy_Wanted() {
+            // WP6.4: in hotseat a human's audience too (the other human answers at this machine).
             return antares::native::Popups_Native() && (MOX::game_type == 0 || MOX::game_type == 1) &&
-                MOX::player[current_ambassador].objectives != PLAYER_OBJECTIVE_HUMAN;
+                (MOX::game_type == 1 || MOX::player[current_ambassador].objectives != PLAYER_OBJECTIVE_HUMAN);
         }
 
         // The statement for the current response, as Draw_Diplomacy_Synch_Mode keeps it.
@@ -1042,8 +1043,14 @@ namespace DIP_SCRN {
             Native_Update_Statement();
             const int race = static_cast<uint8_t>(MOX::player[current_ambassador].race);
             char title[80];
-            strlcpy(title, player_name_ambassador_buffer != nullptr ? player_name_ambassador_buffer : "", sizeof(title));
-            JIM::Decode_Text_Race(title, current_ambassador, 0x78);
+            if (MOX::player[current_ambassador].objectives == PLAYER_OBJECTIVE_HUMAN) {
+                // WP6.4: a human's title is their name, as the legacy screen prints it.
+                strlcpy(title, player_number_name_buffer != nullptr ? player_number_name_buffer : "", sizeof(title));
+                JIM::Decode_Text_Name_And_Stat(title, current_ambassador, current_ambassador + 1, 0x78);
+            } else {
+                strlcpy(title, player_name_ambassador_buffer != nullptr ? player_name_ambassador_buffer : "", sizeof(title));
+                JIM::Decode_Text_Race(title, current_ambassador, 0x78);
+            }
             const std::string room = "{\"lbx\":\"DIPLOMAT.LBX\",\"entry\":" + std::to_string(race * 2 + 13);
             std::string json = "{\"scene\":\"diplomacy\",\"race\":" + std::to_string(race) +
                 ",\"title\":" + antares::native::Quote(title) + ",\"color\":" + std::to_string((int)MOX::player[current_ambassador].color) +
