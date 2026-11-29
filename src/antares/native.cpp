@@ -1120,12 +1120,6 @@ namespace antares::native {
         if (!Claimed_Kind(KIND_MESSAGE)) {
             return false;
         }
-        if (timeout_ticks != 0 && MOX::game_type >= 2) {
-            // WP6.1: a timed box in a network game (a battle's boarding results) must close by
-            // itself, or the other players wait on a click. The frontend has no timeout and a
-            // request can't be withdrawn, so the legacy box (over the legacy battle) shows it.
-            return false;
-        }
         const std::string cleaned = Without_Paragraph_Codes(raw_text);
         const char* text = cleaned.c_str();
         std::string fields;
@@ -1134,6 +1128,14 @@ namespace antares::native {
         }
         if (timeout_ticks != 0) {
             fields += std::string(fields.empty() ? "" : ",") + "\"timeout_ticks\":" + std::to_string(timeout_ticks);
+            // WP6.6: a timed box closes by itself after its ticks (about 55 ms each:
+            // specs/config/main.json5 confirm_battle_message_timeout), as the legacy box does. In
+            // network games these come during the turn (an attack's notice to the defender), and
+            // WP6.1 had shown them legacy, behind the native next-turn wait, where nobody could
+            // click them and the battle never started. The default 32767 is about 30 minutes, as
+            // in MOO2 1.50: in practice a click.
+            const uint32_t ms = (uint32_t)timeout_ticks * 55u;
+            fields += ",\"timeout_ms\":" + std::to_string(ms);
         }
         (void)Ask("message", text, fields);
         MOX::FULL_DRAW_SCREEN_FLAG = 1; // as Do_Text_Box leaves it
@@ -1256,6 +1258,7 @@ namespace antares::native {
     // ---- WP6.5: the network next-turn wait (netturn.cpp) ----
     namespace {
         bool s_net_wait_active = false;
+        bool s_net_turn = false; // inside NETTURN::Net_Next_Turn (Net_Wait_Begin .. Net_Wait_End)
         uint32_t s_net_wait_ticks = 0;
 
         // The legacy "Network Players" screen's content: the humans, who has ended the turn, the
@@ -1294,7 +1297,10 @@ namespace antares::native {
     } // namespace
 
     bool Net_Wait_Tick() {
-        if (MOX::current_screen != SCREEN_NET_NEXT_TURN || !Claimed_Kind(KIND_NET_WAIT)) {
+        // The whole network turn, not only while current_screen says SCREEN_NET_NEXT_TURN: a battle
+        // in the middle of it leaves current_screen changed, and the rest of the wait (the other
+        // players' battles, the host's turn) fell back to the legacy screen (WP6.6).
+        if (!(s_net_turn || MOX::current_screen == SCREEN_NET_NEXT_TURN) || !Claimed_Kind(KIND_NET_WAIT)) {
             return false;
         }
         if (!s_net_wait_active) {
@@ -1324,7 +1330,12 @@ namespace antares::native {
         return true;
     }
 
+    void Net_Wait_Begin() {
+        s_net_turn = true;
+    }
+
     void Net_Wait_End() {
+        s_net_turn = false;
         if (!s_net_wait_active) {
             return;
         }
@@ -1358,9 +1369,11 @@ namespace antares::native {
     }
 
     bool Combat_Native() {
-        // Network battles: combat::Begin. WP6.4: hotseat battles with a human side, two humans
-        // at one machine included (the view follows whose ship acts).
-        return Claimed_Kind(KIND_COMBAT) && (MOX::game_type == 0 || (MOX::game_type == 1 && hotseat::Battle_Native()));
+        // WP6.4: hotseat battles with a human side, two humans at one machine included (the view
+        // follows whose ship acts). WP6.6 (D32): network games: a battle runs on a machine only
+        // when its player fights (Client_Combat_Loop), against the AI or another human in lockstep.
+        return Claimed_Kind(KIND_COMBAT) &&
+            (MOX::game_type == 0 || MOX::game_type == 2 || MOX::game_type == 3 || (MOX::game_type == 1 && hotseat::Battle_Native()));
     }
 
     bool Animate_Native() {

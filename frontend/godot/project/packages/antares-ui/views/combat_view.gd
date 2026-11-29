@@ -2598,6 +2598,9 @@ func _refresh_hud() -> void:
 	_turn_label.visible = not acting_ship.is_empty()
 	if not acting_ship.is_empty():
 		_turn_label.text = "%s's turn" % _side_name(int(acting_ship.get("owner", -1)))
+		# WP6.6: a network battle: the other human plays on their own machine.
+		if bool(state.get("network", false)) and int(acting_ship.get("owner", -1)) != int(state.get("player", -1)):
+			_turn_label.text += ", waiting"
 		_turn_label.add_theme_color_override("font_color", _color(acting_ship))
 	var mine := 0.0
 	var theirs := 0.0

@@ -60,6 +60,12 @@ var stepping := false
 func ask(id: int, kind: String, request: Dictionary) -> void:
 	request_id = id
 	var live: bool = request.get("live", false)
+	# A timed box (the legacy Do_Text_Box's ticks; in network games the other players wait on it):
+	# it closes by itself, as the legacy one does (WP6.6).
+	if request.has("timeout_ms"):
+		get_tree().create_timer(float(request.timeout_ms) / 1000.0).timeout.connect(func():
+			if request_id == id and visible:
+				_answer(0))
 	if request.has("step_ms"):
 		var step_value := int(request.get("step_answer", 0))
 		get_tree().create_timer(float(request.step_ms) / 1000.0).timeout.connect(func():

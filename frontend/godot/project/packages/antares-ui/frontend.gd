@@ -1951,6 +1951,9 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 				native_layer.modulate.a = 1.0
 			_view("net_wait").show_state(result)
 		"combat":
+			# WP6.6: a network game's battles come in the middle of the next-turn wait; the battle's
+			# own layer (above the native layer) covers the wait view, which stays for the rest of
+			# the turn (between battles the game waits in loops that post nothing).
 			_combat_view().show_state(result)
 		"combat_event":
 			_combat_view().play_event(result)
@@ -4962,6 +4965,21 @@ func _smoke_native() -> void:
 		else:
 			await host.smoke_fail("net-join")
 		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--make-battle-save="):
+			if await _smoke_make_battle_save(int(arg.substr(19))):
+				print("smoke: battle-save OK")
+				game.request_game_quit()
+			else:
+				await host.smoke_fail("battle-save")
+			return
+		if arg.begins_with("--net-battle="):
+			if await _smoke_net_battle(arg.substr(13), shots):
+				print("smoke: net-battle OK")
+				game.request_game_quit()
+			else:
+				await host.smoke_fail("net-battle")
+			return
 	if "--net-host" in OS.get_cmdline_user_args():
 		if await _smoke_net_host(shots):
 			print("smoke: net-host OK")
@@ -8048,6 +8066,271 @@ func _smoke_net_audience(shots: String) -> bool:
 	return stepped_aside and back and asking == [0] and lights.visible
 
 
+## `--make-battle-save=SLOT` (WP6.6; the SAVE10 fixture, ANTARES_DEV=1): the save's Fortuna battle
+## between two humans (dev_hotseat, as `--hotseat-battle`), saved to SLOT for a network load.
+func _smoke_make_battle_save(slot: int) -> bool:
+	if not await _wait_screen(Screens.MAIN, 120.0):
+		return false
+	await get_tree().create_timer(3.0).timeout
+	_smoke_answer()
+	var made: Dictionary = await _command({"verb": "dev_hotseat", "star": "Fortuna"})
+	var saved: Dictionary = await _command({"verb": "save_game", "slot": slot, "description": "net battle"})
+	print("smoke: battle-save: dev_hotseat %s, save %s" % [JSON.stringify(made), JSON.stringify(saved)])
+	return made.get("ok", false) and saved.get("ok", false)
+
+
+## `--net-battle=host:SLOT | join --net-sync=DIR` (WP6.6, a cold title): a network battle between two
+## humans, each on their own machine, both native. The host loads SLOT (`--make-battle-save`) as a
+## LAN game and plays its first human (the attacker); the joiner joins through the host's router
+## and plays the other (the defender). Both end the turn; the battle at Fortuna is native on both
+## sides: the attacker ends its first round by hand, then each side plays on Auto (AUTO_TURN
+## messages). Each prints the battle's end (ships left per owner) for the outside script to compare.
+## Markers: hosting, joined, started (host pressed Start), ready_host, ready_join, finished.
+func _smoke_net_battle(role_arg: String, shots: String) -> bool:
+	var sync := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--net-sync="):
+			sync = arg.substr(11)
+	var is_host := role_arg.begins_with("host")
+	var role := "host" if is_host else "join"
+	var mark := func(name: String) -> void:
+		FileAccess.open(sync + "/" + name, FileAccess.WRITE).store_string("1")
+	var shot := func(name: String) -> void:
+		if shots != "":
+			game.get_frame_image().save_png("%s/net-battle-%s-%s.png" % [shots, role, name])
+	if sync == "" or not await _wait_screen(Screens.MAIN_MENU, 60.0):
+		return false
+	await get_tree().create_timer(3.0).timeout
+	_view("lobby")._choose("multiplayer")
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		return false
+	var mp_view := _view("multiplayer")
+	await get_tree().create_timer(1.0).timeout
+	var motion := InputEventMouseMotion.new()
+	if is_host:
+		mp_view._select("lan")
+		await get_tree().create_timer(1.0).timeout
+		var loaded: Dictionary = await _command({"verb": "mp_load", "slot": int(role_arg.substr(5)), "name": "battle"})
+		print("smoke: net-battle: host load %s" % JSON.stringify(loaded))
+		if not loaded.get("ok", false) or not await _wait_screen(Screens.LEGACY, 15.0):
+			return false
+		await get_tree().create_timer(6.0).timeout
+		shot.call("choose")
+		# Choose_Network_Plyrs_Screen: the humans' rows; the first is player 0 (the attacker).
+		motion.position = host._game_to_screen(NET_PLAYER_ROW)
+		Input.parse_input_event(motion)
+		await get_tree().create_timer(0.5).timeout
+		await host.click_game(NET_PLAYER_ROW)
+		await get_tree().create_timer(3.0).timeout
+		shot.call("waiting")
+		mark.call("hosting")
+		if not await _wait_file(sync + "/joined", 180.0):
+			return false
+		await get_tree().create_timer(8.0).timeout
+		shot.call("joined")
+		await host.click_game(Vector2(315, 283)) # START NET GAME
+		mark.call("started")
+	else:
+		if not await _wait_file(sync + "/hosting", 180.0):
+			return false
+		mp_view._select("online")
+		await get_tree().create_timer(1.5).timeout
+		mp_view._choose("join")
+		if not await _wait_screen(Screens.LEGACY, 10.0):
+			return false
+		await get_tree().create_timer(8.0).timeout
+		motion.position = host._game_to_screen(Vector2(200, 120))
+		Input.parse_input_event(motion)
+		await get_tree().create_timer(0.5).timeout
+		await host.click_game(Vector2(200, 120)) # the first game in the list
+		await get_tree().create_timer(6.0).timeout
+		shot.call("choose")
+		# The host's row stays listed (taken); the defender is the second row (36 px lower).
+		motion.position = host._game_to_screen(NET_PLAYER_ROW + Vector2(0, 36))
+		Input.parse_input_event(motion)
+		await get_tree().create_timer(0.5).timeout
+		await host.click_game(NET_PLAYER_ROW + Vector2(0, 36))
+		await get_tree().create_timer(3.0).timeout
+		shot.call("chosen")
+		mark.call("joined")
+	if not await _wait_net_galaxy(240.0):
+		print("smoke: net-battle: %s: no native galaxy after the load" % role)
+		shot.call("no-galaxy")
+		return false
+	var empire: Dictionary = await _query("empire")
+	print("smoke: net-battle: %s on the native galaxy: player %s, race %s, stardate %s" % [role, empire.get("player", "?"), empire.get("race", "?"),
+		empire.get("stardate", "?")])
+	mark.call("ready_" + role)
+	if not await _wait_file(sync + "/ready_" + ("join" if is_host else "host"), 120.0):
+		return false
+	if not await _smoke_clear_todo():
+		return false
+	var r: Dictionary = await _command({"verb": "end_turn"})
+	if not r.get("ok", false):
+		print("smoke: net-battle: %s: end_turn refused: %s" % [role, r.get("message", "")])
+		return false
+	# The battle.
+	var seen := false
+	var network := false
+	var my_turns := 0
+	var auto_sent := false
+	var saw_waiting := false
+	var last_state := {}
+	var battles := 0
+	var last_round := -1
+	var legacy_idle := 0.0
+	var legacy_clicks := 0
+	var waited := 0.0
+	var next_probe := 20.0
+	while waited < 480.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		if waited >= next_probe and not seen:
+			next_probe += 30.0
+			var wait_view: Control = _views.get("net_wait")
+			print("smoke: net-battle: %s: probe at %.0f s: screen %d, overlay %s, scene window %s, wait view %s, combat %s" % [role, waited,
+				native_screen, overlay.visible, _scene_window != null and _scene_window.visible, wait_view != null and wait_view.visible,
+				_combat != null])
+			if shots != "":
+				await host.shot("%s/net-battle-%s-probe-%d.png" % [shots, role, int(waited)])
+				game.get_frame_image().save_png("%s/net-battle-%s-probe-%d-legacy.png" % [shots, role, int(waited)])
+		var view: Control = _combat
+		if view != null and view.visible:
+			if not seen:
+				await get_tree().create_timer(1.5).timeout
+				if shots != "":
+					await host.shot("%s/net-battle-%s-battle.png" % [shots, role])
+			seen = true
+			network = network or bool(view.state.get("network", false))
+			if not view.state.is_empty():
+				last_state = view.state
+				# A new battle (the round count starts again; the defender's leftover fleet
+				# attacks at the same star): Auto is off again at its start (combinit.cpp).
+				var round_now := int(view.state.get("round", 0))
+				if round_now < last_round or battles == 0:
+					battles += 1
+					auto_sent = false
+				last_round = round_now
+			if view._turn_label.text.ends_with(", waiting"):
+				if not saw_waiting and shots != "":
+					await host.shot("%s/net-battle-%s-waiting.png" % [shots, role])
+				saw_waiting = true
+			if view._my_turn():
+				my_turns += 1
+				if my_turns == 1:
+					print("smoke: net-battle: %s: my turn in the native battle (round %s), turn line '%s'" % [role, view.state.get("round", "?"),
+						view._turn_label.text])
+				# The attacker ends its first round by hand (its ships would sink the defender's
+				# before they act); after that each side plays on Auto.
+				if is_host and my_turns == 1 and battles == 1:
+					view._act({"action": "end_turn"})
+				elif not auto_sent:
+					auto_sent = true
+					view._act({"action": "auto"})
+				else:
+					view._act({"action": "end_turn"})
+				await get_tree().create_timer(1.0).timeout
+			continue
+		if seen and native_screen == Screens.MAIN and not overlay.visible:
+			break
+		# After the battle the other human's greeting can come as the legacy diplomacy screen
+		# (network diplomacy is legacy until WP6.7): a player clicks it away.
+		var wait_view: Control = _views.get("net_wait")
+		if seen and native_screen == Screens.LEGACY and not overlay.visible and (_scene_window == null or not _scene_window.visible) \
+				and (wait_view == null or not wait_view.visible):
+			legacy_idle += 0.25
+			if legacy_idle >= 5.0:
+				legacy_idle = 0.0
+				legacy_clicks += 1
+				if legacy_clicks == 1:
+					shot.call("legacy-after-battle")
+				await host.click_game(Vector2(320, 440))
+			continue
+		legacy_idle = 0.0
+		var dialog: Control = _views.get("dialog")
+		if overlay.visible and dialog != null and String(dialog.popup_name) == "attack_target":
+			var picked := false
+			for i in dialog.options.size():
+				var item: Dictionary = dialog.options[i]
+				if int(item.get("planet", -1)) >= 0 and bool(item.get("enabled", true)):
+					dialog._answer(dialog.OPTION_ANSWER + i)
+					picked = true
+					break
+			if not picked:
+				_smoke_answer() # no planet on offer (a fleet left over): the default answer
+			await get_tree().create_timer(0.5).timeout
+			continue
+		if not _smoke_answer_scene():
+			_smoke_answer()
+	var left := {}
+	for ship: Dictionary in last_state.get("ships", []):
+		if int(ship.get("status", 1)) == 0:
+			var owner := str(int(ship.get("owner", -1)))
+			left[owner] = int(left.get(owner, 0)) + 1
+	var keys := left.keys()
+	keys.sort()
+	var summary := ",".join(keys.map(func(k: String) -> String: return "%s:%d" % [k, left[k]]))
+	print("smoke: net-battle: %s: battle seen %s, network %s, battles %d, my turns %d, saw the opponent's turn %s, last round %s, ships left [%s], legacy clicks %d" % [role,
+		seen, network, battles, my_turns, saw_waiting, last_state.get("round", "?"), summary, legacy_clicks])
+	# 90 s: under the host's 120 s wait for "finished", so a stuck side is seen while connected.
+	if not await _wait_net_galaxy_clicking(90.0, role):
+		print("smoke: net-battle: %s: no native galaxy after the battle (screen %d, overlay %s)" % [role, native_screen, overlay.visible])
+		shot.call("after-battle-legacy")
+		if shots != "":
+			await host.shot("%s/net-battle-%s-after-battle.png" % [shots, role])
+		return false
+	print("smoke: net-battle: %s: back on the native galaxy, stardate %s" % [role, (await _query("empire")).get("stardate", "?")])
+	if is_host:
+		await _wait_file(sync + "/finished", 120.0)
+	else:
+		mark.call("finished")
+	return seen and network and my_turns > 0 and saw_waiting
+
+
+## As _wait_net_galaxy, and a click on a legacy screen that stays (WP6.6 net-battle: after the
+## battle the other human's greeting comes as the legacy diplomacy screen, until WP6.7).
+func _wait_net_galaxy_clicking(timeout: float, role: String) -> bool:
+	var waited := 0.0
+	var settled := 0.0
+	var on_legacy := 0.0
+	while waited < timeout:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		if native_screen == Screens.MAIN and not overlay.visible and (_scene_window == null or not _scene_window.visible):
+			settled += 0.25
+			if settled >= 2.0:
+				return true
+			continue
+		settled = 0.0
+		if native_screen == Screens.LEGACY and not overlay.visible and (_scene_window == null or not _scene_window.visible):
+			on_legacy += 0.25
+			if on_legacy >= 4.0:
+				on_legacy = 0.0
+				print("smoke: net-battle: %s: a legacy screen waits: a click" % role)
+				await host.click_game(Vector2(320, 440))
+			continue
+		on_legacy = 0.0
+		if not _smoke_answer_scene():
+			_smoke_answer()
+	return false
+
+
+## A row of the legacy Choose_Network_Plyrs_Screen (multplay.cpp: the first human's row at the
+## panel's x + 106..435, y + 64..93), in 640x480 game coordinates.
+const NET_PLAYER_ROW := Vector2(300, 222) # mapped from a screenshot, 2026-11-29
+
+
+func _smoke_key(keycode: Key, unicode: int) -> void:
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = keycode
+		key.physical_keycode = keycode
+		key.unicode = unicode
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await get_tree().create_timer(0.1).timeout
+
+
 ## WP6.5: waits for the network game's native galaxy with nothing asked over it, answering the
 ## questions on the way (the home star's name, the research room, messages).
 func _wait_net_galaxy(timeout: float) -> bool:
@@ -8194,9 +8477,16 @@ func _smoke_hotseat_battle(shots: String) -> bool:
 	var versus := false
 	var seen_battle := false
 	var waited := 0.0
+	var next_probe := 60.0
 	while waited < 300.0:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
+		if waited >= next_probe:
+			next_probe += 30.0
+			var d: Control = _views.get("dialog")
+			print("smoke: hotseat-battle: probe at %.0f s: screen %d, combat view %s, overlay %s, dialog %s '%s', scene window %s" % [waited,
+				native_screen, _combat != null and _combat.visible, overlay.visible, d != null and d.visible, String(d.popup_name) if d != null else "",
+				_scene_window != null and _scene_window.visible])
 		var view: Control = _combat
 		if view != null and view.visible:
 			if not seen_battle and shots != "":
@@ -8224,16 +8514,25 @@ func _smoke_hotseat_battle(shots: String) -> bool:
 					view._act({"action": "end_turn"} if who == 0 and not viewers.has(defender) else {"action": "auto"})
 				elif who == defender or viewers.has(defender):
 					view._act({"action": "auto"})
+			elif overlay.visible:
+				# A question over the battle view (the defender's leftover ships attack back at the
+				# same star: player_attacked comes before that battle's view replaces this one).
+				_smoke_answer()
 			continue
 		if seen_battle and native_screen in [Screens.MAIN, Screens.HOTSEAT_SELECT_PLAYER]:
 			break
 		var dialog: Control = _views.get("dialog")
 		if overlay.visible and dialog != null and String(dialog.popup_name) == "attack_target":
+			var picked := false
 			for i in dialog.options.size():
 				var item: Dictionary = dialog.options[i]
 				if int(item.get("planet", -1)) >= 0 and bool(item.get("enabled", true)):
 					dialog._answer(dialog.OPTION_ANSWER + i)
+					picked = true
 					break
+			if not picked:
+				_smoke_answer() # no planet on offer (a fleet left over): the default answer
+			await get_tree().create_timer(0.5).timeout
 			continue
 		_smoke_answer()
 	print("smoke: hotseat-battle: battle seen %s, two humans %s, the view played %s (defender %d)" % [seen_battle, versus, viewers.keys(), defender])

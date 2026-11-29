@@ -420,6 +420,7 @@ namespace antares::combat {
         const int16_t viewer = View_Player();
         out.Int("player", viewer);
         // WP6.4: a hotseat battle between two humans (the view changes hands between their ships).
+        out.Bool("network", MOX::net_flag != 0); // WP6.6: two humans in lockstep over the network
         out.Bool("hotseat_versus", MOX::game_type == 1 && MOX::combat_attacker_player < MAX_PLAYERS &&
             MOX::combat_defender_player < MAX_PLAYERS &&
             MOX::player[MOX::combat_attacker_player].objectives == PLAYER_OBJECTIVE_HUMAN &&
@@ -594,7 +595,9 @@ namespace antares::combat {
     }
 
     bool Will_Be_Native() {
-        return native::Combat_Native() && MOX::net_flag == 0;
+        // WP6.6: network battles too (two humans in lockstep: Apply_Action sends each action as
+        // the legacy screen does, and the legacy loop applies the opponent's).
+        return native::Combat_Native();
     }
 
     void Begin(int16_t star_idx) {
@@ -1079,8 +1082,24 @@ namespace antares::combat {
             return "no ship is acting";
         }
         s_combat_data& ship = MOX::combat_data[cur];
+        // WP6.6: in a network battle (net_flag) each action goes to the opponent first, with the
+        // rules seed (Send_Tactical_Combat_Message), and both sides meet at the barrier after it,
+        // as the legacy screen's buttons do (combat1.cpp). The opponent replays it through the
+        // same Apply_Tactical_Action.
+        const bool network = MOX::net_flag != 0 && MOX::PLAYER_NUM != MOX::net_destination;
         auto apply = [&](int16_t code, int64_t a1, int64_t a2, int64_t a3) {
+            if (network) {
+                COMBAT1::Send_Tactical_Combat_Message(MOX::net_destination, code, (int16_t)a1, (int16_t)a2, (int16_t)a3);
+            }
+            // Apply_Tactical_Action's self-destruct marks the network choice (the replay's
+            // bookkeeping); on the acting side that would read as an opponent's action waiting.
+            const int16_t choice = MOX::tactical_net_choice;
             COMBAT1::Apply_Tactical_Action(code, (int16_t)a1, (int16_t)a2, (int16_t)a3, active_player_id, next_ship_flag);
+            if (network) {
+                MOX::tactical_net_choice = choice;
+                NETMOX::Net_Debug_Log("Wait_Until_Net_Opponent_Finished: caller=%s:%d", __FILE__, __LINE__);
+                CMBTMOV1::Wait_Until_Net_Opponent_Finished(1);
+            }
         };
 
         if (action == "move") {
@@ -1146,7 +1165,7 @@ namespace antares::combat {
             return "";
         }
         if (action == "end_turn") {
-            apply(TACTICAL_NET_MSG_END_TURN, 0, 0, 0);
+            apply(TACTICAL_NET_MSG_END_TURN, MOX::cur_combat_x, MOX::cur_combat_y, 0); // the legacy message's arguments
             return "";
         }
         if (action == "retreat") {
@@ -1195,11 +1214,19 @@ namespace antares::combat {
         }
         if (action == "auto") {
             // As the Auto button (combat1.cpp): the side's flag flips; off also ends super fast.
+            // A network battle tells the opponent (TOGGLE_AUTO_COMBAT) and meets at the barrier.
+            if (network) {
+                COMBAT1::Send_Tactical_Combat_Message(MOX::net_destination, TACTICAL_NET_MSG_TOGGLE_AUTO_COMBAT, 0, 0, 0);
+            }
             const int side = ship.owner == MOX::combat_attacker_player ? 0 : 1;
             MOX::auto_combat_flag[side] = 1 - MOX::auto_combat_flag[side];
             MOX::auto_combat = MOX::auto_combat_flag[side];
             if (MOX::auto_combat == 0) {
                 MOX::super_fast_flag = 0;
+            }
+            if (network) {
+                NETMOX::Net_Debug_Log("Wait_Until_Net_Opponent_Finished: caller=%s:%d", __FILE__, __LINE__);
+                CMBTMOV1::Wait_Until_Net_Opponent_Finished(1);
             }
             return "";
         }
