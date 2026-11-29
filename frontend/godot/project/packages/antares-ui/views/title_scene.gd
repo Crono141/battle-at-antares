@@ -5,7 +5,9 @@ extends SubViewportContainer
 ##                "Static" (the rest of the station), "Fighter1", "Fighter2"
 ##   scene.json   the title camera, the lights (Blender's, with their light linking as groups), the
 ##                ambient, the sky image's projection
-##   sky.exr      the sky (stars and nebula) through the title camera with a margin, scene-linear
+##   sky.png      the sky (stars and nebula) through the title camera with a margin
+##   static.png   the static station's lighting, baked by Cycles from the title view (bake_static.py)
+##   Both are 8-bit with y = (x/(1+x))^(1/2.2) of the scene-linear value x (unpack() below).
 ##
 ## Colour (measured 2026-11-28, see STATUS WP3.13f): Compatibility decodes every colour a shader
 ## hands it with a polynomial sRGB curve, so a linear value is passed through its inverse (inv()
@@ -59,6 +61,11 @@ func setup(dir: String) -> bool:
 	_build_camera()
 	_build_environment(dir)
 	_build_lights()
+	_build_baked(dir, model)
+	_build_pbr(dir, model)
+	_build_beacons(model)
+	for mi in _materials_named(model, "EngineJet"): # the jets get their own shader (WP3.13f, to do)
+		mi.visible = false
 	return true
 
 
@@ -111,6 +118,7 @@ float inv(float x) {
 	return max(c, 0.0);
 }
 vec3 inv3(vec3 v) { return vec3(inv(v.r), inv(v.g), inv(v.b)); }
+vec3 unpack(vec3 y) { vec3 t = pow(y, vec3(2.2)); return t / max(vec3(1.0) - t, vec3(1e-3)); }
 """
 
 
@@ -141,7 +149,7 @@ void sky() {
 	else {
 		vec2 p = image_size * 0.5 - shift + focal * c.xy / -c.z; // a lens shift moves the window, not the axis
 		vec2 uv = vec2(p.x / image_size.x, 1.0 - p.y / image_size.y);
-		COLOR = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? vec3(0.0) : inv3(texture(sky_tex, uv).rgb);
+		COLOR = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? vec3(0.0) : inv3(unpack(texture(sky_tex, uv).rgb));
 	}
 }
 """
@@ -162,13 +170,108 @@ void sky() {
 	viewport.add_child(world_env)
 
 
-func _load_texture(path: String) -> Texture2D:
+func _load_texture(path: String, mipmaps := false) -> Texture2D:
 	if ResourceLoader.exists(path):
 		return load(path) as Texture2D
 	if not FileAccess.file_exists(path):
 		return null
 	var image := Image.load_from_file(path)
-	return ImageTexture.create_from_image(image) if image != null else null
+	if image == null:
+		return null
+	if mipmaps:
+		image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+
+func _materials_named(root: Node, material: String) -> Array[MeshInstance3D]:
+	var found: Array[MeshInstance3D] = []
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var mat := mi.mesh.surface_get_material(0) if mi.mesh != null and mi.mesh.get_surface_count() > 0 else null
+		if mat != null and mat.resource_name == material:
+			found.append(mi)
+	return found
+
+
+## The static station: Cycles' light from the title view, shown as it is (unshaded).
+func _build_baked(dir: String, model: Node) -> void:
+	var info: Variant = _info.get("baked")
+	if not info is Dictionary:
+		return
+	var tex := _load_texture(dir + "/" + str(info.texture), true)
+	if tex == null:
+		return
+	var shader := Shader.new()
+	shader.code = "shader_type spatial;\nrender_mode unshaded;\n" + INV_DECODE + """
+uniform sampler2D baked : filter_linear_mipmap_anisotropic, repeat_disable;
+void fragment() {
+	ALBEDO = inv3(unpack(texture(baked, UV).rgb));
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("baked", tex)
+	for mi in _materials_named(model, str(info.material)):
+		mi.material_override = material
+
+
+## The turning group and the fighters: Godot's own lights on their baked material maps
+## (bake_pbr.py: base colour, ORM, normal, emission in one atlas).
+func _build_pbr(dir: String, model: Node) -> void:
+	var info: Variant = _info.get("pbr")
+	if not info is Dictionary:
+		return
+	var material := ORMMaterial3D.new()
+	material.albedo_texture = _load_texture(dir + "/" + str(info.albedo), true)
+	material.orm_texture = _load_texture(dir + "/" + str(info.orm), true)
+	material.normal_enabled = true
+	material.normal_texture = _load_texture(dir + "/" + str(info.normal), true)
+	material.emission_enabled = true
+	material.emission_texture = _load_texture(dir + "/" + str(info.emission), true)
+	material.emission_energy_multiplier = float(info.emission_scale)
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED # some parts' normals point inward (Cycles didn't mind)
+	var prefix := str(info.prefix)
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			if m != null and m.resource_name.begins_with(prefix):
+				mi.set_surface_override_material(i, material)
+
+
+## The red beacons (masts and cage): each blinks with its own period (a divisor of the loop) and
+## phase, like the lights on a radio mast.
+const BEACON_PERIODS := [3.0, 4.0, 5.0, 6.0]
+var _beacons: Array[ShaderMaterial] = []
+
+
+func _build_beacons(model: Node) -> void:
+	var info: Variant = _info.get("beacons")
+	if not info is Dictionary:
+		return
+	var e: Array = info.emission_linear
+	var shader := Shader.new()
+	shader.code = "shader_type spatial;\nrender_mode unshaded;\n" + INV_DECODE + """
+uniform vec3 glow;
+uniform float period = 4.0;
+uniform float phase = 0.0;
+uniform float loop_time = 0.0;
+void fragment() {
+	float t = fract(loop_time / period + phase);
+	float on = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.22, 0.32, t)); // a short flash, soft ends
+	ALBEDO = inv3(glow * mix(0.04, 1.0, on));
+}
+"""
+	for mi in _materials_named(model, str(info.material)):
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.set_shader_parameter("glow", Vector3(e[0], e[1], e[2]) * float(info.strength))
+		var h := absi(String(mi.name).hash())
+		material.set_shader_parameter("period", BEACON_PERIODS[h % BEACON_PERIODS.size()])
+		material.set_shader_parameter("phase", float((h >> 8) % 1000) / 1000.0)
+		mi.material_override = material
+		_beacons.append(material)
 
 
 func _build_lights() -> void:
@@ -191,7 +294,9 @@ func _build_lights() -> void:
 			viewport.add_child(light)
 		elif item.type == "POINT":
 			var omni := OmniLight3D.new()
-			omni.omni_range = 3.0
+			# Blender links these to the neck and buttresses only; a short range keeps them off
+			# the platforms below (Godot can't link a light to part of the joined turning mesh)
+			omni.omni_range = 0.6
 			omni.omni_attenuation = 2.0
 			light = omni
 			if turning != null:
@@ -215,3 +320,5 @@ func _process(delta: float) -> void:
 	if turning != null:
 		# Negative angle: clockwise seen from above (the station's head end), the owner's choice.
 		turning.basis = _turn_base * Basis(Vector3.UP, -TAU * loop_time / TURN_PERIOD)
+	for material in _beacons:
+		material.set_shader_parameter("loop_time", loop_time)
