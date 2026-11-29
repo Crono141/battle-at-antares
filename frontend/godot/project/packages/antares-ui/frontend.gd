@@ -13,7 +13,7 @@ extends Node
 ## pack can replace any one of them by putting a file at the same path.
 
 ## The game's screens (SCREEN_* values, res://screens.gd) this package draws natively.
-@export var claimed_screens: Array[int] = [Screens.MAIN, Screens.SHOW_COMMAND_POINTS, Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME, Screens.MULTI_PLAYER]
+@export var claimed_screens: Array[int] = [Screens.MAIN, Screens.SHOW_COMMAND_POINTS, Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME, Screens.MULTI_PLAYER, Screens.HOTSEAT_SELECT_PLAYER]
 ## WP3.13 (D30): the title screen, the new game and the Hall of Fame, over one backdrop (views/lobby).
 const LOBBY_SCREENS := [Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME, Screens.MULTI_PLAYER] # WP6.1b: the Multiplayer setup
 ## The request kinds its dialog answers; the rest ("choose") keep the legacy popup.
@@ -427,6 +427,12 @@ func _on_native_screen(screen: int) -> void:
 	elif screen in LOBBY_SCREENS:
 		_galaxy_behind = false # no game behind the title screen
 		held = false
+	elif screen == Screens.HOTSEAT_SELECT_PLAYER:
+		# WP6.4: between hotseat turns the galaxy goes (the next player mustn't see the last
+		# one's map), and what reopens with it was the last player's.
+		_galaxy_behind = false
+		held = false
+		_forget_player_views()
 	native_screen = screen
 	var in_galaxy := screen == Screens.MAIN or (screen != Screens.LEGACY and _galaxy_behind)
 	legacy.visible = not in_galaxy and screen == Screens.LEGACY and not _in_battle()
@@ -493,7 +499,7 @@ func _on_native_screen(screen: int) -> void:
 				todo_back.show_todo(_todo)
 				todo_back.restore(_view("galaxy_bar").get_node("Row/Turn").get_global_rect().get_center().x)
 				_todo_seen = _todo_total()
-				_todo_shown_stardate = int(_todo.get("stardate", -1))
+				_todo_shown_stardate = _todo_turn_of(_todo)
 				_todo_pending = false
 	else:
 		system_pane.hide() # hidden, not closed: it comes back with the galaxy
@@ -538,8 +544,28 @@ func _on_native_screen(screen: int) -> void:
 			points.as_screen = true
 			_drop_down("command_points", points, "", get_viewport().get_visible_rect().size.x * 0.5)
 	_show_lobby(screen)
+	var hotseat_view: Control = _views.get("hotseat_select")
+	if screen == Screens.HOTSEAT_SELECT_PLAYER:
+		hotseat_view = _view("hotseat_select")
+		native_layer.modulate.a = 1.0 # the galaxy's reveal hides the layer until a map is placed
+		hotseat_view.move_to_front()
+		hotseat_view.open()
+	elif hotseat_view != null:
+		hotseat_view.hide()
 	if screen == Screens.LEGACY:
 		game.grab_focus()
+
+
+## WP6.4 (hotseat): the views that come back with the galaxy belong to the player whose turn ended.
+func _forget_player_views() -> void:
+	_panel_star = -1
+	_fleet_ship = -1
+	for name in SIDE_PANELS.values() + ["design_list", "todo_panel"]:
+		var view: Control = _views.get(name)
+		if view != null:
+			view.set_meta("was_open", false)
+			view.hide()
+	_view("colony_pane").dismiss()
 
 
 ## WP3.13: the title backdrop for the title screen, the new game and the Hall of Fame, with the
@@ -1256,12 +1282,19 @@ var _todo_seen := -1
 ## A turn's unread messages the player never had the list open for are carried into the next
 ## turn's list, marked with their stardate, so the turns since the list was last seen make one.
 var _todo_backlog: Array = [] # carried report items (copies), oldest turns last
-var _todo_shown_stardate := -1 # the stardate whose list the player last had open
+var _todo_shown_stardate := -1 # the turn (_todo_turn_of) whose list the player last had open
+## WP6.4 (hotseat): the other players' carried messages, by player, while it isn't their turn.
+var _todo_backlogs := {}
+
+
+## A to-do list's turn: its stardate and its player (hotseat players share a stardate).
+func _todo_turn_of(list: Dictionary) -> int:
+	return int(list.get("stardate", -1)) * 8 + int(list.get("player", 0))
 
 
 func _carry_todo_reports() -> void:
 	var stardate := int(_todo.get("stardate", -1))
-	if _todo.is_empty() or stardate < 0 or stardate == _todo_shown_stardate:
+	if _todo.is_empty() or stardate < 0 or _todo_turn_of(_todo) == _todo_shown_stardate:
 		_todo_backlog = [] # that turn's list was seen
 		return
 	var carried: Array = []
@@ -1288,7 +1321,7 @@ func _with_todo_backlog(result: Dictionary) -> Dictionary:
 
 func _open_todo() -> void:
 	var todo := _view("todo_panel")
-	_todo_shown_stardate = int(_todo.get("stardate", -1))
+	_todo_shown_stardate = _todo_turn_of(_todo)
 	if not todo.item_chosen.is_connected(_on_todo_item):
 		todo.item_chosen.connect(_on_todo_item)
 		todo.end_turn_requested.connect(func():
@@ -1917,8 +1950,15 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 		"fleets":
 			galaxy.set_fleets(result)
 		"todo":
-			if int(result.get("stardate", -1)) != int(_todo.get("stardate", -1)):
+			if _todo_turn_of(result) != _todo_turn_of(_todo):
 				_carry_todo_reports()
+				var old_player := int(_todo.get("player", 0))
+				var new_player := int(result.get("player", 0))
+				if old_player != new_player and not _todo.is_empty():
+					# WP6.4: the next hotseat player's list; the last one's unread messages wait
+					# for their next turn.
+					_todo_backlogs[old_player] = _todo_backlog
+					_todo_backlog = _todo_backlogs.get(new_player, [])
 				_todo_seen = -1 # a new turn's list
 				_todo_auto_opened = {}
 				_todo_auto_last = {}
@@ -1937,7 +1977,7 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 					# Shown as it came (owner 2026-11-23: a new turn's list arriving while the list
 					# was open made it open again as soon as it was closed).
 					_todo_seen = open
-					_todo_shown_stardate = int(result.get("stardate", -1))
+					_todo_shown_stardate = _todo_turn_of(result)
 			_todo_pending = open > 0 and open != _todo_seen
 			if _fleet_ship >= 0 and native_screen == Screens.MAIN:
 				_refresh_fleet() # a turn, or an order, changed the fleets
@@ -7615,26 +7655,61 @@ func _smoke_hotseat(shots: String) -> bool:
 		print("smoke: hotseat: no start question")
 		return false
 	_smoke_answer()
-	# The galaxy is created, then the legacy SELECT NEXT PLAYER (queries aren't served on legacy
-	# screens: the game only answers them while it waits on a native request).
-	await get_tree().create_timer(15.0).timeout
+	# The galaxy is created, then SELECT NEXT PLAYER (native since WP6.4).
+	if not await _wait_screen(Screens.HOTSEAT_SELECT_PLAYER, 60.0):
+		print("smoke: hotseat: no native player switch after Begin")
+		return false
+	await get_tree().create_timer(1.5).timeout
+	var switch_view := _view("hotseat_select")
 	if shots != "":
 		await host.shot(shots + "/hotseat-select-player.png")
-	await host.click_game(Vector2(290, 220)) # the first player
-	# The first turn asks the home star's name (a native "text" request): read the state while
-	# it waits, then answer.
-	if not await _wait_overlay(60.0):
-		print("smoke: hotseat: the first player's turn asked nothing")
+	var first: Array = switch_view._players
+	print("smoke: hotseat: switch lists %d players: %s" % [first.size(), JSON.stringify(first).left(160)])
+	if first.size() != 2:
 		return false
-	var todo: Dictionary = await _query("todo")
-	var setup: Dictionary = await _query("mp_setup")
-	var game_type: int = int(setup.get("game_type", -1))
-	if shots != "":
-		await host.shot(shots + "/hotseat-turn.png")
-	_smoke_answer()
-	print("smoke: hotseat: game type %d, galaxy native %s, to-do active %s (query ok %s)" % [game_type,
-		native_screen == Screens.MAIN, todo.get("active", "?"), todo.get("ok", false)])
-	return game_type == 1 and native_screen != Screens.MAIN and todo.get("ok", false) and not todo.get("active", true)
+	var stardate_start := int((await _query("hotseat_players")).get("stardate", -1))
+	var races := []
+	for turn_player in 2:
+		var waiting: Array = (switch_view._players as Array).filter(func(p: Dictionary) -> bool: return not p.get("done", false))
+		if waiting.is_empty():
+			print("smoke: hotseat: nobody left to pick")
+			return false
+		switch_view._pick(int(waiting[0].player))
+		# The player's reports, then their native galaxy (the first turn asks the home star's name).
+		var waited := 0.0
+		while native_screen != Screens.MAIN and waited < 60.0:
+			await get_tree().create_timer(0.5).timeout
+			waited += 0.5
+			_smoke_answer()
+		if native_screen != Screens.MAIN:
+			print("smoke: hotseat: player %s's turn did not reach the native galaxy" % waiting[0].player)
+			return false
+		await get_tree().create_timer(3.0).timeout
+		_smoke_answer()
+		await get_tree().create_timer(1.0).timeout
+		var empire: Dictionary = await _query("empire")
+		var todo: Dictionary = await _query("todo")
+		races.append(str(empire.get("race", "?")))
+		print("smoke: hotseat: player %s on the native galaxy: race %s, to-do active %s, list player %s, %d items" % [waiting[0].player,
+			empire.get("race", "?"), todo.get("active", "?"), todo.get("player", "?"), (todo.get("items", []) as Array).size()])
+		if shots != "":
+			await host.shot(shots + "/hotseat-galaxy-%d.png" % turn_player)
+		if not todo.get("active", false) or int(todo.get("player", -1)) != int(waiting[0].player):
+			return false
+		# End the turn (to-do items first: the turn waits for them).
+		if not await _smoke_clear_todo():
+			return false
+		var r: Dictionary = await _command({"verb": "end_turn"})
+		if not r.get("ok", false):
+			print("smoke: hotseat: end_turn refused: %s" % r.get("message", ""))
+			return false
+		if not await _wait_screen(Screens.HOTSEAT_SELECT_PLAYER, 120.0):
+			print("smoke: hotseat: no player switch after player %s's turn" % waiting[0].player)
+			return false
+		await get_tree().create_timer(1.5).timeout
+	var stardate_now := int((await _query("hotseat_players")).get("stardate", -1))
+	print("smoke: hotseat: races %s, stardate %d -> %d" % [races, stardate_start, stardate_now])
+	return races.size() == 2 and races[0] != races[1] and stardate_now == stardate_start + 1
 
 
 ## `--net-join --net-sync=DIR` (WP6.1, a cold title): this Godot build joins a network game that an

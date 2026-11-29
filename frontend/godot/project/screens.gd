@@ -21,3 +21,4 @@ const MAIN_MENU := 10
 const NEW_GAME := 13
 const HALL_OF_FAME := 14
 const MULTI_PLAYER := 15
+const HOTSEAT_SELECT_PLAYER := 17

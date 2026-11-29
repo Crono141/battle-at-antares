@@ -29,12 +29,18 @@ namespace antares::todo {
         };
 
         std::vector<s_item> s_items;
-        int32_t s_stardate = -1;
+        int64_t s_turn = -1;
+
+        // WP6.4: a turn is the stardate and the player whose turn it is (hotseat players share
+        // the stardate; each gets their own list).
+        int64_t Turn_Key() {
+            return (int64_t)MOX::stardate * MAX_PLAYERS + MOX::PLAYER_NUM;
+        }
 
         void Same_Turn() {
-            if (s_stardate != (int32_t)MOX::stardate) {
+            if (s_turn != Turn_Key()) {
                 s_items.clear();
-                s_stardate = (int32_t)MOX::stardate;
+                s_turn = Turn_Key();
             }
         }
 
@@ -267,6 +273,7 @@ namespace antares::todo {
             out.Int("unread", unread); // news not yet read: listed, not holding the turn
             out.Int("builds", builds);
             out.Int("stardate", (int64_t)MOX::stardate); // a new turn's list (the frontend opens it)
+            out.Int("player", MOX::PLAYER_NUM); // WP6.4: hotseat players share a stardate
         }
 
         s_item* Item_Arg(const s_args& args, s_out& out) {
@@ -280,12 +287,12 @@ namespace antares::todo {
         }
 
         std::vector<std::string> s_read_reports; // this turn's summary messages read (by key)
-        int32_t s_read_stardate = -1;
+        int64_t s_read_turn = -1;
 
         bool Report_Read(const std::string& key) {
-            if (s_read_stardate != (int32_t)MOX::stardate) {
+            if (s_read_turn != Turn_Key()) {
                 s_read_reports.clear();
-                s_read_stardate = (int32_t)MOX::stardate;
+                s_read_turn = Turn_Key();
             }
             return std::find(s_read_reports.begin(), s_read_reports.end(), key) != s_read_reports.end();
         }

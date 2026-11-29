@@ -57,6 +57,8 @@ namespace antares::commands::internal {
     void Add_Lobby_Entries(std::vector<s_entry>* table);
     // WP6.1b: the Multiplayer setup screen and its Load list (multiplayer_lobby.cpp).
     void Add_Multiplayer_Entries(std::vector<s_entry>* table);
+    // WP6.4: the hotseat player switch (hotseat.cpp).
+    void Add_Hotseat_Entries(std::vector<s_entry>* table);
     // The new game's multiplayer Accept: the network name, then hosting or the hotseat picks.
     void Finish_Multiplayer_New_Game(const std::string& net_game_name);
     // "name" for a network new game: empty when not given, else 1-8 printable characters.

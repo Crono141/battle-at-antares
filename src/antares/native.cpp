@@ -7,6 +7,7 @@
 #include "antares/host.h"
 #include "antares/input_trace.h"
 #include "antares/lobby.h"
+#include "antares/hotseat.h"
 #include "config/text_encoding.h"
 #include "miniz.h"
 #include "yyjson.h"
@@ -19,6 +20,12 @@
 
 namespace antares::native {
     namespace {
+        // WP6.4 (D32): the game types the native galaxy runs: single player and hotseat (network
+        // games from WP6.5).
+        bool Galaxy_Game_Type() {
+            return MOX::game_type == 0 || MOX::game_type == 1;
+        }
+
         std::atomic<uint64_t> s_claimed_screens{0}; // bit n: SCREEN_* n
         std::atomic<uint32_t> s_claimed_kinds{0};   // bits: e_request_kind
         std::atomic<bool> s_control_attached{false};
@@ -377,14 +384,14 @@ namespace antares::native {
                 return MOX::game_type >= 0 && MOX::game_type <= 3;
             }
             if (screen == SCREEN_SHOW_COMMAND_POINTS) {
-                // WP6.1: a flyout of the native galaxy; with the legacy galaxy (hotseat, network)
-                // it stays legacy too.
-                return MOX::game_type == 0;
+                // WP6.1: a flyout of the native galaxy; with the legacy galaxy (network, until
+                // WP6.5) it stays legacy too.
+                return Galaxy_Game_Type();
             }
             if (screen != SCREEN_MAIN) {
                 return true;
             }
-            if (MOX::game_type != 0 || MOX::player == nullptr) {
+            if (!Galaxy_Game_Type() || MOX::player == nullptr) { // WP6.4: hotseat too (D32)
                 return false;
             }
             // The first turn's home star renaming: native when the frontend answers "text" requests
@@ -802,8 +809,11 @@ namespace antares::native {
         }
         if (screen == SCREEN_MAIN) {
             Enter_Galaxy();
-        } else if (screen == SCREEN_MAIN_MENU || screen == SCREEN_NEW_GAME || screen == SCREEN_HALL_OF_FAME) {
+        } else if (screen == SCREEN_MAIN_MENU || screen == SCREEN_NEW_GAME || screen == SCREEN_HALL_OF_FAME ||
+                   screen == SCREEN_MULTI_PLAYER) {
             lobby::Enter(screen);
+        } else if (screen == SCREEN_HOTSEAT_SELECT_PLAYER) {
+            hotseat::Enter(); // WP6.4: may leave at once (one human left, or the turn)
         }
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "native: screen %d", (int)screen);
         sound::Release_Held_Sounds(); // back in a native view: what the legacy screen started plays
@@ -1224,7 +1234,7 @@ namespace antares::native {
         // WP6.1: a scene window (the research room, the GNN) opens over the native galaxy, which
         // is single player only; over the legacy galaxy of a hotseat or network game it never
         // showed and the turn waited on it (Godot joiner, 2026-11-29).
-        return MOX::game_type == 0 && Popups_Native();
+        return Galaxy_Game_Type() && Popups_Native();
     }
 
     void Hold_Music(int16_t music_id) {
@@ -1245,7 +1255,9 @@ namespace antares::native {
     }
 
     bool Combat_Native() {
-        return Claimed_Kind(KIND_COMBAT) && MOX::game_type == 0; // network battles: combat::Begin
+        // Network battles: combat::Begin. WP6.4: in hotseat, a battle with one human side whose
+        // turn it is; two humans at one machine keep the legacy battle for now.
+        return Claimed_Kind(KIND_COMBAT) && (MOX::game_type == 0 || (MOX::game_type == 1 && hotseat::Battle_Native()));
     }
 
     bool Animate_Native() {
@@ -1301,7 +1313,7 @@ namespace antares::native {
     bool Todo_Native() {
         // WP6.1: the to-do list lives on the native galaxy, which is single player only
         // (Native_Allowed). In hotseat and network games the legacy galaxy shows these prompts.
-        return MOX::game_type == 0 && Claimed_Kind(KIND_TODO);
+        return Galaxy_Game_Type() && Claimed_Kind(KIND_TODO);
     }
 
     std::string Leader_Json(int16_t leader, int16_t owner) {
