@@ -151,9 +151,22 @@ static func see_through(pane: Control, pane_alpha := 0.62, frame_alpha := 0.55) 
 			(node as Control).self_modulate.a = frame_alpha
 	for node in pane.find_children("*", "PanelContainer", true, false):
 		fade.call(node)
-	pane.get_tree().node_added.connect(func(node: Node) -> void:
-		if is_instance_valid(pane) and pane.is_ancestor_of(node):
-			fade.call(node))
+	# The tree-wide hook holds the pane weakly and unhooks itself once the pane is gone (a lambda
+	# capturing a freed pane logged an error on every node added afterwards: 3146 in one network
+	# game, 2026-11-29).
+	var ref: WeakRef = weakref(pane)
+	var tree := pane.get_tree()
+	var hook := []
+	var on_added := func(node: Node) -> void:
+		var live: Control = ref.get_ref()
+		if live == null:
+			if tree.node_added.is_connected(hook[0]):
+				tree.node_added.disconnect(hook[0])
+			return
+		if node is PanelContainer and node != live and live.is_ancestor_of(node):
+			(node as Control).self_modulate.a = frame_alpha
+	hook.append(on_added)
+	tree.node_added.connect(on_added)
 
 
 ## A clear strip between a scroll area's content and its vertical bar (owner, 2026-11-20: on
