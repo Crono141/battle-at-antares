@@ -20,6 +20,7 @@ extends SubViewportContainer
 const TURN_PERIOD := 60.0 # seconds for one turn of the ring (1 RPM; the loop is 60 s)
 const LAYER_STATION := 1
 const LAYER_FIGHTERS := 2
+const LAYER_BAKED := 3 # the static station: its light is baked; only the extra lights reach it
 
 var viewport: SubViewport
 var camera: Camera3D
@@ -64,6 +65,7 @@ func setup(dir: String) -> bool:
 	_build_baked(dir, model)
 	_build_pbr(dir, model)
 	_build_beacons(model)
+	_build_flights(model)
 	for mi in _materials_named(model, "EngineJet"): # the jets get their own shader (WP3.13f, to do)
 		mi.visible = false
 	return true
@@ -193,7 +195,9 @@ func _materials_named(root: Node, material: String) -> Array[MeshInstance3D]:
 	return found
 
 
-## The static station: Cycles' light from the title view, shown as it is (unshaded).
+## The static station: Cycles' light from the title view as emission, and its base colour lit by
+## the lights Godot adds that Cycles didn't have (the engines, the turning buttress glows). The
+## suns and the ambient don't reach it (layer LAYER_BAKED, ambient off): their light is baked.
 func _build_baked(dir: String, model: Node) -> void:
 	var info: Variant = _info.get("baked")
 	if not info is Dictionary:
@@ -201,18 +205,36 @@ func _build_baked(dir: String, model: Node) -> void:
 	var tex := _load_texture(dir + "/" + str(info.texture), true)
 	if tex == null:
 		return
+	var albedo := _load_texture(dir + "/" + str(info.albedo), true) if info.has("albedo") else null
 	var shader := Shader.new()
-	shader.code = "shader_type spatial;\nrender_mode unshaded;\n" + INV_DECODE + """
+	if albedo == null:
+		shader.code = "shader_type spatial;\nrender_mode unshaded;\n" + INV_DECODE + """
 uniform sampler2D baked : filter_linear_mipmap_anisotropic, repeat_disable;
 void fragment() {
 	ALBEDO = inv3(unpack(texture(baked, UV).rgb));
 }
 """
+	else:
+		# ALBEDO is sRGB as stored: Compatibility's decode of the output makes it linear.
+		shader.code = "shader_type spatial;\nrender_mode ambient_light_disabled;\n" + INV_DECODE + """
+uniform sampler2D baked : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D albedo : filter_linear_mipmap_anisotropic, repeat_disable;
+void fragment() {
+	ALBEDO = texture(albedo, UV).rgb;
+	ROUGHNESS = 0.55;
+	METALLIC = 0.0;
+	SPECULAR = 0.4;
+	EMISSION = inv3(unpack(texture(baked, UV).rgb));
+}
+"""
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("baked", tex)
+	if albedo != null:
+		material.set_shader_parameter("albedo", albedo)
 	for mi in _materials_named(model, str(info.material)):
 		mi.material_override = material
+		mi.layers = 1 << (LAYER_BAKED - 1)
 
 
 ## The turning group and the fighters: Godot's own lights on their baked material maps
@@ -238,6 +260,90 @@ func _build_pbr(dir: String, model: Node) -> void:
 			var m := mi.mesh.surface_get_material(i)
 			if m != null and m.resource_name.begins_with(prefix):
 				mi.set_surface_override_material(i, material)
+
+
+## The two fighters fly in from behind the camera, pass their poses in the still at STILL_TIME,
+## arc round behind the head close to the hull and leave on the right; off screen at the loop's
+## seam. Two roughly parallel paths: the leader (Fighter2, lower, ahead in the still) on the
+## inner lane meets each turn first; each banks with its own path's curvature. A blue light at
+## each fighter's engines lights the hull it passes (the baked station too, see _build_baked).
+const STILL_TIME := 8.0      # seconds into the loop when the fighters are where the still has them
+const FLIGHT_SPEED := 0.45   # station units a second (the head is 1.44 in radius)
+const BANK := 1.8            # lean into a turn: up tilts by atan(BANK * curvature)
+const LANES := {"Fighter2": {"radius": 1.95, "height": -0.1}, "Fighter1": {"radius": 2.35, "height": 0.25}}
+const ENGINE_LIGHT := Color(0.45, 0.65, 1.0)
+var _flights: Array[Dictionary] = []
+
+
+func _flight_curve(p0: Vector3, fwd: Vector3, lane: Dictionary) -> Curve3D:
+	var r: float = lane.radius
+	var y: float = lane.height
+	var pts: Array[Vector3] = [p0 - fwd * 4.5, p0, p0 + fwd * 1.1]
+	for deg in [155.0, 190.0, 225.0, 260.0, 295.0, 330.0, 365.0, 395.0]:
+		var a := deg_to_rad(deg)
+		pts.append(Vector3(r * cos(a), y + 0.1 * sin(a * 2.0), r * sin(a)))
+	pts.append(Vector3(3.4, y + 0.3, 2.9))
+	pts.append(Vector3(7.5, y + 0.6, 6.0))
+	var curve := Curve3D.new()
+	curve.bake_interval = 0.02
+	for i in pts.size():
+		var prev := pts[maxi(i - 1, 0)]
+		var next := pts[mini(i + 1, pts.size() - 1)]
+		var h := (next - prev) / 6.0 # Catmull-Rom
+		if i == 1: # through the still's pose along the still's heading
+			h = fwd * (next - prev).length() / 6.0
+		curve.add_point(pts[i], -h, h)
+	return curve
+
+
+func _build_flights(model: Node) -> void:
+	var info: Variant = _info.get("fighters")
+	if not info is Dictionary:
+		return
+	for fighter_name: String in LANES:
+		var node := model.find_child(fighter_name, true, false) as Node3D
+		if node == null or not info.has(fighter_name):
+			continue
+		var pose: Dictionary = info[fighter_name]
+		var p0 := _vec(pose.position)
+		var curve := _flight_curve(p0, _vec(pose.forward).normalized(), LANES[fighter_name])
+		var jets := Vector3.ZERO
+		var n := 0
+		for mi in _materials_named(node, "EngineJet"):
+			jets += mi.global_position
+			n += 1
+		var light := OmniLight3D.new()
+		light.light_color = ENGINE_LIGHT
+		light.light_energy = 5.0
+		light.omni_range = 1.4
+		light.omni_attenuation = 1.6
+		# the hull and the ring only: at its own tail the light blows the fighter out
+		light.light_cull_mask = (1 << (LAYER_STATION - 1)) | (1 << (LAYER_BAKED - 1))
+		viewport.add_child(light)
+		_flights.append({"node": node, "curve": curve, "s0": curve.get_closest_offset(p0),
+			"scale": node.global_basis.get_scale().x,
+			"jets": node.global_transform.affine_inverse() * (jets / maxi(n, 1)), "light": light})
+
+
+func _fly() -> void:
+	for f in _flights:
+		var curve: Curve3D = f.curve
+		var node: Node3D = f.node
+		var s: float = f.s0 + FLIGHT_SPEED * (loop_time - STILL_TIME)
+		var shown := s > 0.0 and s < curve.get_baked_length()
+		node.visible = shown
+		(f.light as Light3D).visible = shown
+		if not shown:
+			continue
+		const D := 0.15
+		var p := curve.sample_baked(s, true)
+		var a := curve.sample_baked(s - D, true)
+		var b := curve.sample_baked(s + D, true)
+		var bend := (a + b - 2.0 * p) / (D * D) # towards the turn's centre, length = curvature
+		var up := (Vector3.UP + bend * BANK).normalized()
+		var basis := Basis.looking_at((b - a).normalized(), up).scaled_local(Vector3.ONE * float(f.scale))
+		node.global_transform = Transform3D(basis, p)
+		(f.light as Light3D).global_position = node.global_transform * (f.jets as Vector3)
 
 
 ## The red beacons (masts and cage): each blinks with its own period (a divisor of the loop) and
@@ -298,6 +404,7 @@ func _build_lights() -> void:
 			# the platforms below (Godot can't link a light to part of the joined turning mesh)
 			omni.omni_range = 0.6
 			omni.omni_attenuation = 2.0
+			mask |= 1 << (LAYER_BAKED - 1) # left out of the bake: they turn, so their spill does
 			light = omni
 			if turning != null:
 				turning.add_child(omni)
@@ -322,3 +429,4 @@ func _process(delta: float) -> void:
 		turning.basis = _turn_base * Basis(Vector3.UP, -TAU * loop_time / TURN_PERIOD)
 	for material in _beacons:
 		material.set_shader_parameter("loop_time", loop_time)
+	_fly()
