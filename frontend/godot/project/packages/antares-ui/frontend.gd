@@ -4935,6 +4935,13 @@ func _smoke_native() -> void:
 		else:
 			await host.smoke_fail("net-join")
 		return
+	if "--hotseat-battle" in OS.get_cmdline_user_args():
+		if await _smoke_hotseat_battle(shots):
+			print("smoke: hotseat-battle OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("hotseat-battle")
+		return
 	if "--hotseat" in OS.get_cmdline_user_args():
 		if await _smoke_hotseat(shots):
 			print("smoke: hotseat OK")
@@ -7821,6 +7828,87 @@ func _wait_file(path: String, timeout: float) -> bool:
 		waited += 0.5
 		_smoke_answer()
 	return FileAccess.file_exists(path)
+
+
+## `--hotseat-battle` (WP6.4, SAVE10 and ANTARES_DEV=1): the save's Fortuna battle between two
+## humans at one machine. `dev_hotseat` makes the colony's owner human and the game hotseat; player
+## 0 ends the turn, the native switch picks the other human, who ends theirs; the turn's battle is
+## native and its view follows whichever human's ship acts (Auto pressed for each side).
+func _smoke_hotseat_battle(shots: String) -> bool:
+	if not await _wait_screen(Screens.MAIN, 120.0):
+		return false
+	await get_tree().create_timer(3.0).timeout
+	_smoke_answer()
+	var made: Dictionary = await _command({"verb": "dev_hotseat", "star": "Fortuna"})
+	print("smoke: hotseat-battle: dev_hotseat %s" % JSON.stringify(made))
+	if not made.get("ok", false) or (made.get("made_human", []) as Array).is_empty():
+		return false
+	var defender := int(made.made_human[0])
+	for turn_player in 2:
+		if not await _smoke_clear_todo():
+			return false
+		var r: Dictionary = await _command({"verb": "end_turn"})
+		if not r.get("ok", false):
+			print("smoke: hotseat-battle: end_turn refused: %s" % r.get("message", ""))
+			return false
+		if turn_player == 1:
+			break
+		if not await _wait_screen(Screens.HOTSEAT_SELECT_PLAYER, 60.0):
+			print("smoke: hotseat-battle: no player switch")
+			return false
+		await get_tree().create_timer(1.5).timeout
+		_view("hotseat_select")._pick(defender)
+		var waited_main := 0.0
+		while native_screen != Screens.MAIN and waited_main < 60.0:
+			await get_tree().create_timer(0.5).timeout
+			waited_main += 0.5
+			_smoke_answer()
+		if native_screen != Screens.MAIN:
+			print("smoke: hotseat-battle: the defender's turn did not reach the native galaxy")
+			return false
+		await get_tree().create_timer(2.0).timeout
+		_smoke_answer()
+	# The turn: the battle at Fortuna, native, both sides human.
+	var viewers := {}
+	var versus := false
+	var seen_battle := false
+	var waited := 0.0
+	while waited < 300.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		var view: Control = _combat
+		if view != null and view.visible:
+			if not seen_battle and shots != "":
+				await get_tree().create_timer(1.5).timeout
+				await host.shot(shots + "/hotseat-battle.png")
+			seen_battle = true
+			versus = versus or bool(view.state.get("hotseat_versus", false))
+			if view._my_turn():
+				var who := int(view.state.get("player", -1))
+				if not viewers.has(who):
+					viewers[who] = true
+					print("smoke: hotseat-battle: %s's turn in the native battle (round %s)" % [who, view.state.get("round", "?")])
+					if shots != "":
+						await host.shot(shots + "/hotseat-battle-%d.png" % who)
+					# The attacker ends its first round without firing, so the defender's ships
+					# get their turn (20 ships on Auto sank all 3 before they moved); then Auto.
+					view._act({"action": "end_turn"} if who == 0 and not viewers.has(defender) else {"action": "auto"})
+				elif who == defender or viewers.has(defender):
+					view._act({"action": "auto"})
+			continue
+		if seen_battle and native_screen in [Screens.MAIN, Screens.HOTSEAT_SELECT_PLAYER]:
+			break
+		var dialog: Control = _views.get("dialog")
+		if overlay.visible and dialog != null and String(dialog.popup_name) == "attack_target":
+			for i in dialog.options.size():
+				var item: Dictionary = dialog.options[i]
+				if int(item.get("planet", -1)) >= 0 and bool(item.get("enabled", true)):
+					dialog._answer(dialog.OPTION_ANSWER + i)
+					break
+			continue
+		_smoke_answer()
+	print("smoke: hotseat-battle: battle seen %s, two humans %s, the view played %s (defender %d)" % [seen_battle, versus, viewers.keys(), defender])
+	return seen_battle and versus and viewers.has(0) and viewers.has(defender)
 
 
 ## Waits until a native request is showing (the dialog overlay), at most `timeout` seconds.

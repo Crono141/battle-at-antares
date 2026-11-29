@@ -11,7 +11,7 @@ namespace antares::hotseat {
     void Enter();
     // A pick: that player's map view, then their reports (Hotseat_Select_Player's end).
     void Finish_Pick(int16_t player);
-    // A hotseat battle the native view can show: exactly one human side, the player whose turn it
-    // is (the view plays one side; two humans at one machine keep the legacy battle for now).
+    // A hotseat battle the native view can show: any with a human side (the view follows the
+    // human whose ship acts, two humans at one machine included).
     bool Battle_Native();
 } // namespace antares::hotseat

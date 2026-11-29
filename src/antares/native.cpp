@@ -1255,8 +1255,8 @@ namespace antares::native {
     }
 
     bool Combat_Native() {
-        // Network battles: combat::Begin. WP6.4: in hotseat, a battle with one human side whose
-        // turn it is; two humans at one machine keep the legacy battle for now.
+        // Network battles: combat::Begin. WP6.4: hotseat battles with a human side, two humans
+        // at one machine included (the view follows whose ship acts).
         return Claimed_Kind(KIND_COMBAT) && (MOX::game_type == 0 || (MOX::game_type == 1 && hotseat::Battle_Native()));
     }
 

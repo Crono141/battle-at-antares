@@ -387,6 +387,25 @@ namespace antares::combat {
         s_volley_after[entry] = Health_Of(target);
     }
 
+    // WP6.4: whose battle the view shows. In hotseat the legacy battle takes the input of whichever
+    // human owns the ship acting (combat1.cpp: its PLAYER_NUM checks skip game type 1), so the
+    // view follows that player; between their ships, the battle's human side.
+    int16_t View_Player() {
+        if (MOX::game_type != 1) {
+            return MOX::PLAYER_NUM;
+        }
+        const auto human = [](int16_t p) {
+            return p >= 0 && p < MAX_PLAYERS && MOX::player[p].objectives == PLAYER_OBJECTIVE_HUMAN;
+        };
+        if (MOX::cur_ship >= 0 && MOX::cur_ship < MOX::combat_total_ship_count && human(MOX::combat_data[MOX::cur_ship].owner)) {
+            return MOX::combat_data[MOX::cur_ship].owner;
+        }
+        if (human(MOX::combat_attacker_player)) {
+            return MOX::combat_attacker_player;
+        }
+        return human(MOX::combat_defender_player) ? MOX::combat_defender_player : MOX::PLAYER_NUM;
+    }
+
     std::string State_Json() {
         yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
         yyjson_mut_val* root = yyjson_mut_obj(doc);
@@ -398,7 +417,13 @@ namespace antares::combat {
         out.Int("round", MOX::combat_turn);
         out.Int("max_rounds", COMBAT1::max_combat_turns);
         out.Int("initiative", MOX::combat_init);
-        out.Int("player", MOX::PLAYER_NUM);
+        const int16_t viewer = View_Player();
+        out.Int("player", viewer);
+        // WP6.4: a hotseat battle between two humans (the view changes hands between their ships).
+        out.Bool("hotseat_versus", MOX::game_type == 1 && MOX::combat_attacker_player < MAX_PLAYERS &&
+            MOX::combat_defender_player < MAX_PLAYERS &&
+            MOX::player[MOX::combat_attacker_player].objectives == PLAYER_OBJECTIVE_HUMAN &&
+            MOX::player[MOX::combat_defender_player].objectives == PLAYER_OBJECTIVE_HUMAN);
         out.Int("attacker", MOX::combat_attacker_player);
         out.Int("defender", MOX::combat_defender_player);
         out.Int("colony", MOX::cmbt_colony_id);
@@ -422,7 +447,7 @@ namespace antares::combat {
         out.Int("ship", MOX::cur_ship);
         out.Int("auto", MOX::auto_combat);
         // The player's own Auto (the side's flag): "auto" is the side moving now's.
-        out.Int("auto_mine", MOX::auto_combat_flag[MOX::PLAYER_NUM == MOX::combat_attacker_player ? 0 : 1]);
+        out.Int("auto_mine", MOX::auto_combat_flag[viewer == MOX::combat_attacker_player ? 0 : 1]);
         out.Bool("speedx2", MOX::speedx2_flag != 0 || MOX::net_flag != 0);
         // The missile warning (cmbtmov1.cpp): 1 a move stopped short of missiles in its path (the
         // legacy HUD's flashing lamp), 2 the player chose to move through them; "missile_warning"
