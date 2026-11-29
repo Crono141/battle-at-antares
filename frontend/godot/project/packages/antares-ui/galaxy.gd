@@ -182,6 +182,28 @@ func place_view(view: Dictionary) -> void:
 	redraw()
 
 
+## WP6.4 (hotseat): each player's camera, kept while the others play.
+func camera_state() -> Dictionary:
+	return {"position": camera.position, "zoom": _target_zoom}
+
+
+func set_camera(state: Dictionary) -> void:
+	camera.position = state.position
+	_target_zoom = float(state.zoom)
+	camera.zoom = Vector2.ONE * _target_zoom
+	_anchor_world = camera.position
+	_anchor_screen = get_viewport_rect().size * 0.5
+	_view_placed = true
+	redraw()
+
+
+## A player whose camera isn't kept yet: placed from the game's view (their map, centred on their
+## home star by the hotseat switch).
+func place_view_again(view: Dictionary) -> void:
+	_view_placed = false
+	place_view(view)
+
+
 func redraw() -> void:
 	for layer in get_children():
 		if layer is CanvasItem:

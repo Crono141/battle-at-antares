@@ -427,6 +427,8 @@ func _on_native_screen(screen: int) -> void:
 	elif screen in LOBBY_SCREENS:
 		_galaxy_behind = false # no game behind the title screen
 		held = false
+		_hotseat_cameras = {} # WP6.4: another game's players
+		_camera_player = -1
 	elif screen == Screens.HOTSEAT_SELECT_PLAYER:
 		# WP6.4: between hotseat turns the galaxy goes (the next player mustn't see the last
 		# one's map), and what reopens with it was the last player's.
@@ -471,7 +473,7 @@ func _on_native_screen(screen: int) -> void:
 		if not _revealed and not _revealing:
 			_reveal()
 		galaxy.camera.make_current()
-		_send({"verb": "query", "what": "view"}, galaxy.place_view)
+		_send({"verb": "query", "what": "view"}, _place_player_view)
 		if _panel_star >= 0:
 			_open_system(_panel_star, false) # refreshed: a colony screen may have changed it
 			var colony_pane := _view("colony_pane")
@@ -556,8 +558,28 @@ func _on_native_screen(screen: int) -> void:
 		game.grab_focus()
 
 
+## WP6.4 (hotseat): each player's camera, by player, while the others play.
+var _hotseat_cameras := {}
+var _camera_player := -1
+
+
+## The galaxy's view on entry: placed once from the game's view; in hotseat, each player gets their
+## own camera back (or, the first time, the game's view of their map).
+func _place_player_view(view: Dictionary) -> void:
+	var player := int(view.get("player", -1))
+	if _camera_player < 0 or player == _camera_player:
+		galaxy.place_view(view)
+	elif _hotseat_cameras.has(player):
+		galaxy.set_camera(_hotseat_cameras[player])
+	else:
+		galaxy.place_view_again(view)
+	_camera_player = player
+
+
 ## WP6.4 (hotseat): the views that come back with the galaxy belong to the player whose turn ended.
 func _forget_player_views() -> void:
+	if _camera_player >= 0:
+		_hotseat_cameras[_camera_player] = galaxy.camera_state()
 	_panel_star = -1
 	_fleet_ship = -1
 	for name in SIDE_PANELS.values() + ["design_list", "todo_panel"]:
@@ -7683,6 +7705,9 @@ func _smoke_hotseat(shots: String) -> bool:
 		return false
 	var stardate_start := int((await _query("hotseat_players")).get("stardate", -1))
 	var races := []
+	var views := [] # each player's map view (Restore_Hotseat_Map_Info, then centred on their home star)
+	var cameras := []
+	var mine := {}
 	for turn_player in 2:
 		var waiting: Array = (switch_view._players as Array).filter(func(p: Dictionary) -> bool: return not p.get("done", false))
 		if waiting.is_empty():
@@ -7704,8 +7729,16 @@ func _smoke_hotseat(shots: String) -> bool:
 		var empire: Dictionary = await _query("empire")
 		var todo: Dictionary = await _query("todo")
 		races.append(str(empire.get("race", "?")))
-		print("smoke: hotseat: player %s on the native galaxy: race %s, to-do active %s, list player %s, %d items" % [waiting[0].player,
-			empire.get("race", "?"), todo.get("active", "?"), todo.get("player", "?"), (todo.get("items", []) as Array).size()])
+		var view: Dictionary = await _query("view")
+		views.append([int(view.get("x", -1)), int(view.get("y", -1)), int(view.get("scale", -1))])
+		cameras.append(galaxy.camera_state())
+		if turn_player == 0:
+			# Player 0 looks somewhere of their own: it must not follow player 1, and must come back.
+			galaxy.set_camera({"position": galaxy.camera.position + Vector2(137.0, 91.0), "zoom": galaxy._target_zoom * 1.7})
+			mine = galaxy.camera_state()
+		print("smoke: hotseat: player %s on the native galaxy: race %s, to-do active %s, list player %s, %d items, view %s, camera %s" % [waiting[0].player,
+			empire.get("race", "?"), todo.get("active", "?"), todo.get("player", "?"), (todo.get("items", []) as Array).size(), views.back(),
+			galaxy.camera.position])
 		if shots != "":
 			await host.shot(shots + "/hotseat-galaxy-%d.png" % turn_player)
 		if not todo.get("active", false) or int(todo.get("player", -1)) != int(waiting[0].player):
@@ -7722,8 +7755,21 @@ func _smoke_hotseat(shots: String) -> bool:
 			return false
 		await get_tree().create_timer(1.5).timeout
 	var stardate_now := int((await _query("hotseat_players")).get("stardate", -1))
-	print("smoke: hotseat: races %s, stardate %d -> %d" % [races, stardate_start, stardate_now])
-	return races.size() == 2 and races[0] != races[1] and stardate_now == stardate_start + 1
+	# The next turn: player 0 again, with their own camera.
+	switch_view._pick(0)
+	var back := 0.0
+	while back < 60.0 and (native_screen != Screens.MAIN or overlay.visible):
+		await get_tree().create_timer(0.5).timeout
+		back += 0.5
+		if not _smoke_answer_scene():
+			_smoke_answer()
+	await get_tree().create_timer(2.0).timeout
+	var again: Dictionary = galaxy.camera_state()
+	var kept: bool = (again.position as Vector2).distance_to(mine.position) < 1.0 and absf(float(again.zoom) - float(mine.zoom)) < 0.001
+	var not_shared: bool = (cameras[1].position as Vector2).distance_to(mine.position) > 1.0 or absf(float(cameras[1].zoom) - float(mine.zoom)) > 0.001
+	print("smoke: hotseat: races %s, stardate %d -> %d; player 0's camera %s, player 1 saw %s, player 0 back to %s (kept %s, not shared %s)" % [races,
+		stardate_start, stardate_now, mine, cameras[1], again, kept, not_shared])
+	return races.size() == 2 and races[0] != races[1] and stardate_now == stardate_start + 1 and kept and not_shared
 
 
 ## `--net-join --net-sync=DIR` (WP6.1, a cold title): this Godot build joins a network game that an
@@ -7999,6 +8045,20 @@ func _smoke_hotseat_battle(shots: String) -> bool:
 		_smoke_answer()
 	print("smoke: hotseat-battle: battle seen %s, two humans %s, the view played %s (defender %d)" % [seen_battle, versus, viewers.keys(), defender])
 	return seen_battle and versus and viewers.has(0) and viewers.has(defender) and handovers.size() >= 2 and not handovers.has(false)
+
+
+## A scene window's turn (the research room's pages and picker, the GNN): the first application on
+## offer, or a click on to the next page. True when it did something.
+func _smoke_answer_scene() -> bool:
+	if _picker != null and _picker.visible and not _picker._flashing:
+		for b in _picker.find_children("*", "Button", true, false):
+			if b.theme_type_variation == &"ListItem" and b.is_visible_in_tree() and not (b as Button).disabled:
+				(b as Button).pressed.emit()
+				return true
+	if _scene_window != null and _scene_window.visible and _scene_window._id >= 0:
+		_scene_window._frame.gui_input.emit(_smoke_left_click())
+		return true
+	return false
 
 
 ## Waits until a native request is showing (the dialog overlay), at most `timeout` seconds.

@@ -784,6 +784,7 @@ namespace antares::commands::internal {
             out.Int("width", MOX::MAP_MAX_X);
             out.Int("height", MOX::MAP_MAX_Y);
             out.Bool("auto_select_colony", MOX::settings.auto_select_colony != 0);
+            out.Int("player", MOX::PLAYER_NUM); // WP6.4: whose view (each hotseat player keeps theirs)
         }
 
         // The Alt+F1..F8 game options (MOX::settings), for the options menu.
