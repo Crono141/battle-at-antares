@@ -66,8 +66,7 @@ func setup(dir: String) -> bool:
 	_build_pbr(dir, model)
 	_build_beacons(model)
 	_build_flights(model)
-	for mi in _materials_named(model, "EngineJet"): # the jets get their own shader (WP3.13f, to do)
-		mi.visible = false
+	_build_jets(model)
 	return true
 
 
@@ -416,6 +415,75 @@ func _fly() -> void:
 		(f.light as Light3D).global_position = node.global_transform * (f.jets as Vector3)
 
 
+## The engine plumes (compose.py jet_material): blue emission over transparency, densest at the
+## nozzle and fading to the tip, broken into wisps by noise squeezed across the jet and stretched
+## along it (added to what is behind); the wisps stream backwards. The cones run along their mesh's local Y, nozzle at the
+## bottom. They only show while the fighters are on screen, so their time needn't loop.
+const JET_SHADER := """
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 aabb_pos;
+uniform vec3 aabb_size;
+uniform vec3 glow;
+uniform float time_s = 0.0;
+uniform float seed = 0.0;
+varying vec3 gen;
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float vnoise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) {
+	float sum = 0.0, amp = 0.5, norm = 0.0;
+	for (int o = 0; o < 5; o++) {
+		sum += amp * vnoise(p);
+		norm += amp;
+		amp *= 0.65;
+		p *= 2.0;
+	}
+	return sum / norm;
+}
+void vertex() {
+	vec3 g = (VERTEX - aabb_pos) / aabb_size;
+	gen = vec3(g.x, g.z, g.y); // Blender's generated coordinates: z from the nozzle (0) to the tip (1)
+}
+void fragment() {
+	float fade = pow(clamp(1.0 - gen.z, 0.0, 1.0), 1.6);
+	vec3 p = vec3(gen.x * 27.0, gen.y * 27.0, (gen.z - time_s * 1.6) * 3.6) + seed;
+	p += 0.8 * vec3(vnoise(p * 0.5 + 7.1), vnoise(p * 0.5 + 3.3), 0.0); // Blender's distortion
+	float wisp = smoothstep(0.45, 0.70, fbm(p));
+	// Cycles adds the emission before its tonemap; Compatibility tonemaps each object, so a
+	// see-through blend dims the plume: add it instead (the same over the dark sky)
+	ALBEDO = inv3(glow * clamp(fade * wisp * 0.5, 0.0, 1.0));
+}
+"""
+var _jets: Array[ShaderMaterial] = []
+
+
+func _build_jets(model: Node) -> void:
+	var shader := Shader.new()
+	shader.code = "shader_type spatial;\n" + INV_DECODE + JET_SHADER
+	var i := 0
+	for mi in _materials_named(model, "EngineJet"):
+		var box := mi.mesh.get_aabb()
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.set_shader_parameter("aabb_pos", box.position)
+		material.set_shader_parameter("aabb_size", box.size)
+		material.set_shader_parameter("glow", Vector3(0.12, 0.35, 1.0) * 4.0)
+		material.set_shader_parameter("seed", 13.7 * i)
+		mi.material_override = material
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_jets.append(material)
+		i += 1
+
+
 ## The red beacons (masts and cage): each blinks with its own period (a divisor of the loop) and
 ## phase, like the lights on a radio mast.
 const BEACON_PERIODS := [3.0, 4.0, 5.0, 6.0]
@@ -500,3 +568,5 @@ func _process(delta: float) -> void:
 	for material in _beacons:
 		material.set_shader_parameter("loop_time", loop_time)
 	_fly()
+	for material in _jets:
+		material.set_shader_parameter("time_s", loop_time)
