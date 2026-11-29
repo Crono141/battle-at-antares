@@ -30,7 +30,10 @@ namespace antares::native {
         // galaxy (Main_Screen's Check_For_Diplomacy_Request, then the legacy diplomacy screen)
         // until network diplomacy is native (WP6.7): the native galaxy steps aside meanwhile.
         bool Network_Request_Pending() {
-            return (MOX::game_type == 2 || MOX::game_type == 3) && NETMOX::Human_Requesting_Diplomacy() != -1;
+            // The mask itself: NETMOX::Human_Requesting_Diplomacy() takes the request off the queue
+            // and draws a rules random number, so calling it here every tick swallowed the request
+            // before the legacy galaxy could answer it (found 2026-11-29, WP6.5 audience test).
+            return (MOX::game_type == 2 || MOX::game_type == 3) && NETMOX::net.human_diplomacy_request_mask != 0;
         }
 
         std::atomic<uint64_t> s_claimed_screens{0}; // bit n: SCREEN_* n

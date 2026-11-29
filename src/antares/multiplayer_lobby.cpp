@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "antares/commands_internal.h"
+#include "antares/identity.h"
 #include "antares/lobby.h"
 
 #include <string>
@@ -233,11 +234,33 @@ namespace antares::commands::internal {
             CHAT::Send_Chat_Msg(line);
             out.Bool("sent", true);
         }
+
+        // Tests (ANTARES_DEV=1): an audience request from another human arrives, as the network's
+        // NET_PACKET_REQUEST_HUMAN_DIPLOMACY sets it (mainscr_network.cpp). The native galaxy then
+        // hands over to the legacy galaxy, whose reply box answers it (Check_For_Diplomacy_Request).
+        void Dev_Audience_Request(int16_t, const s_args& args, s_out& out) {
+            if (antares::Get_Env("DEV") == nullptr) {
+                out.Fail("refused", "dev_audience_request needs ANTARES_DEV=1");
+                return;
+            }
+            int64_t p = -1;
+            if (!args.Int("player", &p) || p < 0 || p >= MOX::NUM_PLAYERS || p == MOX::PLAYER_NUM ||
+                (MOX::game_type != 2 && MOX::game_type != 3)) {
+                out.Fail("bad_args", "player: another player (network games)");
+                return;
+            }
+            const uint8_t mask = (uint8_t)(1u << p);
+            NETMOX::net.players_active_mask |= mask;
+            NETMOX::net.human_diplomacy_request_mask |= mask;
+            out.Int("player", p);
+        }
     } // namespace
 
     void Add_Multiplayer_Entries(std::vector<s_entry>* table) {
         table->push_back({"net_chat", e_kind::command, Screen_Bit(SCREEN_NET_NEXT_TURN), 0,
             "text: a chat line to the other players (the next-turn wait)", Net_Chat});
+        table->push_back({"dev_audience_request", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
+            "player: an audience request from that human arrives (ANTARES_DEV=1; tests)", Dev_Audience_Request});
         table->push_back({"mp_setup", e_kind::query, ANY_SCREEN, 1, "", Query_Mp_Setup});
         table->push_back({"mp_choose", e_kind::command, Screen_Bit(SCREEN_MULTI_PLAYER), 0,
             "connection: lan | online | hotseat (optional); action: select | start | join | cancel", Mp_Choose});

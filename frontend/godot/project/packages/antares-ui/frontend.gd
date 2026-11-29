@@ -7910,6 +7910,8 @@ func _smoke_net_join(shots: String) -> bool:
 		if now != stardate + 1:
 			return false
 		stardate = now
+		if turn == 1 and "--net-audience" in OS.get_cmdline_user_args() and not await _smoke_net_audience(shots):
+			return false
 	mark.call("finished") # the host stays until now (leaving would drop this side mid-turn)
 	return wait_shown > 0
 
@@ -8008,6 +8010,42 @@ func _smoke_net_host(shots: String) -> bool:
 		print("smoke: net-host: the joiner never finished")
 		return false
 	return true
+
+
+## `--net-audience` (with `--net-join`, ANTARES_DEV=1): an audience request from the host arrives
+## while this side is on the native galaxy (dev_audience_request sets it as the network packet
+## does). The native galaxy steps aside to the legacy galaxy, whose reply box answers it (Wait, the
+## W key); the native galaxy comes back with the requester's light on the bar.
+func _smoke_net_audience(shots: String) -> bool:
+	var r: Dictionary = await _command({"verb": "dev_audience_request", "player": 0})
+	if not r.get("ok", false):
+		print("smoke: net-audience: %s" % JSON.stringify(r))
+		return false
+	var waited := 0.0
+	while native_screen == Screens.MAIN and waited < 10.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	var stepped_aside := native_screen != Screens.MAIN
+	await get_tree().create_timer(2.0).timeout
+	if shots != "":
+		await host.shot(shots + "/net-audience-reply.png")
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_W
+		key.physical_keycode = KEY_W
+		key.unicode = 119
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await get_tree().create_timer(0.1).timeout
+	var back := await _wait_net_galaxy(30.0)
+	var asking: Array = ((await _query("empire")).get("audience_requests", []) as Array).map(func(p: Dictionary) -> int: return int(p.get("player", -1)))
+	await get_tree().create_timer(0.5).timeout
+	var lights: Control = _view("galaxy_bar").get_node("Row/Lights")
+	print("smoke: net-audience: stepped aside %s after %.1f s, back on the native galaxy %s, requests on the bar %s, lights shown %s" % [stepped_aside,
+		waited, back, asking, lights.visible])
+	if shots != "":
+		await host.shot(shots + "/net-audience-back.png")
+	return stepped_aside and back and asking == [0] and lights.visible
 
 
 ## WP6.5: waits for the network game's native galaxy with nothing asked over it, answering the
