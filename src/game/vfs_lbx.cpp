@@ -258,4 +258,11 @@ namespace vfs {
 
         return vfs_detail::Open_Slice_File_(whole_lbx_file, data_offset, data_size);
     }
+
+    int32_t Lbx_Entry_Load_Position(const char* lbx_name, int32_t entry_idx) {
+        s_vfs_file* file = fopen_lbx(lbx_name, entry_idx);
+        const int32_t position = File_Load_Position(file);
+        if (file != nullptr) vfs::fclose(file);
+        return position;
+    }
 } // namespace vfs

@@ -71,12 +71,12 @@ namespace antares {
 
     /** Turning one package on or off in a profile's enable list, with what had to change too. */
     struct s_package_toggle {
-        std::vector<std::string> enabled;   // the new enable list, highest priority first
+        std::vector<std::string> enabled;   // the new enable list, in load order (the last wins)
         std::vector<std::string> removed;   // other packages switched off, in list order
         std::vector<std::string> reasons;   // one line per removed package, same order
     };
 
-    /** Switches `package_id` on (appended at the lowest priority) or off in `enabled`. On: every
+    /** Switches `package_id` on (appended last: loaded last, so it wins) or off in `enabled`. On: every
      *  enabled package that would conflict with it is switched off, comparing what each loads
      *  (itself, its dependencies and installed optional dependencies, as the game resolves them; a
      *  conflict declared on either side counts). Off: every enabled package that would still load

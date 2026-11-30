@@ -1260,7 +1260,9 @@ func _menu_reason(item: String) -> String:
 		"board":
 			return "No marines aboard" if int(ship.get("marines", 0)) <= 0 else ""
 		"scan":
-			return ""
+			# A rule without scanning (combat disable_scan): the slot stays, greyed (the ring
+			# keeps its layout); the original screen has no Scan button then.
+			return "" if bool(state.get("can_scan", true)) else "Scanning is off in these rules"
 		"self_destruct":
 			return "A planet can't self-destruct" if bool(ship.get("planet", false)) else ""
 	return ""

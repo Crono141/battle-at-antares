@@ -4,6 +4,9 @@
 #include "antares/render/twin_internal.h"
 #include "antares/render/art_format.h"
 #include "antares/package_catalog.h"
+#include "game/vfs.h"
+
+#include <unordered_set>
 
 #include "webp/decode.h"
 #include "yyjson.h"
@@ -230,6 +233,8 @@ namespace render {
         struct s_index_document {
             yyjson_doc* document;
             std::string disk_root; // the index's folder on disk, empty when inside a zip
+            std::string package_id; // the package that has it; empty: data/overrides or loose
+            int32_t loose_position; // vfs::Load_Position of a non-package index
         };
         std::vector<s_index_document> index_documents;
         std::unordered_map<std::string, s_index_entry> index_entries;
@@ -271,7 +276,8 @@ namespace render {
                     continue;
                 }
                 const int32_t document_index = (int32_t)index_documents.size();
-                index_documents.push_back(s_index_document{document, file.disk_directory});
+                const int32_t loose_position = file.package_id.empty() ? vfs::Load_Position(path.c_str()) : 0;
+                index_documents.push_back(s_index_document{document, file.disk_directory, file.package_id, loose_position});
                 size_t index = 0;
                 size_t max = 0;
                 yyjson_val* key = nullptr;
@@ -344,6 +350,7 @@ namespace render {
             asset->base_width = width;
             asset->base_height = height;
             const std::string disk_directory = Disk_Directory(asset->directory + "/000" + asset->extension);
+            asset->art_loose_position = vfs::Load_Position((asset->directory + "/000" + asset->extension).c_str());
             s_hd_frame* loaded = new s_hd_frame[(size_t)frame_count]();
             for (int32_t i = 0; i < frame_count; ++i) {
                 s_hd_frame* frame = &loaded[i];
@@ -371,7 +378,10 @@ namespace render {
             const bool from_index = listed != index_entries.end() && asset->directory == std::string(ART_ROOTS[listed->second.root]) + "/" + asset->key;
             if (from_index) {
                 root = listed->second.meta;
+                asset->art_package = index_documents[(size_t)listed->second.document].package_id;
+                asset->art_loose_position = index_documents[(size_t)listed->second.document].loose_position;
             } else {
+                asset->art_loose_position = vfs::Load_Position(meta_path.c_str());
                 std::vector<uint8_t> json;
                 if (!Read_Vfs_File(meta_path.c_str(), &json)) {
                     return;
@@ -651,9 +661,37 @@ namespace render {
             }
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hd trace %llu load %s#%03d frames %d ready %d from %s%s", (unsigned long long)SDL_GetTicks(), lbx_name, (int)entry, asset->frame_count, ready, asset->directory.c_str(), asset->inferred ? " (inferred)" : "");
         }
-        if (!asset->has_source_hash || asset->source_hash == registration.data_hash) {
+        registrations[data].art_applies = Art_Applies(asset, registration.data_hash, lbx_name, entry);
+        if (asset->has_source_hash && asset->source_hash != registration.data_hash) {
+            // A replaced picture (a mod's, or another version's): which one shows, once per entry.
+            static std::unordered_set<std::string> told;
+            if (told.insert(asset->key).second) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "hd: %s#%03d differs from the art's source: %s (picture loaded at %d, art at %d)", lbx_name, (int)entry,
+                    registrations[data].art_applies ? "HD art shown" : "the loaded picture shown", asset->picture_position,
+                    asset->art_package.empty() ? asset->art_loose_position : vfs::Package_Load_Position(asset->art_package));
+            }
+        }
+        if (registrations[data].art_applies) {
             Prefetch_Asset(asset);
         }
+    }
+
+    bool Art_Applies(s_hd_asset* asset, uint32_t data_hash, const char* lbx_name, int32_t entry) {
+        if (asset->has_source_hash && asset->source_hash == data_hash) {
+            return true; // the picture the art was made from, wherever it was read
+        }
+        if (asset->picture_generation != vfs::Mount_Generation()) {
+            asset->picture_position = vfs::Lbx_Entry_Load_Position(lbx_name, entry);
+            asset->picture_generation = vfs::Mount_Generation();
+        }
+        const int32_t picture = asset->picture_position;
+        if (picture <= 0) {
+            // The game's own entry: art made from something else (another version of the file,
+            // a mod's picture with that mod off) doesn't stand for it; art without a hash does.
+            return !asset->has_source_hash;
+        }
+        const int32_t art = asset->art_package.empty() ? asset->art_loose_position : vfs::Package_Load_Position(asset->art_package);
+        return art >= picture; // the same package's art for its own picture shows
     }
 
     void Forget_Loads(const void* begin, const void* end) {

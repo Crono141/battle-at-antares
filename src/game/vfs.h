@@ -66,4 +66,14 @@ namespace vfs {
         bool is_archive = false;
     };
     std::vector<s_package_source> Package_Sources();
+
+    // Antares (mod audit 0.9): where a read comes from, as a load position for comparing two
+    // files (a later load wins): the game's own files and the base zip 0, the mounted packages
+    // 1..n in load order (the highest-priority package n), data/overrides and the player's
+    // config files INT32_MAX; -1 when nothing has the file.
+    int32_t Load_Position(const char* path);
+    int32_t File_Load_Position(const s_vfs_file* file); // an open file's
+    int32_t Lbx_Entry_Load_Position(const char* lbx_name, int32_t entry_idx);
+    int32_t Package_Load_Position(const std::string& package_id); // -1: not mounted
+    uint32_t Mount_Generation(); // changes whenever the mounted packages change (positions too)
 } // namespace vfs

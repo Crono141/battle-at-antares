@@ -234,6 +234,7 @@ namespace antares::commands::internal {
             out.Int("agents", BILL::Get_My_Agent_Number());
             out.Int("spy_icon", (uint8_t)player.race + 0x2E); // races.lbx: the player's spy
             out.Str("no_contact", Billtext(0x33));
+            out.Bool("report", DIP_SCRN::noreport == 0); // v2: REPORT offered (diplomacy noreport)
             out.Str("ignoring_label", Billtext(0x32));
             static const uint8_t k_relation_limits[17] = {9, 21, 33, 45, 57, 69, 81, 93, 107, 119, 131, 143, 155, 167, 179, 191, 255};
             s_out list = out.Add_List("races");
@@ -399,7 +400,7 @@ namespace antares::commands::internal {
         table->push_back({"leader_pool", e_kind::command, galaxy, 0, "leader", Leader_Pool});
         table->push_back({"leader_dismiss", e_kind::command, galaxy, 0, "leader", Leader_Dismiss});
         table->push_back({"assign_officer", e_kind::command, galaxy, 0, "leader, ship", Assign_Officer});
-        table->push_back({"races", e_kind::query, ANY_SCREEN, 1, "", Query_Races});
+        table->push_back({"races", e_kind::query, ANY_SCREEN, 2, "", Query_Races});
         table->push_back({"set_spies", e_kind::command, galaxy, 0, "player, count, mission (0-2)", Set_Spies});
         table->push_back({"toggle_ignore", e_kind::command, galaxy, 0, "player", Toggle_Ignore});
         table->push_back({"declare_war", e_kind::command, galaxy, 0, "player", Declare_War});

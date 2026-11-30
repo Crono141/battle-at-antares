@@ -247,6 +247,12 @@ namespace antares::combat {
 
             // The Scan view's facts (CMBTDRW1::Combat_Draw_View_Ship): parts, combat values, crew,
             // officer, specials (owner 2026-11-21: Scan in the order ring, as the original's).
+            // Not for other empires' ships under a rule without scanning (combat disable_scan: the
+            // original has no Scan button then, combat1.cpp); the player's own keep theirs, which
+            // the bridge card shows.
+            if (COMBAT1::disable_scan != 0 && ship.owner != MOX::PLAYER_NUM) {
+                return;
+            }
             using commands::internal::Utf8;
             s_out scan = item.Add_Object("scan");
             const bool planet = i == 0 && MOX::cmbt_colony_id != -1;
@@ -429,6 +435,7 @@ namespace antares::combat {
         // cycles it.
         out.Int("missile_warning", MOX::missile_warning);
         out.Bool("can_wait", COMBAT1::Combat_Wait_Is_Available());
+        out.Bool("can_scan", COMBAT1::disable_scan == 0); // combat disable_scan (ICE, VDC-GM3)
         out.Bool("can_side_wait", COMBAT1::Combat_Side_Wait_Is_Available());
 
         s_out ships = out.Add_List("ships");

@@ -137,11 +137,17 @@ func refresh() -> void:
 	command.emit({"verb": "query", "what": "races", "_reply_to": "show_races"})
 
 
+var _report_allowed := true
+
+
 func show_races(answer: Dictionary) -> void:
 	if not answer.get("ok", false):
 		return
 	result = answer
 	races = answer.races
+	# No REPORT under a rule that hides other empires' techs (diplomacy noreport, as the Races
+	# screen leaves its REPORT button out).
+	_report_allowed = answer.get("report", true)
 	if picked < 0:
 		for r: Dictionary in races:
 			if r.contact and not r.eliminated:
@@ -193,7 +199,7 @@ func _slot(r: Dictionary) -> Control:
 	var card_height := _card_height()
 	# REPORT down the card's left side, as the screen's side tabs (owner, 2026-11-20): one click
 	# opens this empire's report beside the panel; again, or the report's X, closes it.
-	if met:
+	if met and _report_allowed:
 		var tab: Button = preload("side_tab.gd").new()
 		tab.label = "REPORT"
 		tab.tooltip_text = "%s's report: its techs, ruler, spies and relations" % String(r.race)

@@ -7884,10 +7884,19 @@ func _smoke_title_cold(shots: String) -> bool:
 ## clicks), then the first turn's home star naming must come as a native "text" question over the
 ## native galaxy, not the legacy one (owner, 2026-11-12); the typed name lands on the star.
 func _smoke_new_game(shots: String) -> void:
-	await get_tree().create_timer(12.0).timeout # the main menu after -skip-intro
-	for step in [[Vector2(527, 229), 4.0], [Vector2(470, 400), 6.0], [Vector2(410, 352), 4.0]]:
-		await host.click_game(step[0])
-		await get_tree().create_timer(step[1]).timeout
+	# The native title menu and New Game (0.9): the clicks on the legacy menu no longer apply.
+	if not await _wait_screen(Screens.MAIN_MENU, 60.0):
+		await host.smoke_fail("new game: no title menu")
+		return
+	await get_tree().create_timer(1.0).timeout
+	_send({"verb": "menu_choose", "item": "new"}, func(_r: Dictionary): pass)
+	if not await _wait_screen(Screens.NEW_GAME, 30.0):
+		await host.smoke_fail("new game: no New Game screen")
+		return
+	await get_tree().create_timer(1.0).timeout
+	var created := {}
+	_send({"verb": "create_game", "race": 0, "color": 0, "leader": "Smoke"}, func(r: Dictionary): created["r"] = r)
+	print("smoke: new game created through create_game (the profile's packages)")
 	# The ruler's name (a native "text" question over the new game screen: accepted as offered),
 	# the banner (Return), then the home star's name over the native galaxy.
 	var dialog: Control = null
@@ -7949,6 +7958,27 @@ func _smoke_new_game(shots: String) -> void:
 	await get_tree().create_timer(0.3).timeout
 	if shots != "":
 		await host.shot(shots + "/native-research-hover.png")
+	# Browsing an area's fields ahead (mod audit 0.9): the area's name opens them, unless the
+	# rules hide the tree (Hidden Tech Tree: interface allow_future_technology_browsing false).
+	var area_name: Label = null
+	for l in research.areas_box.find_children("*", "Label", true, false):
+		if (l as Label).theme_type_variation == &"Section":
+			area_name = l
+			break
+	var browse_text := ""
+	if research._browse and area_name:
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		area_name.gui_input.emit(press)
+		await get_tree().create_timer(1.0).timeout
+		if is_instance_valid(research._info_popup):
+			for l in research._info_popup.find_children("*", "Label", true, false):
+				browse_text += (l as Label).text + " | "
+		if shots != "":
+			await host.shot(shots + "/native-research-browse.png")
+		preload("views/info_popup.gd").close_current()
+	print("smoke: research browse offered %s, %s: %s" % [research._browse, area_name.text if area_name else "-", browse_text.replace("\n", " / ").left(300)])
 	# A real click on a give-all field's second application (owner, 2026-11-13: while the button
 	# was held the arrow fell back to one, and picking left the drop-down open).
 	for branch in research.areas_box.find_children("*", "Control", true, false):
@@ -7971,6 +8001,28 @@ func _smoke_new_game(shots: String) -> void:
 		print("smoke: research picked: drop-down still shown %s" % (research.visible and not research._closing))
 		break
 	research.close()
+	var races_answer: Dictionary = await _query("races")
+	var report_answer: Dictionary = await _query_args({"what": "race_report", "player": 1 if int(races_answer.get("player", 0)) != 1 else 2})
+	print("smoke: races report offered %s, race_report answer: %s" % [races_answer.get("report", "-"), JSON.stringify(report_answer).left(120)])
+	# The home system's planet icons (mod audit 0.9): a rules mod's own pictures (Basic's tiny
+	# planets) win over the HD pack's when the mod loads after it.
+	var colony_rows: Array = (await _query("colonies")).get("colonies", [])
+	if not colony_rows.is_empty():
+		_open_system(int(colony_rows[0].get("star", -1)), false)
+		await get_tree().create_timer(2.5).timeout
+		print("smoke: home system pane opened (star %d)" % int(colony_rows[0].get("star", -1)))
+		if shots != "":
+			await host.shot(shots + "/native-home-system.png")
+	# A rules mod's replaced pictures (Basic: the tiny Toxic planet, the 6-players picture) against
+	# the HD pack's (mod audit 0.9): the later-loaded package's version shows; 1x is the mod's.
+	for pic in [["COLSYSDI.LBX", 11], ["NEWGAME.LBX", 18]]:
+		art.sprite(pic[0], pic[1])
+	await get_tree().create_timer(3.0).timeout
+	for pic in [["COLSYSDI.LBX", 11], ["NEWGAME.LBX", 18]]:
+		var pic_tex: Texture2D = art.texture(pic[0], pic[1])
+		print("smoke: art %s#%d: %s" % [pic[0], pic[1], pic_tex.get_size() if pic_tex else "none"])
+		if pic_tex and shots != "":
+			pic_tex.get_image().save_png("%s/art-%s-%d.png" % [shots, pic[0], pic[1]])
 	# Ship designs pre-warp (owner, 2026-11-13): the flyout shows none until the build list
 	# would; their art in the player's colour, not red.
 	var designs: Dictionary = await _query("designs")
@@ -9278,6 +9330,18 @@ func _smoke_combat(shots: String) -> bool:
 		print("smoke: no native battle (combat view %s)" % [view != null and view.visible])
 		return false
 	await get_tree().create_timer(1.5).timeout # art arrives, ships ease in
+	# Scanning under the rules (mod audit 0.9: combat disable_scan, ICE and VDC-GM3): SCAN greyed
+	# and other empires' ships without scan data.
+	var with_scan := 0
+	var ship_count := 0
+	for ship: Dictionary in view.state.get("ships", []):
+		ship_count += 1
+		with_scan += 1 if ship.has("scan") else 0
+	print("smoke: combat scan: can_scan %s, menu '%s', %d of %d ships with scan data" % [view.state.get("can_scan", "-"), view._menu_reason("scan"), with_scan, ship_count])
+	var scan_was = view.state.get("can_scan", true)
+	view.state["can_scan"] = false
+	print("smoke: combat scan off (state flipped): menu '%s'" % view._menu_reason("scan"))
+	view.state["can_scan"] = scan_was
 	# The colony's structure through the battle (owner 2026-11-24: its bar filled again each time it
 	# reached zero, even with every defence gone): it only goes down, and is empty with none left.
 	var planet_trace: Array = []

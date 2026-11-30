@@ -34,9 +34,9 @@ without them.
   built-in Antares UI. Its root script says which screens it draws
   (`claimed_screens`, the game's `SCREEN_*` numbers) and which pop-up kinds it answers
   (`claimed_requests`); everything else stays the original screen.
-- If several UI packages are enabled, the one with the highest priority (listed first) is used.
+- If several UI packages are enabled, the one loaded last (lowest in the launcher's list) is used.
 - Packages also replace single files: any enabled package whose zip holds a file at the same path
-  replaces it, the highest priority winning, the built-in Antares UI's files included. A package
+  replaces it, the package loaded last winning, the built-in Antares UI's files included. A package
   that only rearranges the right edge's tabs ships `packages/antares-ui/views/side_tabs.tscn` (and
   its script, if changed) and nothing else.
 - Ticking a UI or theme package in the launcher turns the legacy interface off.
@@ -91,8 +91,8 @@ There are two kinds of art, and they never replace each other:
 - **The game's sprites** (stars, planets, ships, the original panel frames) come from the game's
   LBX files, or from an [HD art pack](art-packs.md) when one has the sprite. A view asks for them
   by LBX name and entry number (`art.sprite("BUFFER0.LBX", 3)`), and gets the HD version when the
-  enabled art packs have one. Which art pack wins is the art packs' own rule: the first enabled
-  pack with the sprite.
+  enabled art packs have one. Which art pack wins is the load order: of the packs with the sprite,
+  the one loaded last (lowest in the launcher's list).
 - **A UI package's own images** (its frames, buttons, icons, fonts, a theme) are Godot files in
   its zip or pack, used by its scenes like any Godot resource. They are not game sprites, so art
   packs never touch them.
@@ -103,15 +103,15 @@ own frame image shows that image whatever art packs are enabled.
 
 If a UI package wants to change a **game sprite** (a different star or ship picture), it ships it
 the art pack way, in `data/art/<LBX>/<entry>/`, not in its Godot files. Then the original screens
-show it too, and it takes part in the art packs' order: enable the package above `antares-hd` for
-its sprites to win. `data/art/` keeps the package art-only.
+show it too, and it takes part in the art packs' order: put the package below `antares-hd` in the
+launcher's list (loaded after it) for its sprites to win. `data/art/` keeps the package art-only.
 
 ### When a UI package and an art pack have the same image
 
-The package higher in the launcher's list wins, image by image; images it doesn't have come from
-the next package down. A UI package with five new star sprites in `data/art/`, enabled above
+The package lower in the launcher's list (loaded later) wins, image by image; images it doesn't
+have come from the next package up. A UI package with five new star sprites in `data/art/`, loaded after
 `antares-hd`, shows its five stars (on its own views and the original screens alike) and the HD
-pack's art for everything else; enabled below `antares-hd`, the HD stars win. Godot files at the
+pack's art for everything else; loaded before `antares-hd`, the HD stars win. Godot files at the
 same path in two packages follow the same rule. The player sets the order, so say in your README
 where your package should go. Reordering packages while the game runs takes effect for game
 sprites at once, and for Godot files at the next start.

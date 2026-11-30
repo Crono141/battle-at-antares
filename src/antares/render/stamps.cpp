@@ -87,7 +87,7 @@ namespace render {
                 Load_Asset(asset, found->second.header);
                 Prefetch_Asset(asset);
             }
-            if (asset->has_source_hash && asset->source_hash != found->second.data_hash) {
+            if (!found->second.art_applies) { // a replaced picture loaded after the art wins (Art_Applies)
                 if (stats_enabled) {
                     Stats_Missing("source-mismatch:" + current_draw.name);
                 }

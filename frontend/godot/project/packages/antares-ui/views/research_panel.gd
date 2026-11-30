@@ -6,6 +6,8 @@ extends "drop_panel.gd"
 ## application, or at all of them where the field gives every one (creative races, and a few
 ## fields for everyone); the arrow follows the pointer over the applications, showing what a click
 ## would give. A click sends `choose_research` (a new field loses the breakthrough).
+## An area's name opens the fields still to come in it (`research_area`), as the change-research
+## screen's area buttons do, unless the rules hide the tree (`browse` false: Hidden Tech Tree).
 
 signal command(dict: Dictionary)
 ## Pick mode (the research window, owner 2026-11-14): a click answers the game's question
@@ -47,6 +49,7 @@ func show_research(result: Dictionary) -> void:
 		child.queue_free()
 	var current_field := int(result.field)
 	var current_app := int(result.app)
+	_browse = result.get("browse", false)
 	var choices := 0
 	for area: Dictionary in result.areas:
 		areas_box.add_child(_area(area, current_field, current_app))
@@ -72,6 +75,20 @@ func _area(area: Dictionary, current_field: int, current_app: int) -> Control:
 	area_label.text = String(area.area).to_upper()
 	area_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(area_label)
+	if _browse:
+		# The area's name opens its fields ahead (the original's area button).
+		area_label.mouse_filter = Control.MOUSE_FILTER_STOP
+		area_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		area_label.tooltip_text = "Show the %s fields still to come" % String(area.area)
+		var group := int(area.group)
+		var area_name := String(area.area)
+		area_label.gui_input.connect(func(event: InputEvent):
+			var mb := event as InputEventMouseButton
+			if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_browse_at = area_label
+				_browse_name = area_name
+				command.emit({"verb": "query", "what": "research_area", "group": group, "_reply_to": "_show_area"})
+				area_label.accept_event())
 	if field == 0:
 		var done := Label.new()
 		done.theme_type_variation = &"Dim"
@@ -177,6 +194,30 @@ func _area(area: Dictionary, current_field: int, current_app: int) -> Control:
 
 
 var _info_popup: Control
+var _browse := false
+var _browse_at: Control
+var _browse_name := ""
+
+
+## An area's fields still to come, in the help pane: each field with its state and cost, and the
+## applications it brings (those already known marked).
+func _show_area(result: Dictionary) -> void:
+	if not result.get("ok", false) or not is_instance_valid(_browse_at):
+		return
+	var lines: PackedStringArray = []
+	for field: Dictionary in result.get("fields", []):
+		var state := String(field.state)
+		var note := "researching" if state == "researching" else ("on offer" if state == "available" else "")
+		var head := "%s   %s RP" % [String(field.name), _thousands(int(field.cost))]
+		if note != "":
+			head += "   (%s)" % note
+		lines.append(head)
+		var apps: PackedStringArray = []
+		for app: Dictionary in field.apps:
+			apps.append(String(app.name) + (" (known)" if app.get("known", false) else ""))
+		lines.append("    " + ", ".join(apps))
+	var text := "\n".join(lines) if not lines.is_empty() else "Nothing left to research here."
+	_info_popup = preload("info_popup.gd").open(self, _browse_at, _browse_name + ": still to come", text)
 
 
 func _show_info(at: Control, title: String, text: String) -> void:

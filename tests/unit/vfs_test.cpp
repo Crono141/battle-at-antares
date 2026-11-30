@@ -372,6 +372,34 @@ DOCTEST_TEST_SUITE("vfs cpp") {
         DOCTEST_CHECK(vfs::fclose(file) == 0);
     }
 
+    DOCTEST_TEST_CASE("load positions follow the mount order, the game lowest") {
+        // Antares (mod audit 0.9): the renderer compares where an LBX entry and its HD art come
+        // from; the first mount has the highest priority, so the highest position.
+        test_vfs_detail::Scoped_Vfs_Test_Directory test_dir;
+        test_dir.Write_Lbx_File("TEST.LBX", {"zero", "one", "two"});
+        test_dir.Write_File(test_vfs_detail::fs::path("data") / "mods" / "early" / "data" / "TEST.LBX" / "000", "early-zero");
+        test_dir.Write_File(test_vfs_detail::fs::path("data") / "mods" / "late" / "data" / "TEST.LBX" / "001", "late-one");
+
+        const std::string base_path = test_dir.root_path().string();
+        DOCTEST_REQUIRE(vfs::Init(base_path.c_str()) == 1);
+        s_vfs_mount_transaction* transaction = vfs::Begin_Mount_Transaction();
+        DOCTEST_REQUIRE(transaction != nullptr);
+        std::string diagnostic;
+        DOCTEST_REQUIRE(vfs::Stage_Package_Mount(transaction, "late", &diagnostic) == 1);
+        DOCTEST_REQUIRE(vfs::Stage_Package_Mount(transaction, "early", &diagnostic) == 1);
+        DOCTEST_REQUIRE(vfs::Commit_Mount_Transaction(transaction) == 1);
+
+        DOCTEST_CHECK(vfs::Package_Load_Position("late") == 2);
+        DOCTEST_CHECK(vfs::Package_Load_Position("early") == 1);
+        DOCTEST_CHECK(vfs::Package_Load_Position("absent") == -1);
+        DOCTEST_CHECK(vfs::Lbx_Entry_Load_Position("TEST.LBX", 0) == 1);
+        DOCTEST_CHECK(vfs::Lbx_Entry_Load_Position("test.lbx", 1) == 2);
+        DOCTEST_CHECK(vfs::Lbx_Entry_Load_Position("TEST.LBX", 2) == 0);
+        DOCTEST_CHECK(vfs::Lbx_Entry_Load_Position("TEST.LBX", 7) == -1);
+        DOCTEST_CHECK(vfs::Load_Position("TEST.LBX/001") == 2);
+        DOCTEST_CHECK(vfs::Load_Position("nothing.dat") == -1);
+    }
+
     DOCTEST_TEST_CASE("mount transaction commit can be rolled back before finalization") {
         test_vfs_detail::Scoped_Vfs_Test_Directory test_dir;
         test_dir.Write_File(test_vfs_detail::fs::path("data") / "mods" / "first" /

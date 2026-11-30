@@ -83,6 +83,15 @@ namespace render {
         bool loaded;
         bool has_source_hash;
         uint32_t source_hash; // FNV-1a of the LBX entry the art was made from
+        // Where the art comes from, for the load order (Art_Applies): its package (looked up when
+        // deciding, as a save may remount the packages), or, art outside a package's index, the
+        // position its meta was read at (vfs::Load_Position). Unknown: wins, as before.
+        std::string art_package;
+        int32_t art_loose_position = INT32_MAX - 1;
+        // The loaded entry's own position (vfs::Lbx_Entry_Load_Position), cached for this mount
+        // generation: one VFS open per entry, not per load (the owner plays from a network share).
+        int32_t picture_position = 0;
+        uint32_t picture_generation = UINT32_MAX;
         bool glassed;
         bool redrawn; // new art (sprite.json "redraw"), not an upscale of the original pixels
         // sprite.json "outline": "art": the art, not the original's pixels, is the sprite's outline
@@ -98,6 +107,7 @@ namespace render {
     struct s_registration {
         int32_t asset;
         uint32_t data_hash;
+        bool art_applies; // Art_Applies for these bytes: false shows the loaded picture itself
         uint8_t header[12];
         int32_t size;
         // Indices the engine rewrote in the loaded bytes after loading (Note_Recolor), e.g. a
@@ -163,6 +173,13 @@ namespace render {
     extern int32_t asset_count;
     extern std::unordered_map<std::string, int32_t> asset_by_key;
     extern std::unordered_map<const void*, s_registration> registrations;
+
+    // Whether an asset's HD art stands for an LBX entry loaded with `data_hash`: always when the
+    // art was made from those bytes (its source_hash); otherwise the later load wins (the owner,
+    // mod audit 0.9): art from a package loaded after the one that replaced the entry shows,
+    // art loaded before it gives way to the replaced picture. Art for a stock entry whose bytes
+    // differ from its source_hash (made for another version or a mod not enabled) never shows.
+    bool Art_Applies(s_hd_asset* asset, uint32_t data_hash, const char* lbx_name, int32_t entry);
 
     bool Read_Vfs_File(const char* path, std::vector<uint8_t>* bytes);
     bool Decode_Frame_Bytes(const uint8_t* bytes, size_t size, const std::string& name, s_hd_frame* frame, const uint8_t* mask_bytes = nullptr, size_t mask_size = 0);
