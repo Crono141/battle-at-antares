@@ -1361,10 +1361,17 @@ namespace antares::commands::internal {
                     } else if (yyjson_is_arr(move) && yyjson_arr_size(move) == 2) {
                         const int64_t from = yyjson_get_int(yyjson_arr_get(move, 0));
                         const int64_t to = yyjson_get_int(yyjson_arr_get(move, 1));
-                        if (from >= 0 && from < 7 && to >= 0 && to < 7 && from != to) {
-                            COLBLDG::Insert_Before_Queue_Slot((int16_t)from, (int16_t)to);
-                            COLBLDG::Defragment_Queue();
+                        if (from < 0 || from >= 7 || to < 0 || to >= 7 || from == to) {
+                            continue;
                         }
+                        // A bought front item stays first, as the popup keeps it: nothing moves
+                        // from or ahead of it, nor between it and its repeat.
+                        if (MOX::colony[c].bought_outright != 0 &&
+                            (from == 0 || to == 0 || (to == 1 && COLBLDG::current_item[1] == COLONY_PRODUCTION_REPEAT))) {
+                            continue;
+                        }
+                        COLBLDG::Insert_Before_Queue_Slot((int16_t)from, (int16_t)to);
+                        COLBLDG::Defragment_Queue();
                     } else {
                         continue;
                     }
