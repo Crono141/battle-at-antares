@@ -106,8 +106,13 @@ func _slot_row(slot: Dictionary, active: int) -> Control:
 	row.toggle_mode = mode == "save"
 	row.set_meta("slot", index)
 	var text := "%2d.  " % (index + 1)
-	if state == "ok":
+	# Play-test 2026-11-30 (owner): a network save keeps its own name in the list. Since the game
+	# type is read right (item 11), every network slot had read "A network game", even in the
+	# network game's own save list.
+	if state == "ok" or state == "network":
 		text += String(slot.get("description", ""))
+		if state == "network":
+			text += "   (network game)"
 		var stardate := int(slot.get("stardate", 0))
 		if stardate > 0:
 			text += "   ·   %d.%d" % [stardate / 10, stardate % 10]
@@ -115,8 +120,6 @@ func _slot_row(slot: Dictionary, active: int) -> Control:
 			text += "   ·   " + String(slot.date)
 	elif state == "empty":
 		text += "Empty"
-	elif state == "network":
-		text += "A network game (load it from the multiplayer screen)"
 	else:
 		text += "* Invalid *"
 	row.text = text
@@ -139,7 +142,7 @@ func _pick(index: int, slot: Dictionary) -> void:
 		if row is Button and row.has_meta("slot"):
 			(row as Button).set_pressed_no_signal(int(row.get_meta("slot")) == index)
 	if _name_edit:
-		var current := String(slot.get("description", "")) if String(slot.get("state", "")) == "ok" else ""
+		var current := String(slot.get("description", "")) if String(slot.get("state", "")) in ["ok", "network"] else ""
 		_name_edit.text = current
 		_name_edit.grab_focus()
 		_name_edit.caret_column = current.length()
