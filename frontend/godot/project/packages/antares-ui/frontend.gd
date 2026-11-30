@@ -1162,6 +1162,11 @@ func _view(scene_name: String) -> Control:
 			view.settle_requested.connect(func(star_id: int): _open_system(star_id))
 		if view.has_signal("relocate_requested"):
 			view.relocate_requested.connect(_start_relocation_pick)
+		if view.has_signal("leaders_changed"):
+			view.leaders_changed.connect(func():
+				var leaders_view: Control = _views.get("leaders_panel")
+				if leaders_view != null and leaders_view.visible:
+					leaders_view.refresh()) # an open Leaders panel shows the new governor
 		native_layer.add_child(view)
 		_raise_chrome() # the bar, the pockets, the tabs and the frame stay over every view
 		_views[scene_name] = view
@@ -1929,6 +1934,10 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 			if result.get("ok", false) and galaxy.system_star >= 0 and int(result.get("star", -1)) == galaxy.system_star:
 				galaxy.show_system(galaxy.system_star, result)
 				galaxy.redraw()
+				# Its pane too: changes made elsewhere while it stays open.
+				var system_view: Control = _views.get("system_pane")
+				if system_view != null and system_view.visible and int(system_view.star) == galaxy.system_star:
+					system_view.refresh_system(result)
 		"empire":
 			_view("galaxy_bar").show_empire(result)
 			var colony_view: Control = _views.get("colony_pane")
