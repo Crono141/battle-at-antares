@@ -312,6 +312,11 @@ DOCTEST_TEST_CASE("REFIT lists the warships in orbit and their designs; a refit 
     DOCTEST_CHECK(+c_colonies_[0].producing[1] == COLBLDG::Colony_Production_From_Ship_Index(3));
     DOCTEST_CHECK(ships[3].status == 4);
     DOCTEST_CHECK(std::string(ships[3].d.name) == "New Guard");
+    // The queued ship is described from its own record: no option has its id.
+    options = Run_("{\"verb\":\"query\",\"what\":\"build_options\",\"colony\":0}");
+    const std::string queue = options.substr(options.find("\"queue\":["));
+    DOCTEST_CHECK(Has_(queue, "New Guard"));
+    DOCTEST_CHECK(Has_(queue, "\"cost\":250,\"turns\":11,\"hull\":\"Cruiser\",\"shield\":\"Part\""));
     // A refit taken off again in the same commit puts the ship back (the popup would scrap it).
     ships[3].status = 0;
     snprintf(ships[3].d.name, sizeof(ships[3].d.name), "Old Guard");
