@@ -12,7 +12,7 @@ signal closed
 ## A right click's help (owner, 2026-11-28): a HELP.LBX record, shown by the frontend at `at`.
 signal help_requested(topic: int, at: Control)
 ## WP6.8: the network race pick answered (the request's id, "race,color,leader").
-signal race_picked(id: int, text: String)
+signal race_picked(id: int, text: String) # {"race", "color", "leader", "custom"?} or "cancel"
 
 ## The original screens' help records (newgame.cpp, racesel.cpp, raceopt.cpp help lists).
 const HELP_SCREEN := 545 # the New Game screen
@@ -145,8 +145,9 @@ func open() -> void:
 	command.emit({"verb": "query", "what": "new_game", "_reply_to": "show_data"})
 
 
-## WP6.8: a network game's race pick (Race_Selection_Screen asks it, the host decides): the race
-## and leader pages only, the races and banners other players hold greyed, no custom race.
+## WP6.8: a hotseat or network game's race pick (Race_Selection_Screen asks it, the host decides
+## in a network game): the race (custom races too) and leader pages, the races and banners other
+## players hold greyed.
 func open_pick(id: int, request: Dictionary) -> void:
 	_pick_id = id
 	_pick_request = request
@@ -204,7 +205,12 @@ func _answer_pick() -> void:
 	var id := _pick_id
 	_pick_id = -1
 	hide()
-	race_picked.emit(id, "%d,%d,%s" % [_race, _color, _leader.strip_edges()])
+	var pick := {"race": _race, "color": _color, "leader": _leader.strip_edges()}
+	if _custom:
+		# A custom race on the race's looks, as create_game sends it.
+		pick["custom"] = {"primary": (_picks.primary as Array).map(func(v): return int(v)), "government": int(_picks.government),
+			"specials": (_picks.specials as Array).map(func(v): return int(v)), "name": _custom_name.strip_edges()}
+	race_picked.emit(id, JSON.stringify(pick))
 
 
 func show_data(result: Dictionary) -> void:
@@ -555,9 +561,6 @@ func _build_race() -> void:
 			_show_race(detail))
 		_help(button, HELP_RACE + id)
 		list.add_child(button)
-	if _pick_id >= 0:
-		_show_race(detail)
-		return # WP6.8: stock races in a network pick
 	var custom := _race_button("CUSTOM RACE...")
 	_help(custom, HELP_RACE + 13)
 	custom.pressed.connect(func():

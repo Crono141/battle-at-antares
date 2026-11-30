@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/lobby.h"
 #include "antares/native.h"
 
 #include "antares/cosmetic_random.h"
@@ -170,9 +171,10 @@ namespace RACESEL {
     namespace {
         // WP6.8: the network race pick, natively: the frontend's new-game race and leader pages
         // (popup net_race_pick: the races and banners other players hold are greyed), answered
-        // "race,color,leader". The host decides as for the legacy screen: Request_Race (refused:
+        // {"race", "color", "leader", "custom"?} (a custom race on a race's looks). The host decides as for the legacy screen: Request_Race (refused:
         // KEN 72, pick again), then Request_Banner_Color (refused: KEN 0x69, the race kept). A
-        // stock race; the race's picks are converted as the legacy screen's Accept does.
+        // stock race's picks are converted as the legacy screen's Accept does; a custom race's
+        // picks become its traits as the custom screen's Accept does.
         // 1 picked, 0 cancelled (hotseat: Esc as the legacy screen), -1 no native frontend.
         int Native_Race_Pick(s_player* plr) {
             const bool network = MOX::game_type == 2 || MOX::game_type == 3;
@@ -201,12 +203,12 @@ namespace RACESEL {
                 }
                 int race = -1;
                 int color = -1;
-                int consumed = 0;
-                if (sscanf(answer.c_str(), "%d,%d,%n", &race, &color, &consumed) < 2 || race < 0 || race >= STOCK_RACE_COUNT ||
+                std::string leader;
+                std::string custom;
+                if (!antares::lobby::Parse_Race_Pick(answer, &race, &color, &leader, &custom) || race < 0 || race >= STOCK_RACE_COUNT ||
                     color < 0 || color >= MAX_PLAYERS) {
                     continue;
                 }
-                const std::string leader = consumed > 0 ? answer.substr((size_t)consumed) : std::string();
                 if (held_race != race) {
                     if (held_race >= 0 && network) {
                         Unrequest_Race((uint8_t)held_race);
@@ -222,6 +224,15 @@ namespace RACESEL {
                 struct_::Copy_Structure(plr->traits, race_specials[race], sizeof(plr->traits));
                 plr->race = (uint8_t)race;
                 strlcpy(plr->race_name, MOX::race_names[race], sizeof(plr->race_name));
+                if (!custom.empty()) {
+                    // A custom race on the race's looks (the legacy Racial_Option_Screen's Accept).
+                    const std::string refused = antares::lobby::Apply_Custom_Race(custom, plr);
+                    if (!refused.empty()) {
+                        strlcpy(message, refused.c_str(), sizeof(message));
+                        GENDRAW::Message_Box(message);
+                        continue;
+                    }
+                }
                 if (!leader.empty()) {
                     strlcpy(plr->name, leader.c_str(), sizeof(plr->name));
                 }
@@ -232,7 +243,7 @@ namespace RACESEL {
                 }
                 plr->color = (uint8_t)color;
                 color_flag[color] = 1;
-                for (int trait_idx = TRAIT_POP_GROWTH_BONUS; trait_idx < TRAIT_LOW_G_WORLD; ++trait_idx) {
+                for (int trait_idx = TRAIT_POP_GROWTH_BONUS; trait_idx < TRAIT_LOW_G_WORLD && custom.empty(); ++trait_idx) {
                     if (plr->traits[trait_idx] != 0) {
                         plr->traits[trait_idx] = raceopt::pick_rules.primary[trait_idx - 1][plr->traits[trait_idx] - 1].value;
                     }

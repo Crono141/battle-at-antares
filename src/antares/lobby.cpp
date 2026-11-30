@@ -679,3 +679,56 @@ namespace antares::commands::internal {
     }
 
 } // namespace antares::commands::internal
+
+namespace antares::lobby {
+    bool Parse_Race_Pick(const std::string& json, int* race, int* color, std::string* leader, std::string* custom_json) {
+        yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+        if (doc == nullptr) {
+            return false;
+        }
+        yyjson_val* root = yyjson_doc_get_root(doc);
+        bool ok = yyjson_is_obj(root) && yyjson_is_num(yyjson_obj_get(root, "race")) && yyjson_is_num(yyjson_obj_get(root, "color"));
+        if (ok) {
+            *race = (int)yyjson_get_num(yyjson_obj_get(root, "race"));
+            *color = (int)yyjson_get_num(yyjson_obj_get(root, "color"));
+            yyjson_val* name = yyjson_obj_get(root, "leader");
+            *leader = yyjson_is_str(name) ? yyjson_get_str(name) : "";
+            custom_json->clear();
+            yyjson_val* custom = yyjson_obj_get(root, "custom");
+            if (yyjson_is_obj(custom)) {
+                char* text = yyjson_val_write(custom, 0, nullptr);
+                if (text != nullptr) {
+                    *custom_json = text;
+                    free(text);
+                }
+            }
+        }
+        yyjson_doc_free(doc);
+        return ok;
+    }
+
+    std::string Apply_Custom_Race(const std::string& custom_json, s_player* player) {
+        yyjson_doc* doc = yyjson_read(custom_json.data(), custom_json.size(), 0);
+        if (doc == nullptr) {
+            return "bad custom race";
+        }
+        yyjson_mut_doc* result = yyjson_mut_doc_new(nullptr);
+        yyjson_mut_val* object = yyjson_mut_obj(result);
+        commands::s_out out(result, object);
+        yyjson_val* custom = yyjson_doc_get_root(doc);
+        std::string error;
+        if (!commands::internal::Apply_Custom_Picks(custom, out)) {
+            yyjson_mut_val* message = yyjson_mut_obj_get(object, "message");
+            error = yyjson_mut_is_str(message) ? yyjson_mut_get_str(message) : "The custom race can't be used.";
+        } else {
+            raceopt::Convert_Flags_To_Player(player);
+            yyjson_val* name = yyjson_obj_get(custom, "name");
+            if (yyjson_is_str(name) && yyjson_get_str(name)[0] != '\0') {
+                commands::internal::Copy_Name(yyjson_get_str(name), player->race_name, sizeof(player->race_name));
+            }
+        }
+        yyjson_mut_doc_free(result);
+        yyjson_doc_free(doc);
+        return error;
+    }
+} // namespace antares::lobby

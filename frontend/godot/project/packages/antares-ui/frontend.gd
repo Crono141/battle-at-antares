@@ -7760,7 +7760,7 @@ func _smoke_hotseat(shots: String) -> bool:
 	if shots != "":
 		await host.shot(shots + "/hotseat-native-setup.png")
 	_send({"verb": "net_setup_choose", "action": "add"})
-	if not await _smoke_net_pick_race(1, 1, "hotseat", shots): # Bulrathi, yellow
+	if not await _smoke_net_pick_race(1, 1, "hotseat", shots, -1, "Smokers"): # a custom race on the Bulrathi's looks, yellow
 		return false
 	await get_tree().create_timer(1.5).timeout
 	_send({"verb": "net_setup_choose", "action": "begin"})
@@ -8520,7 +8520,7 @@ func _smoke_key(keycode: Key, unicode: int) -> void:
 ## WP6.8: a network game's race pick in the native new-game pages (race, then leader and banner,
 ## ACCEPT). `try_first` >= 0: that race first (one another player holds: the host refuses it, the
 ## game says so and asks again).
-func _smoke_net_pick_race(race: int, color: int, tag: String, shots: String, try_first := -1) -> bool:
+func _smoke_net_pick_race(race: int, color: int, tag: String, shots: String, try_first := -1, custom_name := "") -> bool:
 	var refused := false
 	for attempt in (2 if try_first >= 0 else 1):
 		var picker: Control = null
@@ -8547,6 +8547,14 @@ func _smoke_net_pick_race(race: int, color: int, tag: String, shots: String, try
 		if shots != "" and attempt == 0:
 			await host.shot("%s/%s-race-pick.png" % [shots, tag])
 		picker._race = pick
+		if custom_name != "" and attempt == (1 if try_first >= 0 else 0):
+			# A custom race on the race's looks, with that race's own picks (valid by design).
+			picker._custom = true
+			picker._start_custom(picker._race_picks(pick), custom_name)
+			picker._rebuild()
+			await get_tree().create_timer(0.5).timeout
+			if shots != "":
+				await host.shot("%s/%s-custom-race.png" % [shots, tag])
 		picker._go_next() # to the leader page
 		await get_tree().create_timer(0.5).timeout
 		if picker._leader.strip_edges() == "":
