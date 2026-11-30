@@ -208,6 +208,7 @@ namespace antares::native {
     // WP6.8: one pass of a network setup wait as the native "net_setup" view (claimed): false when
     // the legacy screen should draw. The host's START NET GAME comes as net_setup_start.
     bool Net_Setup_Tick(const std::string& json);
+    bool Net_Setup_Shown(); // the frontend shows the net_setup view (the legacy screen needn't draw)
     void Net_Setup_Request_Start();
     bool Net_Setup_Take_Start();
     // The join list's choice (net_setup_choose: "join" with the game's index, or "cancel").

@@ -1433,6 +1433,10 @@ namespace antares::native {
         return true;
     }
 
+    bool Net_Setup_Shown() {
+        return Claimed_Kind(KIND_NET_SETUP);
+    }
+
     void Net_Setup_Request_Start() {
         s_net_setup_start = true;
     }

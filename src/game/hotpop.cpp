@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/native.h"
 
 namespace HOTPOP {
     int16_t hotseat_human_players;
@@ -101,6 +102,25 @@ namespace HOTPOP {
 
         do {
             input = fields::Get_Input();
+            {
+                // Antares (WP6.8): natively, the players added so far in the "net_setup" view,
+                // with ADD PLAYER, BEGIN GAME and CANCEL (net_setup_choose add | begin | cancel),
+                // each doing what the legacy button does.
+                std::string json = "{\"active\":true,\"stage\":\"hotseat\",\"text\":\"Players at this computer\",\"cancel\":true,\"hotseat\":[";
+                for (int16_t i = 0; i < HOTPOP::hotseat_human_players && i < MAX_PLAYERS; ++i) { // NUM_PLAYERS is set by Init_New_Game
+                    json += std::string(i ? "," : "") + "{\"name\":" + antares::native::Quote(MOX::player[i].name) + ",\"race\":" +
+                        antares::native::Quote(MOX::player[i].race_name) + ",\"color\":" + std::to_string((int)MOX::player[i].color) + "}";
+                }
+                json += "],\"can_add\":" + std::string(HOTPOP::hotseat_human_players < MOX::settings.number_of_players ? "true" : "false") + "}";
+                if (HOTPOP::hotseat_human_players > 0 && antares::native::Net_Setup_Tick(json)) {
+                    input = 0;
+                    std::string action;
+                    int32_t index = -1;
+                    if (antares::native::Net_Setup_Take_Action(&action, &index)) {
+                        input = action == "add" ? btn_join : action == "begin" ? btn_accept : action == "cancel" ? btn_cancel : 0;
+                    }
+                }
+            }
 
             if (HOTPOP::hotseat_human_players == 0) {
                 input = btn_join;
@@ -185,9 +205,11 @@ namespace HOTPOP {
                 return;
             }
 
-            video::Set_Page_Off();
-            HOTPOP::Draw_Hotseat_Screen();
-            RUSS::Mox_Sync_Update();
+            if (!antares::native::Net_Setup_Shown()) {
+                video::Set_Page_Off();
+                HOTPOP::Draw_Hotseat_Screen();
+                RUSS::Mox_Sync_Update();
+            }
 
         } while (true);
     }

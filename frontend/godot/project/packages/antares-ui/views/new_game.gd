@@ -193,6 +193,13 @@ func _color_taken(c: int) -> bool:
 	return _pick_id >= 0 and c < colors.size() and bool(colors[c])
 
 
+func _answer_cancel() -> void:
+	var id := _pick_id
+	_pick_id = -1
+	hide()
+	race_picked.emit(id, "cancel")
+
+
 func _answer_pick() -> void:
 	var id := _pick_id
 	_pick_id = -1
@@ -272,11 +279,12 @@ func _rebuild() -> void:
 	_next.text = "START GAME" if _step == "start" else ("ACCEPT" if _game_type != 0 and _pick_id < 0 else "NEXT")
 	if _pick_id >= 0 and _step == "leader":
 		_next.text = "ACCEPT"
-	_back.disabled = _pick_id >= 0 and _step == "race"
-	# WP6.8: a network game's pick can't leave the game from here.
-	_cancel.visible = _pick_id < 0
+	var can_cancel := bool(_pick_request.get("can_cancel", false))
+	_back.disabled = _pick_id >= 0 and _step == "race" and not can_cancel
+	# WP6.8: a network game's pick can't leave the game from here (hotseat: CANCEL drops the player).
+	_cancel.visible = _pick_id < 0 or can_cancel
 	if _title_label != null:
-		_title_label.text = "CHOOSE YOUR RACE" if _pick_id >= 0 else "NEW GAME"
+		_title_label.text = ("CHOOSE YOUR RACE" if _game_type != 1 else "NEXT PLAYER: CHOOSE YOUR RACE") if _pick_id >= 0 else "NEW GAME"
 	_scroll.scroll_vertical = 0
 
 
@@ -290,6 +298,8 @@ func _go_to(step: String) -> void:
 func _go_back() -> void:
 	_note.hide()
 	if _pick_id >= 0 and _step == "race":
+		if bool(_pick_request.get("can_cancel", false)):
+			_answer_cancel() # hotseat: this player isn't added (the legacy screen's Esc)
 		return # a network game's pick can't go back to the title
 	if _step == "galaxy":
 		_cancel_game()
@@ -337,6 +347,9 @@ func _go_next() -> void:
 
 func _cancel_game() -> void:
 	if _busy:
+		return
+	if _pick_id >= 0:
+		_answer_cancel()
 		return
 	_busy = true
 	command.emit({"verb": "cancel_new_game", "_reply_to": "_done"})

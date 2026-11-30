@@ -78,14 +78,44 @@ func show_state(st: Dictionary) -> void:
 	show()
 	move_to_front()
 	var game_name := str(st.get("game", ""))
-	_title.text = "NETWORK GAME" + (": " + game_name if game_name != "" else "")
+	_title.text = "HOTSEAT GAME" if str(st.get("stage", "")) == "hotseat" else "NETWORK GAME" + (": " + game_name if game_name != "" else "")
 	_text.text = str(st.get("text", ""))
 	_start.visible = bool(st.get("start", false))
 	_cancel.visible = bool(st.get("cancel", false))
 	var games: Array = st.get("games", [])
 	var players: Array = st.get("players", [])
-	var key := JSON.stringify([games, players, st.get("begin", false)])
-	if key != _games_key and not players.is_empty():
+	var hotseat: Array = st.get("hotseat", [])
+	var key := JSON.stringify([games, players, hotseat, st.get("begin", false), st.get("can_add", false)])
+	if key != _games_key and str(st.get("stage", "")) == "hotseat":
+		# The hotseat setup (HOTPOP::Hotseat_Screen): the players added, ADD PLAYER, BEGIN GAME.
+		_games_key = key
+		for child in _games.get_children():
+			_games.remove_child(child)
+			child.queue_free()
+		for p: Dictionary in hotseat:
+			var row := Label.new()
+			row.text = "%s, %s" % [str(p.get("name", "")), str(p.get("race", ""))]
+			row.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			row.add_theme_color_override("font_color", BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)])
+			_games.add_child(row)
+		var buttons := HBoxContainer.new()
+		buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+		buttons.add_theme_constant_override("separation", 12)
+		_games.add_child(buttons)
+		if bool(st.get("can_add", false)):
+			var add := Button.new()
+			add.text = "ADD PLAYER"
+			add.focus_mode = Control.FOCUS_NONE
+			add.custom_minimum_size = Vector2(180, 40)
+			add.pressed.connect(func(): command.emit({"verb": "net_setup_choose", "action": "add"}))
+			buttons.add_child(add)
+		var begin_game := Button.new()
+		begin_game.text = "BEGIN GAME"
+		begin_game.focus_mode = Control.FOCUS_NONE
+		begin_game.custom_minimum_size = Vector2(180, 40)
+		begin_game.pressed.connect(func(): command.emit({"verb": "net_setup_choose", "action": "begin"}))
+		buttons.add_child(begin_game)
+	elif key != _games_key and not players.is_empty():
 		# A loaded game's empires (Choose_Network_Plyrs_Screen): the ones not yet taken.
 		_games_key = key
 		for child in _games.get_children():

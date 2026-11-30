@@ -297,7 +297,7 @@ namespace antares::commands::internal {
                 args.Str("action", &action);
                 int64_t index = -1;
                 args.Int("index", &index);
-                if (action != "join" && action != "cancel" && action != "player" && action != "begin") {
+                if (action != "join" && action != "cancel" && action != "player" && action != "begin" && action != "add") {
                     out.Fail("bad_args", "action: join | player (index) | begin | cancel");
                     return;
                 }

@@ -173,7 +173,9 @@ namespace RACESEL {
         // "race,color,leader". The host decides as for the legacy screen: Request_Race (refused:
         // KEN 72, pick again), then Request_Banner_Color (refused: KEN 0x69, the race kept). A
         // stock race; the race's picks are converted as the legacy screen's Accept does.
-        bool Native_Net_Race_Pick(s_player* plr) {
+        // 1 picked, 0 cancelled (hotseat: Esc as the legacy screen), -1 no native frontend.
+        int Native_Race_Pick(s_player* plr) {
+            const bool network = MOX::game_type == 2 || MOX::game_type == 3;
             char message[100];
             int16_t held_race = -1; // granted by the host, not yet with a banner
             while (true) {
@@ -185,14 +187,17 @@ namespace RACESEL {
                 for (int i = 0; i < MAX_PLAYERS; ++i) {
                     fields += std::string(i ? "," : "") + (color_flag[i] != 0 ? "true" : "false");
                 }
-                fields += "],\"held_race\":" + std::to_string(held_race);
+                fields += "],\"held_race\":" + std::to_string(held_race) + ",\"can_cancel\":" + (network ? "false" : "true");
                 int32_t value = 0;
                 std::string answer;
                 if (!antares::native::Popup_Text("net_race_pick", "", fields, &value, &answer)) {
-                    if (held_race >= 0) {
+                    if (held_race >= 0 && network) {
                         Unrequest_Race((uint8_t)held_race);
                     }
-                    return false;
+                    return -1;
+                }
+                if (!network && answer == "cancel") {
+                    return 0; // hotseat: this player isn't added
                 }
                 int race = -1;
                 int color = -1;
@@ -203,11 +208,11 @@ namespace RACESEL {
                 }
                 const std::string leader = consumed > 0 ? answer.substr((size_t)consumed) : std::string();
                 if (held_race != race) {
-                    if (held_race >= 0) {
+                    if (held_race >= 0 && network) {
                         Unrequest_Race((uint8_t)held_race);
-                        held_race = -1;
                     }
-                    if (!NETSTART::Request_Race((uint8_t)race)) {
+                    held_race = -1;
+                    if (network ? !NETSTART::Request_Race((uint8_t)race) : race_flag[race] != 0) {
                         KEN::Ken_Get_Text_Message(72, message, sizeof(message));
                         GENDRAW::Message_Box(message);
                         continue;
@@ -220,7 +225,7 @@ namespace RACESEL {
                 if (!leader.empty()) {
                     strlcpy(plr->name, leader.c_str(), sizeof(plr->name));
                 }
-                if (!NETSTART::Request_Banner_Color((uint8_t)color)) {
+                if (network ? !NETSTART::Request_Banner_Color((uint8_t)color) : color_flag[color] != 0) {
                     KEN::Ken_Get_Text_Message(0x69, message, sizeof(message));
                     GENDRAW::Message_Box(message);
                     continue;
@@ -233,14 +238,17 @@ namespace RACESEL {
                     }
                 }
                 race_flag[race] = 1;
-                return true;
+                return 1;
             }
         }
     } // namespace
 
     int16_t Race_Selection_Screen(s_player* plr) {
-        if ((MOX::game_type == 2 || MOX::game_type == 3) && Native_Net_Race_Pick(plr)) {
-            return 1; // Antares (WP6.8)
+        if (MOX::game_type >= 1 && MOX::game_type <= 3) { // Antares (WP6.8): hotseat and network
+            const int picked = Native_Race_Pick(plr);
+            if (picked >= 0) {
+                return (int16_t)picked;
+            }
         }
         int16_t field_ids[14];
         int16_t hotkey_field;

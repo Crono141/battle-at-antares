@@ -7741,15 +7741,29 @@ func _smoke_hotseat(shots: String) -> bool:
 		print("smoke: hotseat: Accept did not hand over to the legacy hotseat setup")
 		return false
 	await get_tree().create_timer(3.0).timeout
-	# The legacy hotseat setup (640x480 game coordinates, mapped in the SDL build).
-	var clicks := [Vector2(412, 112), Vector2(320, 238), Vector2(137, 190), # Alkari, name, red
-		Vector2(316, 228), Vector2(412, 160), Vector2(320, 238), Vector2(260, 190), # add: Bulrathi, name, yellow
-		Vector2(316, 265)] # Begin Game
-	for i in clicks.size():
-		await host.click_game(clicks[i])
-		await get_tree().create_timer(1.5).timeout
-		if i < clicks.size() - 1:
-			_smoke_answer() # the ruler names; Begin's question is answered below
+	# WP6.8: the hotseat setup is native: the race pick (new-game pages), then the setup view's
+	# ADD PLAYER and BEGIN GAME.
+	if not await _smoke_net_pick_race(0, 0, "hotseat", shots): # Alkari, red
+		return false
+	var setup: Control = null
+	var waited_setup := 0.0
+	while waited_setup < 15.0:
+		setup = _views.get("net_setup")
+		if setup != null and setup.visible and str(setup.state.get("stage", "")) == "hotseat":
+			break
+		await get_tree().create_timer(0.25).timeout
+		waited_setup += 0.25
+	if setup == null or not setup.visible:
+		print("smoke: hotseat: no native hotseat setup")
+		return false
+	print("smoke: hotseat: native setup lists %s" % JSON.stringify(setup.state.get("hotseat", [])))
+	if shots != "":
+		await host.shot(shots + "/hotseat-native-setup.png")
+	_send({"verb": "net_setup_choose", "action": "add"})
+	if not await _smoke_net_pick_race(1, 1, "hotseat", shots): # Bulrathi, yellow
+		return false
+	await get_tree().create_timer(1.5).timeout
+	_send({"verb": "net_setup_choose", "action": "begin"})
 	# "Start the game with 2 human-controlled players and ...?" comes as a native confirm.
 	if not await _wait_overlay(20.0):
 		print("smoke: hotseat: no start question")
