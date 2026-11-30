@@ -1128,6 +1128,11 @@ func _view(scene_name: String) -> Control:
 					build.refresh_choices())
 		if view.has_signal("colony_shown"):
 			view.colony_shown.connect(_on_colony_shown)
+		if view.has_signal("designs_changed"):
+			view.designs_changed.connect(func():
+				var build: Control = _views.get("build_pane")
+				if build != null:
+					build.refresh_choices()) # an open build list shows the new designs
 		if view.has_signal("committed"):
 			view.committed.connect(func(): _view("colony_pane").refresh())
 		if view.has_signal("colony_chosen"):
