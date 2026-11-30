@@ -89,7 +89,8 @@ namespace antares::native {
             KIND_TODO = 64,
             KIND_COMBAT = 128,
             KIND_ANIMATE = 256,
-            KIND_NET_WAIT = 512 };
+            KIND_NET_WAIT = 512,
+            KIND_NET_SETUP = 1024 };
 
         uint32_t Kind_Bit(const std::string& kind) {
             return kind == "message" ? KIND_MESSAGE
@@ -102,6 +103,7 @@ namespace antares::native {
                 : kind == "combat"   ? KIND_COMBAT
                 : kind == "animate"  ? KIND_ANIMATE
                 : kind == "net_wait" ? KIND_NET_WAIT
+                : kind == "net_setup" ? KIND_NET_SETUP
                                      : 0;
         }
 
@@ -1373,6 +1375,49 @@ namespace antares::native {
         s_scene_live = false;
         Post_Snapshot_Json("scene_live", "{\"active\":false}");
         host::On_Publish();
+    }
+
+    // WP6.8: the network setup's waits as a native view ("net_setup" claimed): the legacy status
+    // screens (MULTPLAY's generic info screens, the host's waiting-for-joiners screen) call this
+    // instead of drawing. It ticks, runs commands (net_setup_start) and posts the "net_setup"
+    // snapshot; the frontend hides the view when the snapshots stop (the legacy loop is over).
+    namespace {
+        uint32_t s_net_setup_ticks = 0;
+        std::string s_net_setup_last;
+        std::atomic<bool> s_net_setup_start{false};
+    } // namespace
+
+    bool Net_Setup_Tick(const std::string& json) {
+        if (!Claimed_Kind(KIND_NET_SETUP)) {
+            return false;
+        }
+        Tick();
+        Serve_Sprites(5);
+        std::deque<s_command> commands;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            commands.swap(s_commands);
+        }
+        for (s_command& command : commands) {
+            std::string result = Run_Command(MOX::current_screen, command.id, command.json);
+            std::lock_guard<std::mutex> lock(s_mutex);
+            s_results.push_back(std::move(result));
+        }
+        if (json != s_net_setup_last || s_net_setup_ticks++ % 10 == 0) {
+            s_net_setup_last = json;
+            Post_Snapshot_Json("net_setup", json);
+            host::On_Publish();
+        }
+        SDL_Delay(10);
+        return true;
+    }
+
+    void Net_Setup_Request_Start() {
+        s_net_setup_start = true;
+    }
+
+    bool Net_Setup_Take_Start() {
+        return s_net_setup_start.exchange(false);
     }
 
     void Net_Wait_Begin() {

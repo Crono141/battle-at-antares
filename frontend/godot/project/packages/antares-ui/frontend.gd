@@ -17,7 +17,7 @@ extends Node
 ## WP3.13 (D30): the title screen, the new game and the Hall of Fame, over one backdrop (views/lobby).
 const LOBBY_SCREENS := [Screens.MAIN_MENU, Screens.NEW_GAME, Screens.HALL_OF_FAME, Screens.MULTI_PLAYER] # WP6.1b: the Multiplayer setup
 ## The request kinds its dialog answers; the rest ("choose") keep the legacy popup.
-@export var claimed_requests: PackedStringArray = ["message", "confirm", "warning", "text", "popup", "choose", "todo", "combat", "animate", "net_wait"]
+@export var claimed_requests: PackedStringArray = ["message", "confirm", "warning", "text", "popup", "choose", "todo", "combat", "animate", "net_wait", "net_setup"]
 ## Start with the native views on (Ctrl+G switches); `-- --smoke` without `--native` starts off.
 @export var start_native := true
 
@@ -1959,6 +1959,11 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 				if _scene_window._id < 0:
 					_scene_window.show_state(result)
 				_scene_window.show_listen(bool(result.get("listen", false)), String(result.get("chat_in", "")))
+		"net_setup":
+			# WP6.8: the network setup's waits (and the host's START NET GAME).
+			if bool(result.get("active", false)):
+				native_layer.modulate.a = 1.0
+			_view("net_setup").show_state(result)
 		"net_wait":
 			# WP6.5: the network next-turn wait, over the legacy frame behind it.
 			if bool(result.get("active", false)):
@@ -7993,7 +7998,7 @@ func _smoke_net_host(shots: String) -> bool:
 	await get_tree().create_timer(6.0).timeout
 	if shots != "":
 		game.get_frame_image().save_png(shots + "/net-host-joined.png")
-	await host.click_game(Vector2(315, 283)) # START NET GAME
+	await _smoke_net_start(shots)
 	await get_tree().create_timer(6.0).timeout
 	await host.click_game(Vector2(412, 112)) # Alkari
 	if not await _wait_overlay(20.0):
@@ -8145,7 +8150,7 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 			return false
 		await get_tree().create_timer(8.0).timeout
 		shot.call("joined")
-		await host.click_game(Vector2(315, 283)) # START NET GAME
+		await _smoke_net_start(shots)
 		mark.call("started")
 	else:
 		if not await _wait_file(sync + "/hosting", 180.0):
@@ -8493,6 +8498,28 @@ func _smoke_key(keycode: Key, unicode: int) -> void:
 		key.pressed = pressed
 		Input.parse_input_event(key)
 		await get_tree().create_timer(0.1).timeout
+
+
+## WP6.8: the host's START NET GAME: the native setup view's button (the legacy one at (315, 283)
+## when the view isn't up). Prints what the view showed.
+func _smoke_net_start(shots: String) -> bool:
+	var view: Control = null
+	var waited := 0.0
+	while waited < 5.0:
+		view = _views.get("net_setup")
+		if view != null and view.visible and view._start.visible:
+			break
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	if view != null and view.visible and view._start.visible:
+		print("smoke: net-setup: native view '%s' / '%s', START NET GAME" % [view._title.text, view._text.text])
+		if shots != "":
+			await host.shot(shots + "/net-setup-start.png")
+		view._start.pressed.emit()
+		return true
+	print("smoke: net-setup: no native setup view; the legacy START NET GAME")
+	await host.click_game(Vector2(315, 283))
+	return false
 
 
 ## WP6.5: waits for the network game's native galaxy with nothing asked over it, answering the

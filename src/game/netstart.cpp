@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/native.h"
 
 #include "config/config_loader.h"
 #include "config/config_snapshot.h"
@@ -285,6 +286,7 @@ namespace NETSTART {
     }
 
     uint8_t __cdecl Start_Net_Screen() {
+        (void)antares::native::Net_Setup_Take_Start(); // Antares (WP6.8): no START from before
         if (!Network_Lua_Is_Available()) {
             return 0;
         }
@@ -335,6 +337,9 @@ namespace NETSTART {
 
             while (true) {
                 int32_t input = fields::Get_Input();
+                if (antares::native::Net_Setup_Take_Start()) {
+                    input = 1; // Antares (WP6.8): the native view's START NET GAME
+                }
                 MULTPLAY::Draw_Wait_For_New_Joiners_Screen();
                 RUSS::Mox_Sync_Update();
 
@@ -573,6 +578,7 @@ namespace NETSTART {
     }
 
     uint8_t __cdecl Load_Net_Screen() {
+        (void)antares::native::Net_Setup_Take_Start(); // Antares (WP6.8): no START from before
         if (!Network_Lua_Is_Available()) {
             return 0;
         }
@@ -685,7 +691,8 @@ namespace NETSTART {
                     payload.begin_state = 1;
                 } else {
                     if (netcode::Net_Get_Users(nullptr) == connected_count) {
-                        if (fields::Get_Input() == MOX::mp_screen->field_id_begin) {
+                        if (fields::Get_Input() == MOX::mp_screen->field_id_begin ||
+                            antares::native::Net_Setup_Take_Start()) { // Antares (WP6.8): the native START
                             if (NETMOX::net.num_connected_players > connected_count) {
                                 payload.begin_state = (int16_t)(uint8_t)GENDRAW::Confirmation_Box(really_begin_game_with_unused_slots_msg);
                             } else {

@@ -3,6 +3,7 @@
 #include "antares/commands_internal.h"
 #include "antares/identity.h"
 #include "antares/lobby.h"
+#include "antares/native.h"
 
 #include <string>
 
@@ -285,6 +286,11 @@ namespace antares::commands::internal {
             "text: a chat line to the other players (the next-turn wait)", Net_Chat});
         table->push_back({"dev_audience_request", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
             "player: an audience request from that human arrives (ANTARES_DEV=1; tests)", Dev_Audience_Request});
+        table->push_back({"net_setup_start", e_kind::command, ANY_SCREEN, 0,
+            "the host's START NET GAME while players join (WP6.8)", [](int16_t, const s_args&, s_out& out) {
+                antares::native::Net_Setup_Request_Start();
+                out.Bool("queued", true);
+            }});
         table->push_back({"dip_listen", e_kind::command, ANY_SCREEN, 0,
             "action: goodbye | chat; text (chat): while the other human talks in a network audience", Dip_Listen});
         table->push_back({"mp_setup", e_kind::query, ANY_SCREEN, 1, "", Query_Mp_Setup});

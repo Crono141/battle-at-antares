@@ -203,6 +203,11 @@ namespace antares::native {
     // commands, posts `json` as the "scene_live" snapshot. Scene_Live_End: {"active": false}.
     void Scene_Live_Tick(const std::string& json);
     void Scene_Live_End();
+    // WP6.8: one pass of a network setup wait as the native "net_setup" view (claimed): false when
+    // the legacy screen should draw. The host's START NET GAME comes as net_setup_start.
+    bool Net_Setup_Tick(const std::string& json);
+    void Net_Setup_Request_Start();
+    bool Net_Setup_Take_Start();
     void Net_Wait_End();
     // WP6.1: popups that open a scene window over the galaxy (research room, GNN): single player.
     bool Scenes_Native();

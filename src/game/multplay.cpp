@@ -877,7 +877,27 @@ namespace MULTPLAY {
         MOX::mp_screen->player_field_ids[1] = hidden_field_id;
     }
 
+    namespace {
+        // WP6.8: what each legacy status picture says (MULTIGM.LBX: the text is in the art).
+        const char* Net_Info_Text(int16_t entry) {
+            switch (entry) {
+                case 25: return "Initializing the network";
+                case 0x17: return "Joining the network game";
+                case 0x18: return "Waiting for the other players to choose their races";
+                case 0x1E: return "Generating the galaxy";
+                case 0x1F: return "Receiving the game";
+                default: return "Waiting for the network";
+            }
+        }
+    } // namespace
+
     void __cdecl Draw_Generic_Net_Info_Screen() {
+        // Antares (WP6.8): natively, the status as the "net_setup" view.
+        if (MOX::mp_screen != nullptr &&
+            antares::native::Net_Setup_Tick(std::string("{\"active\":true,\"stage\":") + std::to_string((int)MOX::mp_screen->lbx_entry_num) +
+                ",\"text\":" + antares::native::Quote(Net_Info_Text(MOX::mp_screen->lbx_entry_num)) + "}")) {
+            return;
+        }
         video::Set_Page_Off();
 
         if (ERIC::Get_Fade_Percent() > 0) {
@@ -1692,6 +1712,16 @@ namespace MULTPLAY {
     void __cdecl Draw_Wait_For_New_Joiners_Screen() {
         s_colors font_colors;
         char buffer[80];
+        {
+            // Antares (WP6.8): natively, the joiners' count and START NET GAME (net_setup_start).
+            const int16_t users = (int16_t)netcode::Net_Get_Users(nullptr);
+            snprintf(buffer, sizeof(buffer), HAROLD::H_Message(users == 1 ? 0xF9 : 0xFA), (int)users);
+            if (antares::native::Net_Setup_Tick(std::string("{\"active\":true,\"stage\":\"joiners\",\"text\":") +
+                    antares::native::Quote(buffer) + ",\"users\":" + std::to_string((int)users) + ",\"game\":" +
+                    antares::native::Quote(NETMOX::net.cur_game_name) + ",\"start\":true}")) {
+                return;
+            }
+        }
 
         video::Set_Page_Off();
         graphics::Fill(0, 0, 639 /* 0x27f */, 479 /* 0x1df */, 0);
