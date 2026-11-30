@@ -206,6 +206,21 @@ namespace antares::todo {
                     ++builds;
                 }
             }
+            // Play-test 2026-11-29 (owner): another human's audience request answered WAIT (still in
+            // the network's waiting mask) is listed, read live; picking it asks ACCEPT or IGNORE
+            // (todo_audience). News: it doesn't hold the turn.
+            if (MOX::game_type == 2 || MOX::game_type == 3) {
+                const uint8_t waiting = NETMOX::Humans_Requesting_Diplomacy();
+                for (int16_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
+                    if (p == MOX::PLAYER_NUM || ((waiting >> p) & 1) == 0) {
+                        continue;
+                    }
+                    const std::string who = commands::internal::Utf8(MOX::player[p].name, sizeof(MOX::player[p].name)) + " (" +
+                        commands::internal::Utf8(MOX::player[p].race_name, sizeof(MOX::player[p].race_name)) + ")";
+                    Write_Item(list, "audience", who + " requests an audience", -1, -1, true, false, &open, &item);
+                    item.Int("player", p);
+                }
+            }
             for (size_t i = 0; i < s_items.size(); ++i) {
                 const s_item& it = s_items[i];
                 const bool resolved = Resolved(it);
@@ -489,6 +504,39 @@ namespace antares::todo {
 
         // The leader's offer, as the reports chain would have shown it (the native leader_hire
         // popup and REPORT::Has_Officer_For_Hire's rules).
+        // The audience to-do entry picked: ACCEPT or IGNORE in a popup, through the calls the
+        // request box makes (MAINSCR::Check_For_Diplomacy_Request); ACCEPT opens the audience.
+        void Todo_Audience(int16_t, const s_args& args, s_out& out) {
+            int64_t p = -1;
+            if (!args.Int("player", &p) || p < 0 || p >= MOX::NUM_PLAYERS || p == MOX::PLAYER_NUM ||
+                (MOX::game_type != 2 && MOX::game_type != 3) || ((NETMOX::Humans_Requesting_Diplomacy() >> p) & 1) == 0) {
+                out.Fail("refused", "no audience request from that player is waiting");
+                return;
+            }
+            const std::string who = commands::internal::Utf8(MOX::player[p].name, sizeof(MOX::player[p].name)) + " (" +
+                commands::internal::Utf8(MOX::player[p].race_name, sizeof(MOX::player[p].race_name)) + ")";
+            const std::string text = who + " requests an audience.";
+            const std::string fields = "\"title\":\"AUDIENCE\",\"player\":" + std::to_string(p) + ",\"color\":" +
+                std::to_string((int)MOX::player[p].color) + ",\"buttons\":[\"ACCEPT\",\"IGNORE\"]";
+            int32_t answer = -1;
+            if (!native::Popup("audience_reply", text.c_str(), fields, &answer)) {
+                out.Fail("refused", "no native popups");
+                return;
+            }
+            if (answer == 0) {
+                MOX2::action_func_t saved_auto = nullptr;
+                MOX2::Get_Auto_Function(&saved_auto);
+                NETMOX::Accept_Diplomacy_Request((int)p);
+                MOX2::Put_Auto_Function(&saved_auto);
+                out.Str("answer", "accept");
+            } else if (answer == 1) {
+                NETMOX::Refuse_Diplomacy_Request((int)p);
+                out.Str("answer", "ignore");
+            } else {
+                out.Str("answer", "none");
+            }
+        }
+
         void Todo_Hire(int16_t, const s_args&, s_out& out) {
             if (!commands::internal::Have_Game(out)) {
                 return;
@@ -564,6 +612,8 @@ namespace antares::commands::internal {
         table->push_back({"todo_level", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "item", todo::Todo_Level});
         table->push_back({"todo_system", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "item", todo::Todo_System});
         table->push_back({"todo_hire", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "", todo::Todo_Hire});
+        table->push_back({"todo_audience", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
+            "player: the human whose waiting audience request is answered (ACCEPT / IGNORE popup)", todo::Todo_Audience});
         table->push_back({"todo_colonize", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "star", todo::Todo_Colonize});
     }
 } // namespace antares::commands::internal

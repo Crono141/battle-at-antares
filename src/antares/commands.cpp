@@ -271,6 +271,13 @@ namespace antares::commands {
                 out.Fail("bad_args", "to: \"main_menu\", \"title\" or \"desktop\"");
                 return;
             }
+            // Play-test 2026-11-29: the legacy GAME menu has no NEW GAME in a network game
+            // (loadsave.cpp: LOAD and NEW only in game types 0 and 1); Quit and Title leave the
+            // session properly below.
+            if (to == "main_menu" && (MOX::game_type == 2 || MOX::game_type == 3)) {
+                out.Fail("refused", Utf8(HAROLD::H_Message(0x20), 200));
+                return;
+            }
             char text[200];
             if (to == "title") {
                 // RETURN TO TITLE (WP3.13, owner 2026-11-27): ours, so its question is too.
@@ -451,6 +458,8 @@ namespace antares::commands {
             };
             s_out done = out.Add_List("players_done");
             s_out asking = out.Add_List("audience_requests");
+            // Play-test 2026-11-29 (owner): the bar's turn pips: every other human, done or not.
+            s_out turn = out.Add_List("players_turn");
             const bool network = MOX::game_type == 2 || MOX::game_type == 3;
             const uint8_t asking_mask = network ? NETMOX::Humans_Requesting_Diplomacy() : 0;
             for (int16_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
@@ -461,6 +470,14 @@ namespace antares::commands {
                     : network ? NETMOX::net.players_hit_next_turn[p] != 0 : false;
                 if (is_done) {
                     person(done, p);
+                }
+                if ((MOX::game_type == 1 || network) && MOX::player[p].objectives == PLAYER_OBJECTIVE_HUMAN && MOX::player[p].eliminated == 0) {
+                    s_out item = turn.Append_Object();
+                    item.Int("player", p);
+                    item.Str("name", Utf8(MOX::player[p].name, sizeof(MOX::player[p].name)));
+                    item.Str("race", Utf8(MOX::player[p].race_name, sizeof(MOX::player[p].race_name)));
+                    item.Int("color", MOX::player[p].color);
+                    item.Bool("done", is_done);
                 }
                 if ((asking_mask >> p) & 1) {
                     person(asking, p);

@@ -56,12 +56,21 @@ FILE* fopen_case(const char* path, const char* mode) {
     if (it == TEST_SAVE::slots.end() || mode[0] != 'r') {
         return nullptr;
     }
+    // As a save starts (play-test 2026-11-29: the first field is the save format, 0xE1; the game
+    // type is the byte at 0x2D, FILEDEF::Get_Game_Type_From_Saved_Game).
     FILE* file = tmpfile();
     char description[sizeof(MOX::save_game_description[0].description)] = {};
     strlcpy(description, it->second.description.c_str(), sizeof(description));
-    fwrite(&it->second.type, sizeof(int32_t), 1, file);
+    const uint32_t format = 0xE1;
+    fwrite(&format, sizeof(format), 1, file);
     fwrite(description, sizeof(description), 1, file);
     fwrite(&it->second.stardate, sizeof(int32_t), 1, file);
+    while (ftell(file) < 0x2D) {
+        fputc(0, file);
+    }
+    const int8_t game_type = (int8_t)it->second.type;
+    fseek(file, 0x2D, SEEK_SET);
+    fwrite(&game_type, 1, 1, file);
     rewind(file);
     return file;
 }
@@ -69,12 +78,27 @@ FILE* fopen_case(const char* path, const char* mode) {
 namespace LOADSAVE {
     uint8_t loaded_new_game = 0;
     bool __cdecl Is_Valid_Game_Type(uint32_t type) {
-        return type <= 3;
+        return type == 0xE0 || type == 0xE1; // as the game's (loadsave.cpp)
     }
     void __cdecl Save_Session_Related_Settings() {}
 } // namespace LOADSAVE
 
 namespace FILEDEF {
+    // As the game's (filedef.cpp): the byte at 0x2D of SAVE<n+1>.GAM.
+    int8_t __cdecl Get_Game_Type_From_Saved_Game(int16_t save_slot) {
+        int8_t game_type = -1;
+        char name[16];
+        snprintf(name, sizeof(name), "SAVE%d.GAM", save_slot + 1);
+        FILE* file = fopen_case(name, "rb");
+        if (file != nullptr) {
+            if (fseek(file, 0x2D, SEEK_SET) != 0 || fread(&game_type, 1, 1, file) != 1) {
+                game_type = -1;
+            }
+            fclose(file);
+        }
+        return game_type;
+    }
+
     bool __cdecl Save_Game(int16_t slot) { // bool since Redone 450575dd
         ++TEST_SAVE::saves;
         TEST_SAVE::last_slot = slot;

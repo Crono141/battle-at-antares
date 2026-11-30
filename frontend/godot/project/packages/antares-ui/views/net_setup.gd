@@ -28,7 +28,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.03, 0.05)
+	shade.color = Color(0.0, 0.0, 0.0, 0.25) # the animated title shows through (play-test 2026-11-29)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
@@ -172,7 +172,10 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_since += delta
-	if _since > 1.5: # the legacy loop is over: the next screen takes it from here
+	# The legacy loop is over: the next screen takes it from here. 8 s, not less: generating the
+	# galaxy is one long call without ticks (play-test 2026-11-29: the legacy "generating" picture
+	# showed when this was 1.5 s); a native screen coming up closes the view at once (frontend).
+	if _since > 8.0:
 		close()
 
 

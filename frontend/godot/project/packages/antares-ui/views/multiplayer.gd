@@ -113,43 +113,26 @@ func _rebuild() -> void:
 
 
 func _build_choices() -> void:
+	# Play-test 2026-11-29 (owner): the connections and the game's actions in two frames of their own,
+	# as the new game's pages, their buttons one size and in line, row for row.
 	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24)
 	_body.add_child(row)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 8)
-	row.add_child(left)
-	var heading := Label.new()
-	heading.theme_type_variation = &"Name"
-	heading.text = "Connection"
-	left.add_child(heading)
+	var left := _column("CONNECTION")
+	row.add_child(_framed(left))
 	var group := ButtonGroup.new()
 	for item: Array in CONNECTIONS:
-		var choice := Button.new()
-		choice.text = item[1]
+		var choice := _button(item[1], func(): pass)
 		choice.toggle_mode = true
 		choice.button_group = group
-		choice.focus_mode = Control.FOCUS_NONE
-		choice.custom_minimum_size = Vector2(220, 40)
 		choice.button_pressed = item[0] == _connection
 		choice.tooltip_text = item[2]
 		var key: String = item[0]
 		choice.pressed.connect(func(): _select(key))
 		left.add_child(choice)
-	var about := Label.new()
-	about.autowrap_mode = TextServer.AUTOWRAP_WORD
-	about.custom_minimum_size.x = 220
-	for item: Array in CONNECTIONS:
-		if item[0] == _connection:
-			about.text = item[2]
-	if _connection == "online":
-		about.text += "\n" + ("Router: %s" % str(_setup.get("router", "")) if _setup.get("router_configured", false) \
-			else "No router is set yet: online play is off until one is.")
-	left.add_child(about)
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 8)
-	row.add_child(right)
+	var right := _column("GAME")
+	row.add_child(_framed(right))
 	var start := _button("START NEW GAME", func(): _choose("start"))
 	right.add_child(start)
 	var load := _button("LOAD GAME", _open_load)
@@ -159,6 +142,38 @@ func _build_choices() -> void:
 	var join := _button("JOIN GAME", func(): _choose("join"))
 	join.disabled = _connection == "hotseat"
 	right.add_child(join)
+	# What the chosen connection means, under both frames.
+	var about := Label.new()
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD
+	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	about.custom_minimum_size.x = 2 * 220 + 24 + 2 * 24
+	for item: Array in CONNECTIONS:
+		if item[0] == _connection:
+			about.text = item[2]
+	if _connection == "online":
+		about.text += "\n" + ("Router: %s" % str(_setup.get("router", "")) if _setup.get("router_configured", false) \
+			else "No router is set yet: online play is off until one is.")
+	_body.add_child(about)
+
+
+## A frame's column: its heading, then its buttons (each _button's size).
+func _column(heading_text: String) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	var heading := Label.new()
+	heading.theme_type_variation = &"Name"
+	heading.text = heading_text
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(heading)
+	return column
+
+
+## As the new game's pages: a sub-frame ("Row" panel) round a group.
+func _framed(content: Control) -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.theme_type_variation = &"Row"
+	frame.add_child(content)
+	return frame
 
 
 func _select(connection: String) -> void:

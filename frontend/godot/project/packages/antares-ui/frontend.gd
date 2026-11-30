@@ -66,6 +66,7 @@ const REVEAL_TIME := 0.25
 var _revealing := false
 var _revealed := false
 var _have_empire := false
+var _game_type := 0 # the empire query's game type (0 single, 1 hotseat, 2 LAN, 3 online)
 ## The game screens whose legacy frame is only the galaxy: a question from one shows over the
 ## native galaxy instead.
 # 35: scrapping freighters; 30, 31, 33, 34: colonising, outposts, the colony landing, unloading
@@ -436,6 +437,14 @@ func _on_native_screen(screen: int) -> void:
 		held = false
 		_forget_player_views()
 	native_screen = screen
+	# Play-test 2026-11-29: the network waits' views end with the session or the setup: a title,
+	# lobby or galaxy screen closes them (a lost session skipped the wait's end, and the dead
+	# game's chat stayed over the title).
+	if screen != Screens.LEGACY:
+		for net_view: String in ["net_wait", "net_setup"]:
+			var v: Control = _views.get(net_view)
+			if v != null and v.visible:
+				v.close()
 	var in_galaxy := screen == Screens.MAIN or (screen != Screens.LEGACY and _galaxy_behind)
 	legacy.visible = not in_galaxy and screen == Screens.LEGACY and not _in_battle()
 	galaxy.visible = in_galaxy
@@ -640,6 +649,23 @@ func _show_lobby(screen: int) -> void:
 		new_game.hide()
 		hall.hide()
 		mp_setup.hide()
+
+
+## Play-test 2026-11-29 (owner): the network setup's waits over the animated title in its border,
+## as the Multiplayer screen (the title's backdrop, its panel away), not a black screen.
+func _net_setup_backdrop(on: bool) -> void:
+	var lobby: Control = _views.get("lobby") if not on else _view("lobby")
+	if lobby == null:
+		return
+	if on:
+		if lobby.visible and lobby.screen == Screens.MULTI_PLAYER:
+			return
+		native_layer.move_child(lobby, 0) # under the setup view
+		galaxy.hide()
+		lobby.show_screen(Screens.MULTI_PLAYER) # the backdrop without the title's panel
+	elif lobby.visible and not native_screen in LOBBY_SCREENS:
+		lobby.leave()
+		lobby.hide()
 
 
 ## The title's OPTIONS (owner, 2026-11-27): the galaxy's options flyout, without its map rows.
@@ -1533,6 +1559,9 @@ func _on_todo_item(item: Dictionary) -> void:
 					_on_colony_chosen(colony))
 		"hire":
 			_send({"verb": "todo_hire"})
+		"audience":
+			# Play-test 2026-11-29 (owner): a waiting audience request; the game asks ACCEPT / IGNORE.
+			_send({"verb": "todo_audience", "player": int(item.get("player", -1))})
 		"summary":
 			_send({"verb": "todo_read", "item": int(item.item)})
 			_send({"verb": "open", "screen": Screens.TURN_SUMMARY})
@@ -1846,6 +1875,7 @@ func _on_view_action(action_name: String) -> void:
 			else:
 				_bring_up(game_menu)
 				var bar := _view("galaxy_bar")
+				game_menu.set_network(_game_type == 2 or _game_type == 3) # play-test: no LOAD / NEW GAME then
 				game_menu.open_at(bar.game_button.get_global_rect().position.x)
 				bar.show_game_menu(true)
 		"merge_relocations":
@@ -1860,6 +1890,12 @@ func _on_view_action(action_name: String) -> void:
 
 
 func _on_view_closed(scene_name: String) -> void:
+	# The network waits hid the legacy view (its pointer image): back when a legacy screen is still
+	# up (a fallback screen after them).
+	if scene_name == "net_setup":
+		_net_setup_backdrop(false)
+	if scene_name in ["net_wait", "net_setup"] and native_screen == Screens.LEGACY and not _in_battle():
+		legacy.show()
 	if scene_name == "system_pane":
 		galaxy._log("system pane closed: keep camera %s, colonies return %s" % [_keep_camera, _colonies_return])
 		_panel_star = -1 # first: the colony pane's closing doesn't re-frame a closing system
@@ -1963,11 +1999,16 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 			# WP6.8: the network setup's waits (and the host's START NET GAME).
 			if bool(result.get("active", false)):
 				native_layer.modulate.a = 1.0
+				legacy.hide() # its pointer image (the multiplayer palette's) would replace the system's
+				_net_setup_backdrop(true)
 			_view("net_setup").show_state(result)
 		"net_wait":
 			# WP6.5: the network next-turn wait, over the legacy frame behind it.
 			if bool(result.get("active", false)):
 				native_layer.modulate.a = 1.0
+				# Play-test 2026-11-29: the legacy view hides under it, as under a battle: its pointer
+				# image (drawn with the wait screen's palette) came out colour-inverted.
+				legacy.hide()
 			_view("net_wait").show_state(result)
 		"combat":
 			# WP6.6: a network game's battles come in the middle of the next-turn wait; the battle's
@@ -1992,6 +2033,7 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 				if side_view != null and side_view.visible:
 					side_view.refresh()
 			_have_empire = _have_empire or result.get("ok", false)
+			_game_type = int(result.get("game_type", _game_type))
 			_race_id = int(result.get("race_id", -1))
 			_view("system_pane").race_id = _race_id
 		"galaxy":
@@ -7823,9 +7865,16 @@ func _smoke_hotseat(shots: String) -> bool:
 			return false
 		# WP6.5: the bar's lights: the player who already ended this turn.
 		var done_names: Array = (empire.get("players_done", []) as Array).map(func(p: Dictionary) -> String: return String(p.get("race", "")))
+		# Play-test 2026-11-29: the turn pips: every other human, bright when done, outside TURN.
+		await get_tree().process_frame
 		var lights: Control = _view("galaxy_bar").get_node("Row/Lights")
-		print("smoke: hotseat: done players %s, lights shown %s (%d)" % [done_names, lights.visible, lights.get_child_count()])
-		if turn_player == 1 and (done_names.size() != 1 or not lights.visible):
+		var pips: Array = lights.pips.map(func(p: Dictionary) -> String: return "%s%s" % [p.get("race", ""), " (done)" if p.get("done", false) else ""])
+		var turn_button: Control = _view("galaxy_bar").get_node("Row/Turn")
+		print("smoke: hotseat: done players %s, turn pips %s, shown %s, %.0fx%.0f, right of TURN %s" % [done_names, pips, lights.visible,
+			lights.size.x, lights.size.y, lights.get_index() > turn_button.get_index()])
+		if not lights.visible or pips.size() != 1 or lights.get_index() < turn_button.get_index():
+			return false
+		if turn_player == 1 and (done_names.size() != 1 or not String(pips[0]).ends_with("(done)")):
 			return false
 		# End the turn (to-do items first: the turn waits for them).
 		if not await _smoke_clear_todo():
@@ -8025,7 +8074,28 @@ func _smoke_net_host(shots: String) -> bool:
 	if not await _smoke_net_pick_race(0, 0, "net-host", shots): # Alkari, red
 		return false
 	mark.call("race")
-	if not await _wait_file(sync + "/picked", 120.0):
+	# Play-test 2026-11-29 (items 3-4): from here to the galaxy no legacy screen should show
+	# (waiting for the races, generating, sending). Sampled while the joiner picks.
+	var legacy_seen := 0
+	var sampled := 0
+	var waited_pick := 0.0
+	while not FileAccess.file_exists(sync + "/picked") and waited_pick < 120.0:
+		await get_tree().create_timer(0.25).timeout
+		waited_pick += 0.25
+		sampled += 1
+		if _legacy_bare():
+			legacy_seen += 1
+	var after := 0.0
+	while after < 20.0 and native_screen != Screens.MAIN:
+		await get_tree().create_timer(0.25).timeout
+		after += 0.25
+		sampled += 1
+		if _legacy_bare():
+			legacy_seen += 1
+		if overlay.visible:
+			_smoke_answer()
+	print("smoke: net-host: legacy screen bare in %d of %d samples between the race pick and the galaxy" % [legacy_seen, sampled])
+	if not FileAccess.file_exists(sync + "/picked"):
 		print("smoke: net-host: the joiner never picked")
 		return false
 	if not await _wait_net_galaxy(180.0):
@@ -8103,7 +8173,33 @@ func _smoke_net_audience(shots: String) -> bool:
 		waited, text, back, asking, lights.visible])
 	if shots != "":
 		await host.shot(shots + "/net-audience-back.png")
-	return asked and back and asking == [0] and lights.visible
+	# Play-test 2026-11-29: the waiting request is a to-do entry; picking it asks ACCEPT / IGNORE.
+	# (Left unanswered here: the dev request has no host behind it to accept or refuse.)
+	var todo: Dictionary = await _query("todo")
+	var entry := {}
+	for it: Dictionary in todo.get("items", []):
+		if String(it.get("kind", "")) == "audience":
+			entry = it
+	var popup_shown := false
+	if not entry.is_empty():
+		var reply := {}
+		_send({"verb": "todo_audience", "player": int(entry.get("player", -1))}, func(r: Dictionary): reply["r"] = r)
+		var w := 0.0
+		while w < 10.0:
+			await get_tree().create_timer(0.25).timeout
+			w += 0.25
+			var d: Control = _views.get("dialog")
+			if overlay.visible and d != null and d.visible and String(d.popup_name) == "audience_reply":
+				popup_shown = true
+				print("smoke: net-audience: to-do popup '%s' %s" % [String(d.get_node("Fit/Box/Text").text), d._popup_buttons.get_children().map(func(b: Button) -> String: return b.text)])
+				d._answer(-1)
+				break
+		w = 0.0
+		while not reply.has("r") and w < 5.0:
+			await get_tree().create_timer(0.25).timeout
+			w += 0.25
+	print("smoke: net-audience: to-do entry '%s', its popup shown %s" % [str(entry.get("text", "")), popup_shown])
+	return asked and back and asking == [0] and lights.visible and not entry.is_empty() and popup_shown
 
 ## `--make-battle-save=SLOT` (WP6.6; the SAVE10 fixture, ANTARES_DEV=1): the save's Fortuna battle
 ## between two humans (dev_hotseat, as `--hotseat-battle`), saved to SLOT for a network load.
@@ -8595,6 +8691,17 @@ func _smoke_net_pick_empire(player: int, shots: String, tag: String, legacy_row:
 	print("smoke: net-setup: %s: no native empire list; the legacy row" % tag)
 	await host.click_game(legacy_row)
 	return false
+
+
+## Play-test 2026-11-29: a legacy screen showing with nothing native over it (setup waits).
+func _legacy_bare() -> bool:
+	if native_screen != Screens.LEGACY or not legacy.visible or overlay.visible:
+		return false
+	for name: String in ["net_setup", "net_wait", "new_game"]:
+		var v: Control = _views.get(name)
+		if v != null and v.visible:
+			return false
+	return true
 
 
 ## WP6.8: joins the first game found: the native join list's first button (the legacy list's

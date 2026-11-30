@@ -95,7 +95,11 @@ namespace antares::commands::internal {
                 s_out item = list.Append_Object();
                 item.Int("slot", slot);
                 // As Check_For_Saved_Games: empty, bad, or a network game (not loadable here).
-                const bool network = header.valid && (header.type == 2 || header.type == 3);
+                // The game type is the byte at 0x2D (FILEDEF), not the header's first field (the
+                // save format, 0xE0/0xE1): the multiplayer Load list was always empty (play-test
+                // 2026-11-29).
+                const int8_t game_type = header.valid ? FILEDEF::Get_Game_Type_From_Saved_Game(slot) : (int8_t)-1;
+                const bool network = header.valid && (game_type == 2 || game_type == 3);
                 item.Str("state", !header.exists ? "empty" : (!header.valid ? "bad" : (network ? "network" : "ok")));
                 if (header.valid) {
                     std::string description = header.description;
@@ -107,7 +111,7 @@ namespace antares::commands::internal {
                     item.Str("description", description);
                     item.Int("stardate", header.stardate);
                     item.Str("date", File_Date(slot)); // the file exists: its time stamp
-                    item.Int("type", header.type); // WP6.1b: the game type (multiplayer saves are 1-3)
+                    item.Int("type", game_type); // WP6.1b: the game type (multiplayer saves are 1-3)
                 }
             }
         }
@@ -159,8 +163,15 @@ namespace antares::commands::internal {
             if (!Slot_Arg(args, &slot, out)) {
                 return;
             }
+            // Play-test 2026-11-29: the legacy GAME menu has no LOAD in a network game
+            // (loadsave.cpp: LOAD and NEW only in game types 0 and 1).
+            if (MOX::game_type == 2 || MOX::game_type == 3) {
+                out.Fail("refused", Utf8(HAROLD::H_Message(0x20), 200)); // "Option disabled during multi-player games"
+                return;
+            }
             const s_slot_header header = Read_Header(slot);
-            if (!header.valid || header.type == 2 || header.type == 3) {
+            const int8_t game_type = header.valid ? FILEDEF::Get_Game_Type_From_Saved_Game(slot) : (int8_t)-1;
+            if (!header.valid || game_type == 2 || game_type == 3) {
                 out.Fail("refused", !header.exists ? "That slot is empty." : "That save can't be loaded here.");
                 return;
             }

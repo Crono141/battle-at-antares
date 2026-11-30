@@ -1053,6 +1053,12 @@ namespace MULTPLAY {
     }
 
     void __cdecl Draw_SendGet_Net_Info_Screen(void) {
+        // Antares (play-test 2026-11-29): natively, the "net_setup" view (sending or receiving the game).
+        if (MOX::mp_screen != nullptr &&
+            antares::native::Net_Setup_Tick(std::string("{\"active\":true,\"stage\":\"senddata\",\"text\":") +
+                (MOX::mp_screen->msg_layout_alt != 0 ? "\"Receiving the game\"" : "\"Sending the game to the players\"") + "}")) {
+            return;
+        }
         s_colors font_colors;
         int16_t text_x;
         int16_t text_y;
@@ -1868,6 +1874,20 @@ namespace MULTPLAY {
         char msg_buffer[100];
         int16_t connected_count = 0;
         int16_t i;
+        {
+            // Antares (play-test 2026-11-29): natively, the "net_setup" view while the other players
+            // choose their races (the host, after its own pick).
+            int ready = 0;
+            for (int p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
+                ready += NETMOX::net.player_connected_flags[p] != 0 ? 1 : 0;
+            }
+            snprintf(msg_buffer, sizeof(msg_buffer), "Waiting for the other players to choose their races (%d of %d ready)", ready,
+                (int)NETMOX::net.num_connected_players);
+            if (antares::native::Net_Setup_Tick(std::string("{\"active\":true,\"stage\":\"races\",\"text\":") +
+                    antares::native::Quote(msg_buffer) + "}")) {
+                return;
+            }
+        }
 
         MOX::mox_font_colors_offset = 0xF2;
 

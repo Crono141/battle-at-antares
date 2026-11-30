@@ -197,6 +197,9 @@ namespace NETMOX {
     bool __cdecl Net_Human_Rejected_Diplomacy() { return false; }
     void __cdecl Net_End_Human_Diplomacy() {}
     void __cdecl Net_Cancel_Human_Diplomacy_Request() {}
+    // Play-test fixes: the audience to-do entry's ACCEPT / IGNORE.
+    void __cdecl Accept_Diplomacy_Request(int) {}
+    void __cdecl Refuse_Diplomacy_Request(int) {}
 } // namespace NETMOX
 
 namespace JIM {

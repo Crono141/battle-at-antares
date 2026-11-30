@@ -99,6 +99,13 @@ func show_result(result: Dictionary) -> void:
 
 
 ## Drops down below the bar, its left edge at `x`.
+## A network game (play-test 2026-11-29): no LOAD and no NEW GAME, as the legacy GAME menu
+## (loadsave.cpp: those only in single player and hotseat); SAVE, title and quit stay.
+func set_network(on: bool) -> void:
+	$Fit/Box/Load.visible = not on
+	$Fit/Box/NewGame.visible = not on
+
+
 func open_at(x: float) -> void:
 	if visible and not _closing:
 		return

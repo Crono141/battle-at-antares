@@ -272,6 +272,7 @@ namespace MOX2 {
                 NETMOX::is_updating = 0;
                 NETMOX::sending_msg = 0;
                 CHAT::chat_info = nullptr;
+                antares::native::Net_Wait_End(); // Antares (play-test 2026-11-29): the native wait view closes too
                 COMBFIND::current_star_has_player = nullptr;
                 COMBFIND::current_star_has_nonplayer = nullptr;
 

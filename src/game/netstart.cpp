@@ -446,6 +446,9 @@ namespace NETSTART {
         fields::Clear_Fields();
         fields::Deactivate_Auto_Function();
 
+        // Antares (play-test 2026-11-29): the native view says so before the galaxy is generated
+        // (one long call; the legacy "generating" picture flashed up otherwise).
+        (void)antares::native::Net_Setup_Tick("{\"active\":true,\"stage\":\"generating\",\"text\":\"Generating the galaxy\"}");
         bool initialized;
         {
             orion2re::lua::game::s_network_new_game_host_scope host_setup;

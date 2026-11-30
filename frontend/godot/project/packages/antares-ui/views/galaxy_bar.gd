@@ -30,17 +30,48 @@ var tax_rate := 0 # the rate in force (the tax drop-down arms it)
 ## those who have ended their turn (hotseat, network), and a "!" for those asking for an audience.
 const BANNER_COLORS := [Color(0.86, 0.2, 0.18), Color(0.95, 0.85, 0.25), Color(0.3, 0.8, 0.3), Color(0.78, 0.8, 0.84),
 	Color(0.35, 0.45, 0.95), Color(0.65, 0.42, 0.25), Color(0.7, 0.35, 0.85), Color(1.0, 0.6, 0.15)]
-var _lights: HBoxContainer
+var _lights: TurnPips
+
+
+## The other humans' turn state (play-test 2026-11-29, owner): one pip per other human in their
+## banner colour, stacked to the bar's inner height (one fills it, two share it), dim while they
+## play, bright once they've ended the turn. Outside TURN, always there in hotseat and network games.
+class TurnPips extends Control:
+	const BANNER := [Color(0.86, 0.2, 0.18), Color(0.95, 0.85, 0.25), Color(0.3, 0.8, 0.3), Color(0.78, 0.8, 0.84),
+		Color(0.35, 0.45, 0.95), Color(0.65, 0.42, 0.25), Color(0.7, 0.35, 0.85), Color(1.0, 0.6, 0.15)]
+	var pips: Array = [] # {color, done, name, race}
+
+	func show_players(players: Array) -> void:
+		pips = players
+		visible = not pips.is_empty()
+		var lines: Array = pips.map(func(p: Dictionary) -> String:
+			return "%s (%s): %s" % [str(p.get("name", "")), str(p.get("race", "")), "turn ended" if p.get("done", false) else "still playing"])
+		tooltip_text = "\n".join(lines)
+		queue_redraw()
+
+	func _draw() -> void:
+		var n := pips.size()
+		if n == 0:
+			return
+		var gap := 2.0
+		var h := (size.y - gap * float(n - 1)) / float(n)
+		for i in n:
+			var p: Dictionary = pips[i]
+			var c: Color = BANNER[clampi(int(p.get("color", 0)), 0, 7)]
+			var r := Rect2(0.0, float(i) * (h + gap), size.x, h)
+			draw_rect(r, c if p.get("done", false) else Color(c.darkened(0.55), 0.55))
+			draw_rect(r, c.darkened(0.35), false, 1.0)
 
 
 func _ready() -> void:
-	_lights = HBoxContainer.new()
+	_lights = TurnPips.new()
 	_lights.name = "Lights"
-	_lights.add_theme_constant_override("separation", 4)
-	_lights.alignment = BoxContainer.ALIGNMENT_CENTER
+	_lights.custom_minimum_size = Vector2(12, 0)
+	_lights.size_flags_vertical = Control.SIZE_FILL
+	_lights.mouse_filter = Control.MOUSE_FILTER_PASS
 	_lights.hide()
 	$Row.add_child(_lights)
-	$Row.move_child(_lights, $Row/Turn.get_index())
+	$Row.move_child(_lights, $Row/Turn.get_index() + 1) # outside TURN, away from the research readout
 	game_button.pressed.connect(func(): action.emit("game_menu"))
 	# TURN ends the turn, or as TO DO (n) drops the to-do list first (WP3.4d).
 	$Row/Turn.pressed.connect(func(): action.emit("turn"))
@@ -119,30 +150,8 @@ func show_empire(empire: Dictionary) -> void:
 	freighters_label.text = "%s (%d)" % [_signed(int(empire.surplus_freighters)), int(empire.freighters)]
 	_warn(freighters_label, int(empire.surplus_freighters) < 0)
 	research.text = _research_text(empire.research)
-	_show_lights(empire.get("players_done", []), empire.get("audience_requests", []))
+	_lights.show_players(empire.get("players_turn", []))
 	_hold_widths()
-
-
-func _show_lights(done: Array, asking: Array) -> void:
-	for child in _lights.get_children():
-		_lights.remove_child(child)
-		child.queue_free()
-	for p: Dictionary in done:
-		var dot := ColorRect.new()
-		dot.custom_minimum_size = Vector2(12, 12)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.color = BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)]
-		dot.tooltip_text = "%s (%s) has ended the turn" % [str(p.get("name", "")), str(p.get("race", ""))]
-		dot.mouse_filter = Control.MOUSE_FILTER_PASS
-		_lights.add_child(dot)
-	for p: Dictionary in asking:
-		var mark := Label.new()
-		mark.text = "!"
-		mark.add_theme_color_override("font_color", BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)])
-		mark.tooltip_text = "%s (%s) asks for an audience" % [str(p.get("name", "")), str(p.get("race", ""))]
-		mark.mouse_filter = Control.MOUSE_FILTER_PASS
-		_lights.add_child(mark)
-	_lights.visible = _lights.get_child_count() > 0
 
 
 ## The readouts keep the widest they have been (owner, 2026-11-20: research going to "none" after
