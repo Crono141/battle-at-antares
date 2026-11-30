@@ -8096,7 +8096,11 @@ func _smoke_net_join(shots: String) -> bool:
 					var chat: Rect2 = e.chat
 					var level := absf(area.end.y - chat.end.y) <= 1.0 and absf(area.position.y - top.position.y) <= 1.0
 					var ratio := area.size.x / area.size.y
-					print("smoke: net-join: wait layout %s: area %s, top pane %s, chat pane %s (%.0f%% of the height), level %s, area 4:3 %s" % [screen, area, top, chat, chat.size.y * 100.0 / screen.y, level, absf(ratio - 4.0 / 3.0) < 0.01])
+					print("smoke: net-join: wait layout %s: area %s, top pane %s, chat pane %s (top %.0f px, chat %.0f px), level %s, area 4:3 %s" % [screen, area, top, chat, top.size.y, chat.size.y, level, absf(ratio - 4.0 / 3.0) < 0.01])
+					# Half the column each, unless the chat's contents need more (small screens).
+					if wait_view._top_panel.visible and screen.y >= 1000 and absf(top.size.y - chat.size.y) > 2.0:
+						print("smoke: FAILED: net-join: the panes don't split the column in half")
+						return false
 					# A hidden top pane (too little room) doesn't count.
 					if not wait_view._top_panel.visible:
 						level = absf(area.end.y - chat.end.y) <= 1.0

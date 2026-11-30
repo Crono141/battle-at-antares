@@ -112,7 +112,7 @@ func _ready() -> void:
 	_chat.bbcode_enabled = true
 	_chat.scroll_following = true
 	_chat.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_chat.custom_minimum_size = Vector2(0, 60) # small: the pane's height is set by _fit
+	_chat.custom_minimum_size = Vector2(0, 36) # small: the pane's height is set by _fit
 	outer.add_child(_chat)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -269,7 +269,7 @@ func _send() -> void:
 
 func _fit() -> void:
 	# The 4:3 area first, then the right column level with it, top and bottom (item 14): the chat
-	# pane takes half the screen's height at the bottom, the top pane the rest.
+	# pane in the bottom half of the column, the top pane in the top half.
 	var margin := 24.0
 	var gap := 20.0
 	var column := clampf(size.x * 0.3, 360.0, 500.0)
@@ -282,9 +282,10 @@ func _fit() -> void:
 	_game_area.size = area
 	var x := area_pos.x + area.x + gap
 	var bottom := area_pos.y + area.y
-	# Never under what its players and chat line need (small screens); the top pane gets the rest
-	# and hides when too little is left for it.
-	var chat_height := clampf(size.y * 0.5, 0.0, area.y - gap - 120.0)
+	# Half the column each (owner, 2026-11-30: half of the screen's height left a 145 px top pane
+	# at 1440x1080, where the 4:3 area is only 705 px tall). Never under what the players and chat
+	# line need (small screens); the top pane gets the rest and hides when too little is left.
+	var chat_height := (area.y - gap) * 0.5
 	chat_height = clampf(maxf(chat_height, _panel.get_combined_minimum_size().y), 0.0, area.y)
 	_panel.position = Vector2(x, bottom - chat_height)
 	_panel.size = Vector2(column, chat_height)
