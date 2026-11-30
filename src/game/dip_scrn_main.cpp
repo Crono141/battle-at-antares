@@ -1020,10 +1020,22 @@ namespace DIP_SCRN {
     namespace {
         bool native_scene = false;
 
+        // WP6.7: Diplomacy_Screen with another human in a network game (do_net_logic: the live
+        // session between two machines). Set as the screen opens, cleared as it closes.
+        bool net_session = false;
+
         bool Native_Diplomacy_Wanted() {
             // WP6.4: in hotseat a human's audience too (the other human answers at this machine).
-            return antares::native::Popups_Native() && (MOX::game_type == 0 || MOX::game_type == 1) &&
-                (MOX::game_type == 1 || MOX::player[current_ambassador].objectives != PLAYER_OBJECTIVE_HUMAN);
+            // WP6.7: network games too: computer players, and a human's one-way messages
+            // (Npc_Diplomacy_Screen: the greeting after first contact); the live session between
+            // two humans stays legacy until its waits are native.
+            if (!antares::native::Popups_Native() || MOX::game_type < 0 || MOX::game_type > 3) {
+                return false;
+            }
+            if (MOX::game_type == 2 || MOX::game_type == 3) {
+                return !net_session;
+            }
+            return MOX::game_type == 1 || MOX::player[current_ambassador].objectives != PLAYER_OBJECTIVE_HUMAN;
         }
 
         // The statement for the current response, as Draw_Diplomacy_Synch_Mode keeps it.
@@ -1289,6 +1301,8 @@ namespace DIP_SCRN {
     void __cdecl Diplomacy_Screen(int player_idx) {
         diplomacy_current_music = -1;
         synch_up_established_flag = 0;
+        net_session = (MOX::game_type == 2 || MOX::game_type == 3) && player_idx >= 0 && player_idx < MOX::NUM_PLAYERS &&
+            MOX::player[player_idx].objectives == PLAYER_OBJECTIVE_HUMAN;
 
         fields::Deactivate_Help_List();
         fields::Enable_Draw_All_Fields();
@@ -1378,6 +1392,7 @@ namespace DIP_SCRN {
             ERIC::Set_Fade_Percent(0);
             ERIC::Fast_Fade_Out();
         }
+        net_session = false;
     }
 
     void __cdecl Npc_Diplomacy_Screen(int16_t player_idx, int8_t is_sneak_attack) {
