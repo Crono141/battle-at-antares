@@ -6,7 +6,31 @@
 
 #include "vfs_detail.h"
 
+#include <mutex>
+#include <string>
+#include <unordered_set>
+
 namespace vfs_detail {
+    // Antares (owner, 2026-11-30): a mod's single-entry override is worth one info line when it's
+    // first used (which package replaced which entry); its absence, the usual case, is silent.
+    void Note_Entry_Override_(const char* entry_path, const s_vfs_file* file) {
+        static std::mutex mutex;
+        static std::unordered_set<std::string> noted;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (!noted.insert(entry_path).second) {
+                return;
+            }
+        }
+        std::string from = "the game folder";
+        if (file->source_kind == VFS_SOURCE_PACKAGE && file->source_layer < g_vfs_state.package_layers.size()) {
+            from = "package '" + g_vfs_state.package_layers[file->source_layer].package_id + "'";
+        } else if (file->source_kind == VFS_SOURCE_OVERRIDE) {
+            from = "data/overrides";
+        }
+        SDL_Log("vfs: '%s' replaced by a single-entry override from %s", entry_path, from.c_str());
+    }
+
     constexpr uint16_t VFS_LBX_MAX_ENTRIES = 509;
     constexpr uint16_t VFS_LBX_OFFSET_COUNT = 510;
 
@@ -241,6 +265,7 @@ namespace vfs {
         if (vfs_detail::Build_Lbx_Entry_Path_(lbx_name, entry_idx, entry_path, sizeof(entry_path))) {
             entry_override_file = vfs::fopen_optional(entry_path, "rb");
             if (entry_override_file != nullptr) {
+                vfs_detail::Note_Entry_Override_(entry_path, entry_override_file);
                 return entry_override_file;
             }
         }
