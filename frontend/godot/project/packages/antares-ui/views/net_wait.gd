@@ -81,6 +81,10 @@ func _ready() -> void:
 	# pointer leaves its area or the window.
 	get_window().mouse_exited.connect(_pause_pastime)
 	get_window().focus_exited.connect(_pause_pastime)
+	# However the view goes (the turn, a screen change, a lost session), the pastime stops with it.
+	visibility_changed.connect(func():
+		if not is_visible_in_tree():
+			_suspend_pastime())
 	_panel = PanelContainer.new()
 	_panel.theme_type_variation = &"Pane"
 	add_child(_panel)

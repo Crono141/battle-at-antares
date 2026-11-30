@@ -429,7 +429,10 @@ namespace godot {
             constexpr uint64_t kRunningFrames = 8;
             const bool running = frame_generation_ >= antares::native::Leave_Frame_Generation() + kRunningFrames;
             // A request (a message box) means the legacy side waits for an answer: stop holding.
-            hold = !drawn && !running && now - legacy_wait_start_ms_ < kLegacyWaitMs && !antares::native::Request_Pending();
+            // Nor while a live view stands in for the legacy screen (the network wait and setup):
+            // that screen never draws, and the view's chat and pastime need the input.
+            hold = !drawn && !running && now - legacy_wait_start_ms_ < kLegacyWaitMs && !antares::native::Request_Pending() &&
+                !antares::native::Live_View_Shown();
         }
         if (!hold && legacy_wait_start_ms_ >= 0) {
             legacy_wait_start_ms_ = -1;

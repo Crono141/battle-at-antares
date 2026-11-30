@@ -71,6 +71,8 @@ func _ready() -> void:
 	_build_audio()
 	resized.connect(_on_resized)
 	_on_resized()
+	# It runs while it has the keys (owner, 2026-11-30): a click on the chat line, say, pauses it.
+	focus_exited.connect(pastime_pause)
 	logic.set_difficulty("easy")
 	_new_world()
 	_show_menu()
@@ -90,7 +92,7 @@ func pastime_active(on: bool) -> void:
 	_sprint = false
 	if not on:
 		pastime_pause()
-	_music.stream_paused = not on
+		_music.stream_paused = true # back on when the player resumes (_resume), not by itself
 	for p: AudioStreamPlayer in _sfx.values():
 		if not on:
 			p.stop()
@@ -629,6 +631,7 @@ func _pause_game() -> void:
 func _resume() -> void:
 	state = "playing"
 	_hide_overlay()
+	_music.stream_paused = false
 
 
 func _game_over(reason: String) -> void:

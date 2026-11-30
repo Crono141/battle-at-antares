@@ -1278,7 +1278,7 @@ namespace antares::native {
 
     // ---- WP6.5: the network next-turn wait (netturn.cpp) ----
     namespace {
-        bool s_net_wait_active = false;
+        std::atomic<bool> s_net_wait_active{false}; // read by the frontend's thread (Live_View_Shown)
         bool s_net_turn = false; // inside NETTURN::Net_Next_Turn (Net_Wait_Begin .. Net_Wait_End)
         uint32_t s_net_wait_ticks = 0;
 
@@ -1431,6 +1431,10 @@ namespace antares::native {
 
     bool Net_Setup_Shown() {
         return Claimed_Kind(KIND_NET_SETUP);
+    }
+
+    bool Live_View_Shown() {
+        return s_net_wait_active.load();
     }
 
     void Net_Setup_Request_Start() {

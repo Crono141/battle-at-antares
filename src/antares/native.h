@@ -209,6 +209,10 @@ namespace antares::native {
     // the legacy screen should draw. The host's START NET GAME comes as net_setup_start.
     bool Net_Setup_Tick(const std::string& json);
     bool Net_Setup_Shown(); // the frontend shows the net_setup view (the legacy screen needn't draw)
+    // WP6.10: the network wait's live view stands in for the legacy screen, which never draws
+    // under it: the frontend mustn't hold its input waiting for that screen's first frame (it held
+    // the wait's chat and pastime for 10 s).
+    bool Live_View_Shown();
     void Net_Setup_Request_Start();
     bool Net_Setup_Take_Start();
     // The join list's choice (net_setup_choose: "join" with the game's index, or "cancel").

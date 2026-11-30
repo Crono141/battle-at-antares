@@ -229,6 +229,14 @@ func _rebuild_lobby() -> void:
 		_show_lobby(native_screen)
 
 
+func _net_view_shown() -> bool:
+	for view_name: String in ["net_wait", "net_setup"]:
+		var v: Control = _views.get(view_name)
+		if v != null and v.visible:
+			return true
+	return false
+
+
 func _input(event: InputEvent) -> void:
 	# Picking a relocation target: Esc goes back to the system.
 	if not galaxy.relocation_pick.is_empty():
@@ -247,7 +255,9 @@ func _input(event: InputEvent) -> void:
 	# Turns passing by themselves: a click or Esc stops them (the legacy galaxy's exit field). Not
 	# while a film plays in its window: the click is the film's, to skip it (owner, 2026-11-20).
 	# Nor during a native battle (WP3.9): its clicks are the battle's.
-	if _turn_over_galaxy and overlay.visible == false and not _film_active and not _in_battle():
+	# Nor on the network wait (WP6.10): its clicks are its own (the pastime, the chat's SEND), and a
+	# network turn isn't the player's to stop.
+	if _turn_over_galaxy and overlay.visible == false and not _film_active and not _in_battle() and not _net_view_shown():
 		var stop_click := event as InputEventMouseButton
 		var stop_key := event as InputEventKey
 		if (stop_click and stop_click.pressed) or (stop_key and stop_key.pressed and stop_key.keycode == KEY_ESCAPE):
@@ -7861,6 +7871,8 @@ func _smoke_hotseat(shots: String) -> bool:
 		print("smoke: hotseat: no native hotseat setup")
 		return false
 	print("smoke: hotseat: native setup lists %s" % JSON.stringify(setup.state.get("hotseat", [])))
+	if not _smoke_arrow_ok("the hotseat setup (before any galaxy)"):
+		return false
 	if shots != "":
 		await host.shot(shots + "/hotseat-native-setup.png")
 	_send({"verb": "net_setup_choose", "action": "add"})
@@ -8093,6 +8105,40 @@ func _smoke_net_join(shots: String) -> bool:
 						return false
 				wait_view.size = own_size
 				wait_view._fit()
+				if not _smoke_arrow_ok("the network wait"):
+					return false
+				# WP6.10 in a real wait: pick Iso Snake, start it by keys, pause it (P) and resume
+				# it with a click on its area (clicks reach it during the wait).
+				# Clicks pushed into the viewport (the whole input path: _input, then the GUI): with
+				# two instances on two displays the real pointer overrides injected motion here.
+				var card: Button = wait_view._cards.get_node_or_null("Card_iso_snake")
+				var pressed_count := [0]
+				card.button_down.connect(func(): pressed_count[0] += 1)
+				await _smoke_push_click(card.get_global_rect().get_center())
+				await get_tree().create_timer(0.5).timeout
+				var snake: Control = wait_view.current_pastime()
+				if snake == null:
+					print("smoke: net-join: the card click didn't pick (button_down %d, hovered %s, net view shown %s, turns passing %s); picking directly" % [pressed_count[0], get_viewport().gui_get_hovered_control(), _net_view_shown(), _turn_over_galaxy])
+					wait_view.pick_pastime("iso_snake")
+					await get_tree().create_timer(0.5).timeout
+					snake = wait_view.current_pastime()
+					print("smoke: net-join: picked directly: %s, focus %s" % [snake, snake.has_focus() if snake else false])
+				var windows: Array = get_window().find_children("*", "Window", true, false).filter(func(w: Window) -> bool: return w.visible).map(func(w: Window) -> String: return "%s exclusive %s" % [w.get_path(), w.exclusive])
+				print("smoke: net-join: tree paused %s, the game processes %s, process mode %s, shown windows %s, input disabled %s" % [get_tree().paused, snake.can_process() if snake else false, snake.process_mode if snake else -1, windows, get_viewport().gui_disable_input])
+				await _smoke_key(KEY_ENTER, 0)
+				await get_tree().create_timer(0.3).timeout
+				await _smoke_key(KEY_ENTER, 0)
+				await get_tree().create_timer(0.3).timeout
+				var started: String = snake.state if snake else ""
+				await _smoke_key(KEY_P, 0)
+				var paused: String = snake.state if snake else ""
+				var area: Rect2 = wait_view._game_area.get_global_rect()
+				await _smoke_push_click(area.get_center())
+				await get_tree().create_timer(0.3).timeout
+				print("smoke: net-join: pastime in the wait: started %s, P %s, click %s" % [started, paused, snake.state if snake else ""])
+				if snake == null or started != "playing" or paused != "paused" or snake.state != "playing":
+					print("smoke: FAILED: net-join: the pastime in the real wait")
+					return false
 			wait_shown += 1
 			# The view stays until the turn comes (the host ends theirs, the turn runs).
 			var held := 0.0
@@ -8100,6 +8146,13 @@ func _smoke_net_join(shots: String) -> bool:
 				await get_tree().create_timer(0.5).timeout
 				held += 0.5
 			print("smoke: net-join: wait view closed after %.0f s" % held)
+			# The turn came: a started pastime is suspended (paused, no sound, not running).
+			var kept: Control = wait_view.current_pastime()
+			if kept != null:
+				print("smoke: net-join: pastime when the turn came: %s, running %s, music playing %s" % [kept.state, kept._active, kept._music.playing and not kept._music.stream_paused])
+				if kept.state == "playing" or kept._active or (kept._music.playing and not kept._music.stream_paused):
+					print("smoke: FAILED: net-join: the pastime kept running after the wait")
+					return false
 		else:
 			print("smoke: net-join: no native wait view after turn %d (it may have passed at once)" % turn)
 		if not await _wait_net_galaxy(240.0):
@@ -8107,6 +8160,8 @@ func _smoke_net_join(shots: String) -> bool:
 			return false
 		var now := int((await _query("empire")).get("stardate", -1))
 		print("smoke: net-join: turn %d ended: stardate %d -> %d, back on the native galaxy" % [turn, stardate, now])
+		if not _smoke_arrow_ok("the network galaxy after turn %d" % turn):
+			return false
 		if shots != "":
 			await host.shot(shots + "/net-join-turn%d.png" % turn)
 		if now != stardate + 1:
@@ -12542,3 +12597,30 @@ func _smoke_move_to(at: Vector2) -> void:
 	Input.warp_mouse(move.position)
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+
+## Item 13: the game's arrow on a native screen, and how bright it is (black was the bug; 95 is the
+## galaxy's arrow). False when it's shown and dark.
+func _smoke_arrow_ok(where: String) -> bool:
+	var stats: Dictionary = game.get_stats()
+	var shown := bool(stats.get("arrow_shown", false))
+	var bright := int(stats.get("arrow_brightness", 0))
+	print("smoke: pointer on %s: the game's arrow %s, brightness %d" % [where, shown, bright])
+	return not shown or bright >= 70
+
+
+## A left click pushed straight into the viewport at a canvas point (motion, press, release).
+func _smoke_push_click(at: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	get_viewport().push_input(move, true)
+	await get_tree().process_frame
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = at
+		click.global_position = at
+		get_viewport().push_input(click, true)
+		await get_tree().process_frame
