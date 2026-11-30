@@ -1122,6 +1122,10 @@ func _view(scene_name: String) -> Control:
 			view.change_build.connect(_open_build_pane)
 		if view.has_signal("landscape_toggled"):
 			view.landscape_toggled.connect(_toggle_landscape)
+			view.building_sold.connect(func(id: int):
+				var build: Control = _views.get("build_pane")
+				if build != null and build.colony_id == id:
+					build.refresh_choices())
 		if view.has_signal("colony_shown"):
 			view.colony_shown.connect(_on_colony_shown)
 		if view.has_signal("committed"):

@@ -155,8 +155,8 @@ func show_options(result: Dictionary) -> void:
 		_slide(true)
 
 
-## The ship designs changed (a design built in the Ship Design panel): the choices are asked for
-## again; the working queue and its edits stay, its ships under their new names.
+## The choices changed (a design built in the Ship Design panel, a building sold): they are asked
+## for again; the working queue and its edits stay, its ships under their new names.
 func refresh_choices() -> void:
 	if visible and colony_id >= 0:
 		command.emit({"verb": "query", "what": "build_options", "colony": colony_id, "_reply_to": "_show_new_choices"})

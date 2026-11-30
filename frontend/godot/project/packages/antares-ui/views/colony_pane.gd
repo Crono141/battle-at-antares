@@ -27,6 +27,8 @@ signal transported(count: int)
 signal change_build(colony_id: int, bought: bool)
 ## VIEW COLONY (owner, 2026-11-20): the frontend shows or hides the colony's landscape beside it.
 signal landscape_toggled(colony_id: int)
+## A building was sold: the build list offers it again.
+signal building_sold(colony_id: int)
 ## A colony shown (opened, or another one): the landscape follows, or opens by itself on wide screens.
 signal colony_shown(colony_id: int)
 
@@ -535,7 +537,7 @@ func _buildings_list() -> Control:
 				accept_event()
 			elif mb.button_index == MOUSE_BUTTON_LEFT and sellable:
 				# Sold for half its cost: the game asks first (and keeps its once-a-turn rule).
-				command.emit({"verb": "sell_building", "colony": colony_id, "building": building, "_reply_to": "_after_command"})
+				command.emit({"verb": "sell_building", "colony": colony_id, "building": building, "_reply_to": "_after_sale"})
 				accept_event())
 		v.add_child(row)
 	if colony.buildings.is_empty():
@@ -847,6 +849,12 @@ func _after_transport(result: Dictionary) -> void:
 ## After a move or a purchase: the colony again (the game recalculated it).
 func _after_command(_result: Dictionary) -> void:
 	refresh()
+
+
+func _after_sale(result: Dictionary) -> void:
+	refresh()
+	if result.get("sold", false):
+		building_sold.emit(colony_id)
 
 
 func _sprite(lbx: String, entry: int, min_size: Vector2, tip: String) -> TextureRect:
