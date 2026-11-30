@@ -8145,7 +8145,7 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		motion.position = host._game_to_screen(NET_PLAYER_ROW)
 		Input.parse_input_event(motion)
 		await get_tree().create_timer(0.5).timeout
-		await host.click_game(NET_PLAYER_ROW)
+		await _smoke_net_pick_empire(0, shots, "host", NET_PLAYER_ROW)
 		await get_tree().create_timer(3.0).timeout
 		shot.call("waiting")
 		mark.call("hosting")
@@ -8174,7 +8174,7 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		motion.position = host._game_to_screen(NET_PLAYER_ROW + Vector2(0, 36))
 		Input.parse_input_event(motion)
 		await get_tree().create_timer(0.5).timeout
-		await host.click_game(NET_PLAYER_ROW + Vector2(0, 36))
+		await _smoke_net_pick_empire(-1, shots, "join", NET_PLAYER_ROW + Vector2(0, 36))
 		await get_tree().create_timer(3.0).timeout
 		shot.call("chosen")
 		mark.call("joined")
@@ -8544,6 +8544,35 @@ func _smoke_net_pick_race(race: int, color: int, tag: String, shots: String, try
 		print("smoke: %s: the taken race was refused %s" % [tag, refused])
 		return refused
 	return true
+
+
+## WP6.8: a loaded network game's empire: the native list's button for `player` (-1: the first
+## one not taken); the legacy row at `legacy_row` when the view isn't up.
+func _smoke_net_pick_empire(player: int, shots: String, tag: String, legacy_row: Vector2) -> bool:
+	var view: Control = null
+	var waited := 0.0
+	while waited < 15.0:
+		view = _views.get("net_setup")
+		if view != null and view.visible and String(view.state.get("stage", "")) == "players":
+			break
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	if view != null and view.visible and String(view.state.get("stage", "")) == "players":
+		var rows: Array = view.state.get("players", [])
+		var pick := player
+		if pick < 0:
+			for p: Dictionary in rows:
+				if not p.get("taken", false):
+					pick = int(p.player)
+					break
+		print("smoke: net-setup: %s: native empires %s, taking %d" % [tag, rows.map(func(p: Dictionary) -> String: return "%s%s" % [p.get("race", ""), " (taken)" if p.get("taken", false) else ""]), pick])
+		if shots != "":
+			await host.shot("%s/net-setup-empires-%s.png" % [shots, tag])
+		_send({"verb": "net_setup_choose", "action": "player", "index": pick})
+		return true
+	print("smoke: net-setup: %s: no native empire list; the legacy row" % tag)
+	await host.click_game(legacy_row)
+	return false
 
 
 ## WP6.8: joins the first game found: the native join list's first button (the legacy list's

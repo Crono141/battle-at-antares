@@ -1297,7 +1297,53 @@ namespace MULTPLAY {
         MOX::mp_screen->is_host_flag = is_host;
         memcpy(MOX::mp_screen->player_connected_flags, connected_flags, MAX_PLAYERS);
 
-        do {
+        // Antares (WP6.8): natively, the empires still to be taken as a list in the "net_setup"
+        // view (net_setup_choose: player + index, begin for the host, cancel); the same choice
+        // is made from it as from the legacy fields.
+        bool native_handled = false;
+        {
+            std::string action;
+            int32_t index = -1;
+            (void)antares::native::Net_Setup_Take_Action(&action, &index); // none from before
+            while (true) {
+                std::string json = std::string("{\"active\":true,\"stage\":\"players\",\"text\":\"Choose your empire\",\"cancel\":true,\"begin\":") +
+                    (is_host != 0 ? "true" : "false") + ",\"players\":[";
+                bool first = true;
+                for (int16_t i = 0; i < MOX::NUM_PLAYERS; ++i) {
+                    const s_player& p = MOX::player[i];
+                    if (p.objectives != PLAYER_OBJECTIVE_HUMAN || p.eliminated != 0) {
+                        continue;
+                    }
+                    json += std::string(first ? "" : ",") + "{\"player\":" + std::to_string(i) + ",\"name\":" +
+                        antares::native::Quote(p.name) + ",\"race\":" + antares::native::Quote(p.race_name) + ",\"color\":" +
+                        std::to_string((int)p.color) + ",\"taken\":" + (MOX::mp_screen->player_connected_flags[i] != 0 ? "true" : "false") + "}";
+                    first = false;
+                }
+                json += "]}";
+                if (!antares::native::Net_Setup_Tick(json)) {
+                    break; // no native view: the legacy screen below
+                }
+                native_handled = true;
+                if (!antares::native::Net_Setup_Take_Action(&action, &index)) {
+                    continue;
+                }
+                if (action == "player" && index >= 0 && index < MOX::NUM_PLAYERS && MOX::player[index].objectives == PLAYER_OBJECTIVE_HUMAN &&
+                    MOX::mp_screen->player_connected_flags[index] == 0) {
+                    *out_selected_player = (int16_t)index;
+                    break;
+                }
+                if (action == "begin" && is_host != 0 && GENDRAW::Do_Confirmation_Box(HAROLD::H_Message(0xF5)) != 0) {
+                    result = 1;
+                    break;
+                }
+                if (action == "cancel") {
+                    result = -1;
+                    break;
+                }
+            }
+        }
+
+        while (!native_handled) {
             timer::Mark_Time();
             input_field_id = fields::Get_Input();
             MOX::mp_screen->last_scan_id = fields::Scan_Input();
@@ -1337,8 +1383,7 @@ namespace MULTPLAY {
             if (exit_loop || MOX::global_esc != 0) {
                 break;
             }
-
-        } while (true);
+        }
 
         MOX2::Put_Auto_Function(&saved_auto_func);
         fields::Clear_Fields();

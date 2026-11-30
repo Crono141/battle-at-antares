@@ -10,6 +10,9 @@ signal closed
 
 var art: Node
 
+const BANNER_COLORS := [Color(0.86, 0.2, 0.18), Color(0.95, 0.85, 0.25), Color(0.3, 0.8, 0.3), Color(0.78, 0.8, 0.84),
+	Color(0.35, 0.45, 0.95), Color(0.65, 0.42, 0.25), Color(0.7, 0.35, 0.85), Color(1.0, 0.6, 0.15)]
+
 var state := {}
 var _panel: PanelContainer
 var _title: Label
@@ -80,8 +83,34 @@ func show_state(st: Dictionary) -> void:
 	_start.visible = bool(st.get("start", false))
 	_cancel.visible = bool(st.get("cancel", false))
 	var games: Array = st.get("games", [])
-	var key := JSON.stringify(games)
-	if key != _games_key:
+	var players: Array = st.get("players", [])
+	var key := JSON.stringify([games, players, st.get("begin", false)])
+	if key != _games_key and not players.is_empty():
+		# A loaded game's empires (Choose_Network_Plyrs_Screen): the ones not yet taken.
+		_games_key = key
+		for child in _games.get_children():
+			_games.remove_child(child)
+			child.queue_free()
+		for p: Dictionary in players:
+			var b := Button.new()
+			b.text = "%s, %s" % [str(p.get("name", "")), str(p.get("race", ""))]
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(360, 36)
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			b.disabled = bool(p.get("taken", false))
+			b.add_theme_color_override("font_color", BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)])
+			var index := int(p.get("player", -1))
+			b.pressed.connect(func(): command.emit({"verb": "net_setup_choose", "action": "player", "index": index}))
+			_games.add_child(b)
+		if bool(st.get("begin", false)):
+			var begin := Button.new()
+			begin.text = "BEGIN GAME"
+			begin.focus_mode = Control.FOCUS_NONE
+			begin.custom_minimum_size = Vector2(220, 40)
+			begin.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			begin.pressed.connect(func(): command.emit({"verb": "net_setup_choose", "action": "begin"}))
+			_games.add_child(begin)
+	elif key != _games_key:
 		_games_key = key
 		for child in _games.get_children():
 			_games.remove_child(child)

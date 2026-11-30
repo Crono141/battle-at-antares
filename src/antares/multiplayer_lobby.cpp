@@ -292,13 +292,13 @@ namespace antares::commands::internal {
                 out.Bool("queued", true);
             }});
         table->push_back({"net_setup_choose", e_kind::command, ANY_SCREEN, 0,
-            "action: join (index: the game's) | cancel: the join list (WP6.8)", [](int16_t, const s_args& args, s_out& out) {
+            "action: join (index: the game's) | player (index: the empire) | begin | cancel: the join list, a loaded game's empires (WP6.8)", [](int16_t, const s_args& args, s_out& out) {
                 std::string action;
                 args.Str("action", &action);
                 int64_t index = -1;
                 args.Int("index", &index);
-                if (action != "join" && action != "cancel") {
-                    out.Fail("bad_args", "action: join | cancel");
+                if (action != "join" && action != "cancel" && action != "player" && action != "begin") {
+                    out.Fail("bad_args", "action: join | player (index) | begin | cancel");
                     return;
                 }
                 antares::native::Net_Setup_Request_Action(action, (int32_t)index);
