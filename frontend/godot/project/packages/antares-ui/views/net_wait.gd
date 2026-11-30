@@ -3,7 +3,9 @@ extends Control
 ## The game spins on its wait (netturn.cpp) and posts a "net_wait" snapshot (native.cpp
 ## Net_Wait_Tick): the humans, who has ended the turn, and the chat lines. A line typed here goes to
 ## the other players (net_chat). The view closes when the turn comes ({"active": false}).
-## (Owner, 2026-11-29, for later: a game to play here while waiting, STATUS WP6.10.)
+## WP6.10: pastimes (pastimes/pastimes.gd) picked from their cards in the top-right pane and played
+## in the 4:3 area; one pauses when the pointer leaves the area or the window, and stops while the
+## view is closed (it is kept, so it resumes at the next wait).
 
 signal command(dict: Dictionary)
 signal closed
@@ -22,6 +24,13 @@ var _players: VBoxContainer
 var _chat: RichTextLabel
 var _line: LineEdit
 var _chat_key := ""
+# WP6.10: the pastimes, picked from their cards in the top-right pane and played in the 4:3 area.
+const Pastimes := preload("res://pastimes/pastimes.gd")
+var _placeholder: Label
+var _cards: HFlowContainer
+var _pastimes := {} # id -> the pastime's root Control, kept so a game resumes at the next wait
+var _pastime_id := ""
+var _pointer_in := false
 
 
 func _ready() -> void:
@@ -38,18 +47,40 @@ func _ready() -> void:
 	_game_area = PanelContainer.new()
 	_game_area.theme_type_variation = &"Pane"
 	add_child(_game_area)
-	var placeholder := Label.new()
-	placeholder.text = "While you wait"
-	placeholder.theme_type_variation = &"Dim"
-	placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	placeholder.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_game_area.add_child(placeholder)
+	_placeholder = Label.new()
+	_placeholder.text = "While you wait: pick a pastime on the right"
+	_placeholder.theme_type_variation = &"Dim"
+	_placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_placeholder.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_game_area.add_child(_placeholder)
 	# Item 14 (owner, 2026-11-29): the right column in two panes, both columns' tops and bottoms
 	# level with the 4:3 area: the top right kept for other things (the pastime picker), the turn
 	# and the chat in the bottom half.
 	_top_panel = PanelContainer.new()
 	_top_panel.theme_type_variation = &"Pane"
 	add_child(_top_panel)
+	var top := VBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	_top_panel.add_child(top)
+	var top_title := Label.new()
+	top_title.theme_type_variation = &"Name"
+	top_title.text = "Pastimes"
+	top.add_child(top_title)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	top.add_child(scroll)
+	_cards = HFlowContainer.new()
+	_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cards.add_theme_constant_override("h_separation", 12)
+	_cards.add_theme_constant_override("v_separation", 12)
+	scroll.add_child(_cards)
+	for p: Dictionary in Pastimes.LIST:
+		_cards.add_child(_card(p))
+	# The owner's rule (2026-11-30): a pastime runs while it has the keys and pauses when the
+	# pointer leaves its area or the window.
+	get_window().mouse_exited.connect(_pause_pastime)
+	get_window().focus_exited.connect(_pause_pastime)
 	_panel = PanelContainer.new()
 	_panel.theme_type_variation = &"Pane"
 	add_child(_panel)
@@ -97,8 +128,87 @@ func _ready() -> void:
 	resized.connect(_fit)
 
 
+## A pastime's title card as a thumbnail (owner, 2026-11-30); its name in the tooltip (the card
+## carries it), or on the button when it has no card.
+func _card(p: Dictionary) -> Button:
+	var b := Button.new()
+	b.name = "Card_" + str(p.id)
+	b.tooltip_text = "%s\n%s" % [p.name, p.get("credit", "")]
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.expand_icon = true
+	if ResourceLoader.exists(str(p.card)):
+		b.icon = load(str(p.card))
+	else:
+		b.text = str(p.name)
+	b.pressed.connect(func(): pick_pastime(str(p.id)))
+	return b
+
+
+## The thumbnails 4:3, as tall as the top pane allows (one row at least).
+func _size_cards(pane_height: float) -> void:
+	var h := clampf(pane_height - 90.0, 72.0, 180.0)
+	for b: Button in _cards.get_children():
+		b.custom_minimum_size = Vector2(h * 4.0 / 3.0, h)
+
+
+## Shows the pastime in the 4:3 area (made the first time, kept after) and gives it the keys.
+func pick_pastime(id: String) -> void:
+	var entry: Dictionary = {}
+	for p: Dictionary in Pastimes.LIST:
+		if p.id == id:
+			entry = p
+	if entry.is_empty():
+		return
+	if _pastime_id != "" and _pastime_id != id and _pastimes.has(_pastime_id):
+		var old: Control = _pastimes[_pastime_id]
+		_call(old, "pastime_active", [false])
+		old.hide()
+	if not _pastimes.has(id):
+		var game: Control = load(str(entry.script)).new()
+		game.name = "Pastime_" + id
+		_pastimes[id] = game
+		_game_area.add_child(game)
+	_pastime_id = id
+	var shown: Control = _pastimes[id]
+	shown.show()
+	_call(shown, "pastime_active", [true])
+	_placeholder.hide()
+	for card: Button in _cards.get_children():
+		card.set_pressed_no_signal(card.name == "Card_" + id)
+	shown.grab_focus()
+
+
+func current_pastime() -> Control:
+	return _pastimes.get(_pastime_id)
+
+
+func _pause_pastime() -> void:
+	var game := current_pastime()
+	if game != null:
+		_call(game, "pastime_pause", [])
+
+
+static func _call(node: Object, method: String, args: Array) -> void:
+	if node.has_method(method):
+		node.callv(method, args)
+
+
+func _process(_delta: float) -> void:
+	var game := current_pastime()
+	if game == null or not visible:
+		_pointer_in = false
+		return
+	var inside := _game_area.get_global_rect().has_point(get_global_mouse_position())
+	if _pointer_in and not inside:
+		_pause_pastime()
+	_pointer_in = inside
+
+
 func show_state(st: Dictionary) -> void:
 	if not bool(st.get("active", false)):
+		_suspend_pastime()
 		hide()
 		state = {}
 		_chat_key = ""
@@ -108,6 +218,8 @@ func show_state(st: Dictionary) -> void:
 	state = st
 	show()
 	move_to_front()
+	if opening and current_pastime() != null:
+		_call(current_pastime(), "pastime_active", [true]) # paused, as it was left
 	_title.text = "Stardate %.1f" % (float(st.get("stardate", 0)) / 10.0)
 	for child in _players.get_children():
 		_players.remove_child(child)
@@ -174,6 +286,7 @@ func _fit() -> void:
 	_panel.size = Vector2(column, chat_height)
 	var top_height := area.y - chat_height - gap
 	_top_panel.visible = top_height >= maxf(80.0, _top_panel.get_combined_minimum_size().y)
+	_size_cards(top_height)
 	_top_panel.position = Vector2(x, area_pos.y)
 	_top_panel.size = Vector2(column, maxf(top_height, 0.0))
 
@@ -184,5 +297,13 @@ func layout_edges() -> Dictionary:
 
 
 func close() -> void:
+	_suspend_pastime()
 	hide()
 	closed.emit()
+
+
+## The wait is over: the pastime pauses, its sound stops and nothing of it runs.
+func _suspend_pastime() -> void:
+	var game := current_pastime()
+	if game != null:
+		_call(game, "pastime_active", [false])

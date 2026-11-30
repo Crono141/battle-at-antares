@@ -5089,6 +5089,13 @@ func _smoke_native() -> void:
 	if "--new-game" in OS.get_cmdline_user_args():
 		await _smoke_new_game(shots)
 		return
+	if "--pastime" in OS.get_cmdline_user_args():
+		if await _smoke_pastime(shots):
+			print("smoke: pastime OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("pastime")
+		return
 	if "--net-join" in OS.get_cmdline_user_args():
 		if await _smoke_net_join(shots):
 			print("smoke: net-join OK")
@@ -12405,3 +12412,133 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 	view._place_world()
 	print("smoke: effects gallery: %d shots" % n)
 
+
+## WP6.10: the wait screen's pastime (Iso Snake), on a made-up wait: picked from its card, started
+## from its menus by keys, played by its autopilot (sped up) into a corridor and on into the next
+## room, paused when the pointer leaves the area; its keys never reach the chat line.
+func _smoke_pastime(shots: String) -> bool:
+	await get_tree().create_timer(12.0).timeout # the title settled (its screen changes close the view)
+	var wait: Control = _view("net_wait")
+	wait.show_state({"active": true, "stardate": 35012, "me": 0, "chat": [{"seq": 1, "player": 1, "name": "Ariel", "color": 0, "text": "take your time"}],
+		"players": [{"player": 0, "name": "Smurch", "race": "Bulrathi", "color": 2, "done": true}, {"player": 1, "name": "Ariel", "race": "Alkari", "color": 0, "done": false}]})
+	await get_tree().create_timer(1.0).timeout
+	var card: Button = wait._cards.get_node_or_null("Card_iso_snake")
+	if card == null:
+		print("smoke: pastime: no Iso Snake card")
+		return false
+	if shots != "":
+		await host.shot(shots + "/pastime-picker.png")
+	await _smoke_pastime_click(card.get_global_rect().get_center())
+	await get_tree().create_timer(1.0).timeout
+	var snake: Control = wait.current_pastime()
+	print("smoke: pastime: picked %s, it has the keys %s, state %s" % [snake.name if snake else "nothing", snake != null and snake.has_focus(), snake.state if snake else ""])
+	if snake == null or snake.state != "menu":
+		return false
+	if shots != "":
+		await host.shot(shots + "/pastime-title.png")
+	# The menus by keys: Start, then Start Game (the difficulty screen opens on it).
+	await _smoke_key(KEY_ENTER, 0)
+	await get_tree().create_timer(0.3).timeout
+	if shots != "":
+		await host.shot(shots + "/pastime-difficulty.png")
+	await _smoke_key(KEY_ENTER, 0)
+	await get_tree().create_timer(0.5).timeout
+	print("smoke: pastime: after the menus: %s" % snake.state)
+	if snake.state != "playing":
+		return false
+	# Steering keys go to the game, not the chat line nor the galaxy's shortcuts.
+	for k: Key in [KEY_W, KEY_D, KEY_S, KEY_UP]:
+		await _smoke_key(k, 0)
+	var chat_line: LineEdit = wait._line
+	print("smoke: pastime: the chat line after the keys: '%s'" % chat_line.text)
+	if chat_line.text != "":
+		return false
+	# P pauses and resumes.
+	await _smoke_key(KEY_P, 0)
+	var paused: String = snake.state
+	await _smoke_key(KEY_P, 0)
+	print("smoke: pastime: P -> %s, P again -> %s" % [paused, snake.state])
+	if paused != "paused" or snake.state != "playing":
+		return false
+	# The pointer into the area and out again: the game pauses.
+	var area: Rect2 = wait._game_area.get_global_rect()
+	await _smoke_move_to(area.get_center())
+	await _smoke_move_to(wait._panel.get_global_rect().get_center())
+	await get_tree().create_timer(0.3).timeout
+	print("smoke: pastime: pointer out of the area -> %s" % snake.state)
+	if snake.state != "paused":
+		return false
+	# Back in, a click resumes; the autopilot plays (four times as fast) to the next room.
+	await _smoke_move_to(area.get_center())
+	await _smoke_pastime_click(area.get_center())
+	await get_tree().create_timer(0.3).timeout
+	if snake.state != "playing":
+		print("smoke: pastime: a click didn't resume (%s)" % snake.state)
+		return false
+	Engine.time_scale = 4.0
+	var shot_corridor := false
+	var waited := 0.0
+	var start_level: int = snake.logic.level
+	var last_head := Vector2i(-99999, -99999)
+	var settle := -1.0
+	while waited < 240.0:
+		await get_tree().process_frame
+		waited += get_process_delta_time()
+		if snake.state != "playing":
+			break
+		# Once per tick, as in the headless test (steering every frame queued stale turns).
+		if snake.logic.dir_queue.is_empty() and snake.logic.snake[0] != last_head:
+			last_head = snake.logic.snake[0]
+			var d: Vector2i = snake.logic.autopilot()
+			if d != Vector2i.ZERO:
+				snake.logic.steer(d)
+		if not shot_corridor and snake.logic.in_transit:
+			shot_corridor = true
+			await get_tree().create_timer(1.5).timeout
+			if shots != "":
+				await host.shot(shots + "/pastime-corridor.png")
+		# Past the cut: on for a few seconds (still steering) while the old room fades.
+		if snake.logic.level > start_level and snake.logic.corridor.is_empty():
+			if settle < 0.0:
+				settle = waited
+			elif waited - settle > 3.0:
+				break
+	Engine.time_scale = 1.0
+	print("smoke: pastime: autopilot: level %d -> %d, state %s, score %d, corridor seen %s, snake %d long" % [start_level, snake.logic.level, snake.state, snake.logic.score, shot_corridor, snake.logic.snake.size()])
+	if snake.state != "playing":
+		return false
+	if shots != "":
+		await host.shot(shots + "/pastime-next-room.png")
+	if snake.logic.level <= start_level or not shot_corridor:
+		return false
+	# The wait ends: the game is suspended (paused); it comes back paused at the next wait.
+	wait.show_state({"active": false})
+	await get_tree().create_timer(0.3).timeout
+	var after_close: String = snake.state
+	wait.show_state({"active": true, "stardate": 35013, "me": 0, "chat": [], "players": []})
+	await get_tree().create_timer(0.3).timeout
+	print("smoke: pastime: wait closed -> %s; reopened, the same game %s, %s" % [after_close, wait.current_pastime() == snake, snake.state])
+	wait.close()
+	return after_close == "paused" and wait.current_pastime() == snake
+
+
+func _smoke_pastime_click(at: Vector2) -> void:
+	await _smoke_move_to(at)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = at * get_window().content_scale_factor
+		click.global_position = click.position
+		Input.parse_input_event(click)
+		await get_tree().process_frame
+
+
+func _smoke_move_to(at: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at * get_window().content_scale_factor
+	move.global_position = move.position
+	Input.parse_input_event(move)
+	Input.warp_mouse(move.position)
+	await get_tree().process_frame
+	await get_tree().process_frame
