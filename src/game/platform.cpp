@@ -1193,7 +1193,19 @@ namespace platform {
             static uint32_t argb[k_cursor_dimension * render::SCALE * k_cursor_dimension * render::SCALE];
             int32_t size = 0;
             if (cursor_state.pixels != nullptr && cursor_state.enabled != 0 && cursor_state.shape > 0) {
-                if (render::Enabled() && render::Cursor_Art(cursor_state.pixels, k_cursor_dimension, g_present_palette_entries, argb)) {
+                // Play-test item 13 (owner, 2026-11-29): the HD pointer in the galaxy's colours too,
+                // as the 1x one below; with the present palette it went black when it was taken
+                // during a fade or under a hidden legacy screen's palette (the native screens keep
+                // that image: AntaresGame::Apply_Cursor).
+                video::s_palette_color hd_palette[256];
+                memcpy(hd_palette, g_present_palette_entries, sizeof(hd_palette));
+                {
+                    std::lock_guard<std::mutex> lock(g_pointer_palette_mutex);
+                    if (g_pointer_palette_set) {
+                        memcpy(hd_palette, g_pointer_palette, sizeof(hd_palette));
+                    }
+                }
+                if (render::Enabled() && render::Cursor_Art(cursor_state.pixels, k_cursor_dimension, hd_palette, argb)) {
                     size = k_cursor_dimension * render::SCALE;
                 } else {
                     size = k_cursor_dimension;

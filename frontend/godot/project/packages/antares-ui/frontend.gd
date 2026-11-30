@@ -7931,8 +7931,9 @@ func _smoke_hotseat(shots: String) -> bool:
 			return false
 		# G2 (owner 2026-11-29): the game's arrow on the native galaxy, not the system pointer.
 		var stats: Dictionary = game.get_stats()
-		print("smoke: hotseat: pointer on the native galaxy: the game's arrow %s (%d px image)" % [stats.get("arrow_shown", false), int(stats.get("arrow_size", 0))])
-		if not bool(stats.get("arrow_shown", false)):
+		print("smoke: hotseat: pointer on the native galaxy: the game's arrow %s (%d px image, brightness %d)" % [stats.get("arrow_shown", false), int(stats.get("arrow_size", 0)), int(stats.get("arrow_brightness", 0))])
+		# Item 13: not the black arrow taken during a fade.
+		if not bool(stats.get("arrow_shown", false)) or int(stats.get("arrow_brightness", 0)) < 70: # 47 before the fix, 95 after
 			return false
 		if turn_player == 1 and (done_names.size() != 1 or not String(pips[0]).ends_with("(done)")):
 			return false

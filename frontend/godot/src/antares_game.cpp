@@ -934,6 +934,16 @@ namespace godot {
         d["cursor_size"] = cursor_size_;
         d["arrow_size"] = arrow_size_; // G2: the game's arrow kept for the native screens
         d["arrow_shown"] = arrow_shown_;
+        // Item 13: the arrow's mean brightness over its opaque pixels (0-255; black was the bug).
+        int64_t sum = 0;
+        int64_t opaque = 0;
+        for (const uint32_t px : arrow_argb_) {
+            if ((px >> 24) > 128) {
+                sum += ((px >> 16) & 0xFF) + ((px >> 8) & 0xFF) + (px & 0xFF);
+                ++opaque;
+            }
+        }
+        d["arrow_brightness"] = opaque > 0 ? (int64_t)(sum / (opaque * 3)) : (int64_t)0;
         d["width"] = width_;
         d["height"] = height_;
         // How often a legacy screen has polled for input: one that polls waits for the player.
