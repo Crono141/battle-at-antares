@@ -2251,6 +2251,20 @@ namespace MAINSCR {
     }
 
     int16_t __cdecl Do_Reply_To_Diplomacy_Request(int16_t requester_id) {
+        // Antares (WP6.7): natively, the same question with ACCEPT, IGNORE and WAIT (1, 2, 3 as
+        // the legacy fields), over the native galaxy (the legacy galaxy asks it: the native one
+        // steps aside while a request waits, native.cpp Network_Request_Pending).
+        if (antares::native::Popups_Native() && requester_id >= 0 && requester_id < MOX::NUM_PLAYERS) {
+            char line[200];
+            snprintf(line, sizeof(line), HAROLD::H_Message(0xDB), MOX::player[requester_id].name, MOX::player[requester_id].race_name);
+            const std::string fields = "\"title\":\"DIPLOMACY REQUEST\",\"player\":" + std::to_string(requester_id) +
+                ",\"color\":" + std::to_string((int)MOX::player[requester_id].color) + ",\"buttons\":[\"ACCEPT\",\"IGNORE\",\"WAIT\"]";
+            int32_t answer = 0;
+            if (antares::native::Popup("diplomacy_request", line, fields, &answer)) {
+                MOX::FULL_DRAW_SCREEN_FLAG = 1;
+                return (int16_t)(answer >= 0 && answer <= 2 ? answer + 1 : 3);
+            }
+        }
         int16_t unused_field;
         int16_t first_reply_field;
         int16_t second_reply_field;

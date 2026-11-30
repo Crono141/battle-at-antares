@@ -8032,39 +8032,39 @@ func _smoke_net_host(shots: String) -> bool:
 
 ## `--net-audience` (with `--net-join`, ANTARES_DEV=1): an audience request from the host arrives
 ## while this side is on the native galaxy (dev_audience_request sets it as the network packet
-## does). The native galaxy steps aside to the legacy galaxy, whose reply box answers it (Wait, the
-## W key); the native galaxy comes back with the requester's light on the bar.
+## does). The native galaxy steps aside to the legacy galaxy, which asks natively (WP6.7:
+## ACCEPT / IGNORE / WAIT); WAIT, and the native galaxy comes back with the requester's light on the bar.
 func _smoke_net_audience(shots: String) -> bool:
 	var r: Dictionary = await _command({"verb": "dev_audience_request", "player": 0})
 	if not r.get("ok", false):
 		print("smoke: net-audience: %s" % JSON.stringify(r))
 		return false
+	# WP6.7: the native galaxy steps aside to the legacy one, which asks natively (the native
+	# galaxy behind): ACCEPT / IGNORE / WAIT.
 	var waited := 0.0
-	while native_screen == Screens.MAIN and waited < 10.0:
+	var dialog: Control = null
+	while waited < 15.0:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
-	var stepped_aside := native_screen != Screens.MAIN
-	await get_tree().create_timer(2.0).timeout
+		dialog = _views.get("dialog")
+		if overlay.visible and dialog != null and dialog.visible and String(dialog.popup_name) == "diplomacy_request":
+			break
+	var asked := dialog != null and dialog.visible and String(dialog.popup_name) == "diplomacy_request"
+	var text := String(dialog.get_node("Fit/Box/Text").text) if asked else ""
+	await get_tree().create_timer(1.0).timeout
 	if shots != "":
 		await host.shot(shots + "/net-audience-reply.png")
-	for pressed in [true, false]:
-		var key := InputEventKey.new()
-		key.keycode = KEY_W
-		key.physical_keycode = KEY_W
-		key.unicode = 119
-		key.pressed = pressed
-		Input.parse_input_event(key)
-		await get_tree().create_timer(0.1).timeout
+	if asked:
+		dialog._answer(2) # WAIT
 	var back := await _wait_net_galaxy(30.0)
 	var asking: Array = ((await _query("empire")).get("audience_requests", []) as Array).map(func(p: Dictionary) -> int: return int(p.get("player", -1)))
 	await get_tree().create_timer(0.5).timeout
 	var lights: Control = _view("galaxy_bar").get_node("Row/Lights")
-	print("smoke: net-audience: stepped aside %s after %.1f s, back on the native galaxy %s, requests on the bar %s, lights shown %s" % [stepped_aside,
-		waited, back, asking, lights.visible])
+	print("smoke: net-audience: asked natively %s after %.1f s ('%s'), back on the native galaxy %s, requests on the bar %s, lights shown %s" % [asked,
+		waited, text, back, asking, lights.visible])
 	if shots != "":
 		await host.shot(shots + "/net-audience-back.png")
-	return stepped_aside and back and asking == [0] and lights.visible
-
+	return asked and back and asking == [0] and lights.visible
 
 ## `--make-battle-save=SLOT` (WP6.6; the SAVE10 fixture, ANTARES_DEV=1): the save's Fortuna battle
 ## between two humans (dev_hotseat, as `--hotseat-battle`), saved to SLOT for a network load.
