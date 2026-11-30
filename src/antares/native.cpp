@@ -1385,6 +1385,9 @@ namespace antares::native {
         uint32_t s_net_setup_ticks = 0;
         std::string s_net_setup_last;
         std::atomic<bool> s_net_setup_start{false};
+        std::mutex s_net_setup_mutex;
+        std::string s_net_setup_action; // join | cancel (the join list), with its index
+        int32_t s_net_setup_index = -1;
     } // namespace
 
     bool Net_Setup_Tick(const std::string& json) {
@@ -1418,6 +1421,24 @@ namespace antares::native {
 
     bool Net_Setup_Take_Start() {
         return s_net_setup_start.exchange(false);
+    }
+
+    void Net_Setup_Request_Action(const std::string& action, int32_t index) {
+        std::lock_guard<std::mutex> lock(s_net_setup_mutex);
+        s_net_setup_action = action;
+        s_net_setup_index = index;
+    }
+
+    bool Net_Setup_Take_Action(std::string* action, int32_t* index) {
+        std::lock_guard<std::mutex> lock(s_net_setup_mutex);
+        if (s_net_setup_action.empty()) {
+            return false;
+        }
+        *action = s_net_setup_action;
+        *index = s_net_setup_index;
+        s_net_setup_action.clear();
+        s_net_setup_index = -1;
+        return true;
     }
 
     void Net_Wait_Begin() {

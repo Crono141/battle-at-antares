@@ -952,7 +952,48 @@ namespace MULTPLAY {
         Load_Choose_Multi_Net_Game_Screen();
         MOX::mp_screen->subscreen_mode = 4;
 
-        do {
+        // Antares (WP6.8): natively, the games found as a list in the "net_setup" view, JOIN or
+        // CANCEL (net_setup_choose); the same choice is made from it as from the legacy fields.
+        {
+            std::string action;
+            int32_t index = -1;
+            (void)antares::native::Net_Setup_Take_Action(&action, &index); // none from before
+            while (true) {
+                const int16_t count = (int16_t)SDL_min(netcode::Net_Get_Game_Count(), 10);
+                std::string json = "{\"active\":true,\"stage\":\"join_list\",\"text\":\"Choose a game to join\",\"cancel\":true,\"games\":[";
+                for (int16_t i = 0; i < count; ++i) {
+                    json += std::string(i ? "," : "") + "{\"index\":" + std::to_string(i) + ",\"name\":" +
+                        antares::native::Quote(netcode::Net_Get_Game_Name((uint32_t)i)) + "}";
+                }
+                json += "]}";
+                if (!antares::native::Net_Setup_Tick(json)) {
+                    break; // no native view: the legacy screen below
+                }
+                if (!antares::native::Net_Setup_Take_Action(&action, &index)) {
+                    continue;
+                }
+                if (action == "cancel") {
+                    result = -1;
+                    MOX::current_screen = SCREEN_MULTI_PLAYER;
+                    netcode::Net_Uninit();
+                    NETMOX::net.cur_game_name[0] = '\0';
+                    NETMOX::net.cur_session_id = 0;
+                    exit_screen = true;
+                    break;
+                }
+                if (action == "join" && index >= 0 && index < count) {
+                    char* game_name = netcode::Net_Get_Game_Name((uint32_t)index);
+                    if (game_name[0] != '\0') {
+                        strlcpy(NETMOX::net.cur_game_name, game_name, sizeof(NETMOX::net.cur_game_name));
+                        NETMOX::net.cur_session_id = netcode::Net_Get_Game_Session_Id((uint32_t)index);
+                        exit_screen = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        while (!exit_screen) {
             fields::Clear_Fields();
             Add_Choose_Multi_Net_Game_Fields();
             timer::Mark_Time();
@@ -991,7 +1032,7 @@ namespace MULTPLAY {
                 Draw_Choose_Multi_Net_Game_Screen();
                 RUSS::Mox_Sync_Update();
             }
-        } while (!exit_screen);
+        }
 
         MOX2::Put_Auto_Function(&saved_auto_fn);
         fields::Clear_Fields();

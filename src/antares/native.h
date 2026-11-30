@@ -208,6 +208,9 @@ namespace antares::native {
     bool Net_Setup_Tick(const std::string& json);
     void Net_Setup_Request_Start();
     bool Net_Setup_Take_Start();
+    // The join list's choice (net_setup_choose: "join" with the game's index, or "cancel").
+    void Net_Setup_Request_Action(const std::string& action, int32_t index);
+    bool Net_Setup_Take_Action(std::string* action, int32_t* index);
     void Net_Wait_End();
     // WP6.1: popups that open a scene window over the galaxy (research room, GNN): single player.
     bool Scenes_Native();

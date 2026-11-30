@@ -15,6 +15,9 @@ var _panel: PanelContainer
 var _title: Label
 var _text: Label
 var _start: Button
+var _games: VBoxContainer
+var _cancel: Button
+var _games_key := ""
 var _since := 0.0 # seconds since the last snapshot
 
 
@@ -48,6 +51,17 @@ func _ready() -> void:
 	_start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_start.pressed.connect(func(): command.emit({"verb": "net_setup_start"}))
 	box.add_child(_start)
+	# The join list: one button per game found (net_setup_choose join), and CANCEL.
+	_games = VBoxContainer.new()
+	_games.add_theme_constant_override("separation", 6)
+	box.add_child(_games)
+	_cancel = Button.new()
+	_cancel.text = "CANCEL"
+	_cancel.focus_mode = Control.FOCUS_NONE
+	_cancel.custom_minimum_size = Vector2(160, 36)
+	_cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_cancel.pressed.connect(func(): command.emit({"verb": "net_setup_choose", "action": "cancel"}))
+	box.add_child(_cancel)
 	resized.connect(_fit)
 	hide()
 
@@ -60,11 +74,39 @@ func show_state(st: Dictionary) -> void:
 	state = st
 	show()
 	move_to_front()
-	var game_name := String(st.get("game", ""))
+	var game_name := str(st.get("game", ""))
 	_title.text = "NETWORK GAME" + (": " + game_name if game_name != "" else "")
-	_text.text = String(st.get("text", ""))
+	_text.text = str(st.get("text", ""))
 	_start.visible = bool(st.get("start", false))
+	_cancel.visible = bool(st.get("cancel", false))
+	var games: Array = st.get("games", [])
+	var key := JSON.stringify(games)
+	if key != _games_key:
+		_games_key = key
+		for child in _games.get_children():
+			_games.remove_child(child)
+			child.queue_free()
+		for g: Dictionary in games:
+			var b := Button.new()
+			b.text = String(g.get("name", ""))
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(360, 36)
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var index := int(g.get("index", -1))
+			b.pressed.connect(func(): command.emit({"verb": "net_setup_choose", "action": "join", "index": index}))
+			_games.add_child(b)
+		if games.is_empty() and str(st.get("stage", "")) == "join_list":
+			var none := Label.new()
+			none.text = "No games found yet"
+			none.theme_type_variation = &"Dim"
+			none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_games.add_child(none)
 	_fit.call_deferred()
+
+
+## The join list's game buttons (the smokes press one).
+func game_buttons() -> Array:
+	return _games.get_children().filter(func(c: Node) -> bool: return c is Button)
 
 
 func _process(delta: float) -> void:
@@ -85,4 +127,5 @@ func close() -> void:
 		return
 	hide()
 	state = {}
+	_games_key = ""
 	closed.emit()

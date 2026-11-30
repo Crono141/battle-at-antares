@@ -7869,7 +7869,7 @@ func _smoke_net_join(shots: String) -> bool:
 	motion.position = host._game_to_screen(Vector2(200, 120))
 	Input.parse_input_event(motion)
 	await get_tree().create_timer(0.5).timeout
-	await host.click_game(Vector2(200, 120)) # the first game in the list
+	await _smoke_net_join_game(shots) # the first game in the list
 	await get_tree().create_timer(3.0).timeout
 	if shots != "":
 		game.get_frame_image().save_png(shots + "/net-join-clicked.png")
@@ -8164,7 +8164,7 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		motion.position = host._game_to_screen(Vector2(200, 120))
 		Input.parse_input_event(motion)
 		await get_tree().create_timer(0.5).timeout
-		await host.click_game(Vector2(200, 120)) # the first game in the list
+		await _smoke_net_join_game(shots) # the first game in the list
 		await get_tree().create_timer(6.0).timeout
 		shot.call("choose")
 		# The host's row stays listed (taken); the defender is the second row (36 px lower).
@@ -8498,6 +8498,29 @@ func _smoke_key(keycode: Key, unicode: int) -> void:
 		key.pressed = pressed
 		Input.parse_input_event(key)
 		await get_tree().create_timer(0.1).timeout
+
+
+## WP6.8: joins the first game found: the native join list's first button (the legacy list's
+## first row at (200, 120) when the view isn't up).
+func _smoke_net_join_game(shots: String) -> bool:
+	var view: Control = null
+	var waited := 0.0
+	while waited < 15.0:
+		view = _views.get("net_setup")
+		if view != null and view.visible and not view.game_buttons().is_empty():
+			break
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	if view != null and view.visible and not view.game_buttons().is_empty():
+		var first: Button = view.game_buttons()[0]
+		print("smoke: net-setup: native join list %s, joining '%s'" % [view.game_buttons().map(func(b: Button) -> String: return b.text), first.text])
+		if shots != "":
+			await host.shot(shots + "/net-setup-join-list.png")
+		first.pressed.emit()
+		return true
+	print("smoke: net-setup: no native join list; the legacy list's first row")
+	await host.click_game(Vector2(200, 120))
+	return false
 
 
 ## WP6.8: the host's START NET GAME: the native setup view's button (the legacy one at (315, 283)

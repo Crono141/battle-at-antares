@@ -291,6 +291,19 @@ namespace antares::commands::internal {
                 antares::native::Net_Setup_Request_Start();
                 out.Bool("queued", true);
             }});
+        table->push_back({"net_setup_choose", e_kind::command, ANY_SCREEN, 0,
+            "action: join (index: the game's) | cancel: the join list (WP6.8)", [](int16_t, const s_args& args, s_out& out) {
+                std::string action;
+                args.Str("action", &action);
+                int64_t index = -1;
+                args.Int("index", &index);
+                if (action != "join" && action != "cancel") {
+                    out.Fail("bad_args", "action: join | cancel");
+                    return;
+                }
+                antares::native::Net_Setup_Request_Action(action, (int32_t)index);
+                out.Bool("queued", true);
+            }});
         table->push_back({"dip_listen", e_kind::command, ANY_SCREEN, 0,
             "action: goodbye | chat; text (chat): while the other human talks in a network audience", Dip_Listen});
         table->push_back({"mp_setup", e_kind::query, ANY_SCREEN, 1, "", Query_Mp_Setup});
