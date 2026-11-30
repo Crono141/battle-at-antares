@@ -308,3 +308,12 @@ namespace FMTPARA {
         return index < 16 ? (uint32_t)test_item_values[index] : 0;
     }
 } // namespace FMTPARA
+
+namespace antares::net_chat {
+    // Play-test 2026-11-29: the native chat log (net_chat.cpp); empty in these tests.
+    void Append(int32_t, const char*) {}
+    void Clear() {}
+    std::string Json() {
+        return "{\"lines\":[]}";
+    }
+} // namespace antares::net_chat

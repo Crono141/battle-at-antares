@@ -31,6 +31,14 @@ var tax_rate := 0 # the rate in force (the tax drop-down arms it)
 const BANNER_COLORS := [Color(0.86, 0.2, 0.18), Color(0.95, 0.85, 0.25), Color(0.3, 0.8, 0.3), Color(0.78, 0.8, 0.84),
 	Color(0.35, 0.45, 0.95), Color(0.65, 0.42, 0.25), Color(0.7, 0.35, 0.85), Color(1.0, 0.6, 0.15)]
 var _lights: TurnPips
+var chat_button: Button
+
+
+## The CHAT button: network games only; the unread count while lines wait.
+func set_chat(network: bool, unread: int, open: bool) -> void:
+	chat_button.visible = network
+	chat_button.text = "CHAT (%d)" % unread if unread > 0 else "CHAT"
+	chat_button.set_pressed_no_signal(open)
 
 
 ## The other humans' turn state (play-test 2026-11-29, owner): one pip per other human in their
@@ -73,6 +81,18 @@ func _ready() -> void:
 	$Row.add_child(_lights)
 	$Row.move_child(_lights, $Row/Turn.get_index() + 1) # outside TURN, away from the research readout
 	game_button.pressed.connect(func(): action.emit("game_menu"))
+	# Play-test 2026-11-29 (owner): the network game's chat, mid-turn (chat_panel.gd).
+	chat_button = Button.new()
+	chat_button.name = "Chat"
+	chat_button.text = "CHAT"
+	chat_button.focus_mode = Control.FOCUS_NONE
+	chat_button.theme_type_variation = game_button.theme_type_variation
+	chat_button.custom_minimum_size = game_button.custom_minimum_size
+	chat_button.toggle_mode = true
+	chat_button.hide()
+	chat_button.pressed.connect(func(): action.emit("chat"))
+	$Row.add_child(chat_button)
+	$Row.move_child(chat_button, game_button.get_index() + 1)
 	# TURN ends the turn, or as TO DO (n) drops the to-do list first (WP3.4d).
 	$Row/Turn.pressed.connect(func(): action.emit("turn"))
 	# The tax rate drops down on a click, as command points and research (owner, 2026-11-13).

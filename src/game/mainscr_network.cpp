@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_chat.h"
 
 #include "config/config_snapshot.h"
 #include "game/serialization.h"
@@ -483,6 +484,7 @@ namespace MAINSCR {
                 break;
             }
             case NET_PACKET_CHAT: {
+                antares::net_chat::Append((int32_t)from_player_id, (const char*)payload); // Antares: kept for the native chat
                 if (CHAT::chat_info != nullptr) {
                     CHAT::Receive_Chat_Msg(from_player_id, (char*)payload);
                 }

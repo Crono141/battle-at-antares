@@ -14,7 +14,8 @@ const BANNER_COLORS := [Color(0.86, 0.2, 0.18), Color(0.95, 0.85, 0.25), Color(0
 	Color(0.35, 0.45, 0.95), Color(0.65, 0.42, 0.25), Color(0.7, 0.35, 0.85), Color(1.0, 0.6, 0.15)]
 
 var state := {}
-var _panel: PanelContainer
+var _panel: PanelContainer # the right column: the players, then the chat
+var _game_area: PanelContainer # the left 4:3 area (WP6.10)
 var _title: Label
 var _players: VBoxContainer
 var _chat: RichTextLabel
@@ -30,6 +31,18 @@ func _ready() -> void:
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
+	# Play-test 2026-11-29 (owner): a 4:3 area on the left kept for a game to play while waiting
+	# (WP6.10, and others later); the turn's players and the chat on the right, the chat in the
+	# bottom-right corner.
+	_game_area = PanelContainer.new()
+	_game_area.theme_type_variation = &"Pane"
+	add_child(_game_area)
+	var placeholder := Label.new()
+	placeholder.text = "While you wait"
+	placeholder.theme_type_variation = &"Dim"
+	placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	placeholder.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_game_area.add_child(placeholder)
 	_panel = PanelContainer.new()
 	_panel.theme_type_variation = &"Pane"
 	add_child(_panel)
@@ -43,11 +56,15 @@ func _ready() -> void:
 	var waiting := Label.new()
 	waiting.text = "Waiting for the other players to end their turn"
 	waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	waiting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	waiting.theme_type_variation = &"Dim"
 	outer.add_child(waiting)
 	_players = VBoxContainer.new()
 	_players.add_theme_constant_override("separation", 4)
 	outer.add_child(_players)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(spacer)
 	var chat_title := Label.new()
 	chat_title.theme_type_variation = &"Name"
 	chat_title.text = "Chat"
@@ -55,7 +72,8 @@ func _ready() -> void:
 	_chat = RichTextLabel.new()
 	_chat.bbcode_enabled = true
 	_chat.scroll_following = true
-	_chat.custom_minimum_size = Vector2(620, 220)
+	_chat.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_chat.custom_minimum_size = Vector2(0, 220)
 	outer.add_child(_chat)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -114,7 +132,8 @@ func show_state(st: Dictionary) -> void:
 		_chat_key = key
 		_chat.clear()
 		for l: Dictionary in lines:
-			_chat.append_text("[b]%s:[/b] %s\n" % [str(l.get("name", "")).xml_escape(), str(l.get("text", "")).xml_escape()])
+			var c: Color = BANNER_COLORS[clampi(int(l.get("color", 3)), 0, 7)] if int(l.get("color", -1)) >= 0 else Color(0.8, 0.8, 0.8)
+			_chat.append_text("[color=#%s][b]%s:[/b][/color] %s\n" % [c.to_html(false), str(l.get("name", "")).xml_escape(), str(l.get("text", "")).xml_escape()])
 	if opening:
 		_line.grab_focus()
 	_fit.call_deferred()
@@ -129,8 +148,19 @@ func _send() -> void:
 
 
 func _fit() -> void:
-	_panel.reset_size()
-	_panel.position = (size - _panel.size) * 0.5
+	# The right column a fixed width, the full height less margins; the 4:3 area fills what's left.
+	var margin := 24.0
+	var gap := 20.0
+	var column := clampf(size.x * 0.32, 380.0, 520.0)
+	var height := size.y - 2.0 * margin
+	_panel.position = Vector2(size.x - margin - column, margin)
+	_panel.size = Vector2(column, height)
+	var free := Vector2(size.x - 2.0 * margin - gap - column, height)
+	var area := Vector2(free.x, free.x * 0.75)
+	if area.y > free.y:
+		area = Vector2(free.y * 4.0 / 3.0, free.y)
+	_game_area.size = area
+	_game_area.position = Vector2(margin + (free.x - area.x) * 0.5, margin + (free.y - area.y) * 0.5)
 
 
 func close() -> void:

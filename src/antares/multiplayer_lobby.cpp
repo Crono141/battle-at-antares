@@ -4,6 +4,7 @@
 #include "antares/identity.h"
 #include "antares/lobby.h"
 #include "antares/native.h"
+#include "antares/net_chat.h"
 
 #include <string>
 
@@ -282,8 +283,12 @@ namespace antares::commands::internal {
     } // namespace
 
     void Add_Multiplayer_Entries(std::vector<s_entry>* table) {
-        table->push_back({"net_chat", e_kind::command, Screen_Bit(SCREEN_NET_NEXT_TURN), 0,
-            "text: a chat line to the other players (the next-turn wait)", Net_Chat});
+        table->push_back({"net_chat", e_kind::command, Screen_Bit(SCREEN_NET_NEXT_TURN) | Screen_Bit(SCREEN_MAIN), 0,
+            "text: a chat line to the other players (the next-turn wait, or mid-turn from the galaxy)", Net_Chat});
+        table->push_back({"chat_log", e_kind::query, ANY_SCREEN, 1, "", [](int16_t, const s_args&, s_out& out) {
+                              // The session's chat (net_chat.cpp), as the "chat" snapshot carries it.
+                              out.Str("json", net_chat::Json());
+                          }});
         table->push_back({"dev_audience_request", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
             "player: an audience request from that human arrives (ANTARES_DEV=1; tests)", Dev_Audience_Request});
         table->push_back({"net_setup_start", e_kind::command, ANY_SCREEN, 0,

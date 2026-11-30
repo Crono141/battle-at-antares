@@ -67,6 +67,26 @@ var _revealing := false
 var _revealed := false
 var _have_empire := false
 var _game_type := 0 # the empire query's game type (0 single, 1 hotseat, 2 LAN, 3 online)
+var _my_player := -1 # the empire query's player
+var _chat_lines: Array = [] # the session's chat (the "chat" snapshot)
+var _chat_seen := 0 # the last line's seq when the chat was last looked at
+
+
+func _chat_last_seq() -> int:
+	return 0 if _chat_lines.is_empty() else int(_chat_lines.back().get("seq", 0))
+
+
+## The bar's CHAT button: network games; the lines from others not yet seen.
+func _update_chat_button() -> void:
+	var bar: Control = _views.get("galaxy_bar")
+	if bar == null:
+		return
+	var unread := 0
+	for l: Dictionary in _chat_lines:
+		if int(l.get("seq", 0)) > _chat_seen and int(l.get("player", -1)) != _my_player:
+			unread += 1
+	var chat: Control = _views.get("chat_panel")
+	bar.set_chat(_game_type == 2 or _game_type == 3, unread, chat != null and chat.visible)
 ## The game screens whose legacy frame is only the galaxy: a question from one shows over the
 ## native galaxy instead.
 # 35: scrapping freighters; 30, 31, 33, 34: colonising, outposts, the colony landing, unloading
@@ -1601,7 +1621,7 @@ func _on_todo_item(item: Dictionary) -> void:
 
 ## The drop-downs and slide-outs that buttons open (owner, 2026-11-12): one at a time, over
 ## everything else (the system pane, the fleet panel).
-const FLYOUTS := ["game_menu", "options_menu", "design_list", "command_points", "research_panel", "tax_panel", "todo_panel", "colonies_panel", "planets_panel", "fleets_panel", "leaders_panel", "races_panel", "info_panel", "design_panel"]
+const FLYOUTS := ["game_menu", "chat_panel", "options_menu", "design_list", "command_points", "research_panel", "tax_panel", "todo_panel", "colonies_panel", "planets_panel", "fleets_panel", "leaders_panel", "races_panel", "info_panel", "design_panel"]
 
 
 ## Closes the flyouts a click at `at` falls outside of; true when the click landed on the map
@@ -1868,6 +1888,20 @@ func _on_view_action(action_name: String) -> void:
 				_bring_up(options)
 				options.open()
 				_view("side_tabs").show_open("options", true)
+		"chat":
+			# Play-test 2026-11-29 (owner): the network game's chat drops down from the bar.
+			var chat := _view("chat_panel")
+			if chat.visible:
+				chat.close()
+			else:
+				var bar := _view("galaxy_bar")
+				var button: Control = bar.chat_button
+				chat.show_log(_chat_lines)
+				chat.reset_size()
+				var at := Vector2(button.get_global_rect().position.x, bar.get_global_rect().end.y + 4.0)
+				chat.open_at(at) # as the game menu: the bar's global position
+				_chat_seen = _chat_last_seq()
+			_update_chat_button()
 		"game_menu":
 			var game_menu := _view("game_menu")
 			if game_menu.visible:
@@ -1894,6 +1928,8 @@ func _on_view_closed(scene_name: String) -> void:
 	# up (a fallback screen after them).
 	if scene_name == "net_setup":
 		_net_setup_backdrop(false)
+	if scene_name == "chat_panel":
+		_update_chat_button()
 	if scene_name in ["net_wait", "net_setup"] and native_screen == Screens.LEGACY and not _in_battle():
 		legacy.show()
 	if scene_name == "system_pane":
@@ -1995,6 +2031,14 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 				if _scene_window._id < 0:
 					_scene_window.show_state(result)
 				_scene_window.show_listen(bool(result.get("listen", false)), String(result.get("chat_in", "")))
+		"chat":
+			# The session's chat (net_chat.cpp): the galaxy's drop-down, the bar's unread count.
+			_chat_lines = result.get("lines", [])
+			var chat: Control = _views.get("chat_panel")
+			if chat != null and chat.visible:
+				chat.show_log(_chat_lines)
+				_chat_seen = _chat_last_seq()
+			_update_chat_button()
 		"net_setup":
 			# WP6.8: the network setup's waits (and the host's START NET GAME).
 			if bool(result.get("active", false)):
@@ -2034,6 +2078,8 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 					side_view.refresh()
 			_have_empire = _have_empire or result.get("ok", false)
 			_game_type = int(result.get("game_type", _game_type))
+			_my_player = int(result.get("player", _my_player))
+			_update_chat_button()
 			_race_id = int(result.get("race_id", -1))
 			_view("system_pane").race_id = _race_id
 		"galaxy":
@@ -8114,6 +8160,19 @@ func _smoke_net_host(shots: String) -> bool:
 		if not await _wait_file(sync + "/ended%d" % turn, 240.0):
 			print("smoke: net-host: the joiner never ended turn %d" % turn)
 			return false
+		# Play-test 2026-11-29 (item 6): a chat line mid-turn from the galaxy; the joiner, waiting,
+		# shows it; this side's log has it too (the line comes back to the sender).
+		if turn == 1:
+			_send({"verb": "net_chat", "text": "mid-turn from the host"})
+			await get_tree().create_timer(1.5).timeout
+			var bar: Control = _view("galaxy_bar")
+			var mine: Array = _chat_lines.map(func(l: Dictionary) -> String: return str(l.get("text", "")))
+			print("smoke: net-host: chat mid-turn: log %s, CHAT button shown %s" % [mine, bar.chat_button.visible])
+			_on_view_action("chat")
+			await get_tree().create_timer(1.0).timeout
+			if shots != "":
+				await host.shot(shots + "/net-host-chat.png")
+			_on_view_action("chat")
 		await get_tree().create_timer(10.0).timeout
 		# The joiner's done light is on this bar while the host still plays.
 		var done_names: Array = ((await _query("empire")).get("players_done", []) as Array).map(func(p: Dictionary) -> String: return String(p.get("race", "")))

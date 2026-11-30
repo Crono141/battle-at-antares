@@ -331,3 +331,11 @@ namespace netcode {
         return UINT32_MAX;
     }
 } // namespace netcode
+namespace antares::net_chat {
+    // Play-test 2026-11-29: the native chat log (net_chat.cpp) is fed from the chat packet's receive.
+    void Append(int32_t, const char*) {}
+    void Clear() {}
+    std::string Json() {
+        return "{\"lines\":[]}";
+    }
+} // namespace antares::net_chat

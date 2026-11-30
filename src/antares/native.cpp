@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "antares/native.h"
+#include "antares/net_chat.h"
 
 #include "antares/commands.h"
 #include "antares/commands_internal.h"
@@ -1302,17 +1303,12 @@ namespace antares::native {
                     ",\"done\":" + (NETMOX::net.players_hit_next_turn[p] != 0 ? "true" : "false") + "}";
                 first = false;
             }
-            json += "],\"chat\":[";
-            if (CHAT::chat_info != nullptr) {
-                for (int32_t i = 0; i < CHAT::chat_info->count && i < 14; ++i) {
-                    const s_net_chat_msg& line = CHAT::chat_info->messages[i];
-                    const int16_t from = line.player_id;
-                    const std::string name = from < MAX_PLAYERS ? Utf8(MOX::player[from].name) : std::string("GNN");
-                    json += std::string(i == 0 ? "" : ",") + "{\"player\":" + std::to_string((int)from) +
-                        ",\"name\":" + Json_Quote(name) + ",\"text\":" + Json_Quote(Utf8(line.text)) + "}";
-                }
-            }
-            return json + "]}";
+            // The session's chat (play-test 2026-11-29: net_chat.cpp keeps every line, not only
+            // those that arrive while this wait is up).
+            const std::string log = net_chat::Json(); // {"lines":[...]}
+            json += "],\"chat\":" + log.substr(log.find('['), log.rfind(']') - log.find('[') + 1);
+            return json + "}";
+
         }
     } // namespace
 
