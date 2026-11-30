@@ -1330,6 +1330,51 @@ namespace antares::native {
         return true;
     }
 
+    // WP6.7: a scene waiting on another machine (network diplomacy's handshake and listen mode):
+    // no request is open, so the scene's state comes as a "scene_live" snapshot, and commands
+    // (dip_listen) are run here, as Net_Wait_Tick does for the next-turn wait.
+    namespace {
+        bool s_scene_live = false;
+        uint32_t s_scene_live_ticks = 0;
+        std::string s_scene_live_last;
+    } // namespace
+
+    void Scene_Live_Tick(const std::string& json) {
+        if (!s_scene_live) {
+            s_scene_live = true;
+            s_scene_live_ticks = 0;
+            s_scene_live_last.clear();
+            Drop_Legacy_Input();
+        }
+        Tick();
+        Serve_Sprites(5);
+        std::deque<s_command> commands;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            commands.swap(s_commands);
+        }
+        for (s_command& command : commands) {
+            std::string result = Run_Command(MOX::current_screen, command.id, command.json);
+            std::lock_guard<std::mutex> lock(s_mutex);
+            s_results.push_back(std::move(result));
+        }
+        if (json != s_scene_live_last || s_scene_live_ticks++ % 20 == 0) {
+            s_scene_live_last = json;
+            Post_Snapshot_Json("scene_live", json);
+            host::On_Publish();
+        }
+        SDL_Delay(10);
+    }
+
+    void Scene_Live_End() {
+        if (!s_scene_live) {
+            return;
+        }
+        s_scene_live = false;
+        Post_Snapshot_Json("scene_live", "{\"active\":false}");
+        host::On_Publish();
+    }
+
     void Net_Wait_Begin() {
         s_net_turn = true;
     }

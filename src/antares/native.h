@@ -199,6 +199,10 @@ namespace antares::native {
     // when the legacy screen should draw. Net_Wait_End: after Net_Next_Turn (the dispatcher).
     bool Net_Wait_Tick();
     void Net_Wait_Begin(); // before Net_Next_Turn: its waits are native until Net_Wait_End
+    // WP6.7: one pass of a scene's wait on another machine (network diplomacy): ticks, runs
+    // commands, posts `json` as the "scene_live" snapshot. Scene_Live_End: {"active": false}.
+    void Scene_Live_Tick(const std::string& json);
+    void Scene_Live_End();
     void Net_Wait_End();
     // WP6.1: popups that open a scene window over the galaxy (research room, GNN): single player.
     bool Scenes_Native();

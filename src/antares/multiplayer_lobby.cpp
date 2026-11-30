@@ -254,6 +254,30 @@ namespace antares::commands::internal {
             NETMOX::net.human_diplomacy_request_mask |= mask;
             out.Int("player", p);
         }
+
+        // WP6.7: Chat and Good-bye while the other human talks (network diplomacy's listen mode;
+        // DIP_SCRN::Diplomacy_Listen_Mode sends them on its next pass).
+        void Dip_Listen(int16_t, const s_args& args, s_out& out) {
+            std::string action;
+            args.Str("action", &action);
+            std::string text;
+            args.Str("text", &text);
+            std::string clean;
+            for (const char c : text) {
+                if (c >= 0x20 && c < 0x7F && clean.size() < 80) {
+                    clean.push_back(c);
+                }
+            }
+            if (action != "goodbye" && !(action == "chat" && !clean.empty())) {
+                out.Fail("bad_args", "action: goodbye | chat (with text)");
+                return;
+            }
+            if (!DIP_SCRN::Native_Listen_Request(action == "goodbye", action == "chat" ? clean : std::string())) {
+                out.Fail("refused", "no network audience is listening");
+                return;
+            }
+            out.Bool("queued", true);
+        }
     } // namespace
 
     void Add_Multiplayer_Entries(std::vector<s_entry>* table) {
@@ -261,6 +285,8 @@ namespace antares::commands::internal {
             "text: a chat line to the other players (the next-turn wait)", Net_Chat});
         table->push_back({"dev_audience_request", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
             "player: an audience request from that human arrives (ANTARES_DEV=1; tests)", Dev_Audience_Request});
+        table->push_back({"dip_listen", e_kind::command, ANY_SCREEN, 0,
+            "action: goodbye | chat; text (chat): while the other human talks in a network audience", Dip_Listen});
         table->push_back({"mp_setup", e_kind::query, ANY_SCREEN, 1, "", Query_Mp_Setup});
         table->push_back({"mp_choose", e_kind::command, Screen_Bit(SCREEN_MULTI_PLAYER), 0,
             "connection: lan | online | hotseat (optional); action: select | start | join | cancel", Mp_Choose});

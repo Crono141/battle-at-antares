@@ -31,6 +31,8 @@ extends Control
 ## state as "scene_state" and keep the window up behind them. "scene_end" closes it.
 
 signal page_done(id: int)
+## WP6.7: network diplomacy while the other human talks: "chat" (with the line) or "goodbye".
+signal listen_action(action: String, text: String)
 ## The window is open and the intro (the ambassador's arrival) is over or skipped: a list over
 ## the scene shows from then (owner, 2026-11-14).
 signal arrived
@@ -198,6 +200,74 @@ func show_state(state: Dictionary) -> void:
 		_open = true
 		show()
 		_play_open()
+
+
+var _listen_box: PanelContainer
+var _listen_in: Label
+var _listen_line: LineEdit
+
+
+## WP6.7: the listen mode of a network audience (the legacy screen's Chat and Good-bye where its
+## lists go): the other human's last chat line, a line to send, and GOOD-BYE.
+func show_listen(on: bool, chat_in: String) -> void:
+	if not on:
+		if _listen_box != null:
+			_listen_box.hide()
+		return
+	if _listen_box == null:
+		_listen_box = PanelContainer.new()
+		_listen_box.theme_type_variation = &"Pane"
+		add_child(_listen_box)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 6)
+		_listen_box.add_child(box)
+		var waiting := Label.new()
+		waiting.text = "Listening"
+		waiting.theme_type_variation = &"Name"
+		box.add_child(waiting)
+		_listen_in = Label.new()
+		_listen_in.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(_listen_in)
+		var row := HBoxContainer.new()
+		box.add_child(row)
+		_listen_line = LineEdit.new()
+		_listen_line.max_length = 80
+		_listen_line.placeholder_text = "Say something"
+		_listen_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_listen_line.text_submitted.connect(func(_t: String): _listen_send())
+		row.add_child(_listen_line)
+		var send := Button.new()
+		send.text = "SEND"
+		send.focus_mode = Control.FOCUS_NONE
+		send.pressed.connect(_listen_send)
+		row.add_child(send)
+		var bye := Button.new()
+		bye.text = "GOOD-BYE"
+		bye.focus_mode = Control.FOCUS_NONE
+		bye.pressed.connect(func(): listen_action.emit("goodbye", ""))
+		box.add_child(bye)
+	_listen_in.text = chat_in
+	_listen_in.visible = chat_in != ""
+	var at := list_position()
+	if at == Vector2.INF:
+		at = _frame_rect().position + Vector2(16, 16)
+	_listen_box.position = at
+	_listen_box.custom_minimum_size.x = maxf(list_width(), 280.0)
+	_listen_box.reset_size()
+	_listen_box.show()
+	_listen_box.move_to_front()
+
+
+func listen_shown() -> bool:
+	return _listen_box != null and _listen_box.visible
+
+
+func _listen_send() -> void:
+	var text := _listen_line.text.strip_edges()
+	if text == "":
+		return
+	listen_action.emit("chat", text)
+	_listen_line.clear()
 
 
 ## Where a list over the scene goes (its "list_at"), in this window's coordinates; INF without.

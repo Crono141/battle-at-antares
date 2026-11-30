@@ -182,7 +182,26 @@ namespace NETMOX {
     uint8_t Humans_Requesting_Diplomacy() {
         return 0;
     }
+    // WP6.7: the network audience (empire_panel_queries.cpp); no network game in these tests.
+    void __cdecl Net_Request_AI_Diplomacy(uint8_t) {}
+    int8_t __cdecl Net_May_Begin_AI_Diplomacy() { return 0; }
+    bool __cdecl No_AI_Diplomacy_Allowed() { return true; }
+    void __cdecl Net_Cancel_AI_Diplomacy_Request() {}
+    bool __cdecl Net_Cancel_AI_Diplomacy_Confirmed() { return true; }
+    void __cdecl Net_End_AI_Diplomacy() {}
+    void __cdecl Net_Request_Human_Diplomacy(uint8_t) {}
+    int8_t __cdecl Net_May_Begin_Human_Diplomacy() { return 0; }
+    int8_t __cdecl Human_Hit_Next_Turn(int16_t) { return 1; }
+    bool __cdecl Allowed_To_Cancel_Human_Diplomacy() { return true; }
+    int8_t __cdecl Human_Diplomat_Says_Wait() { return 0; }
+    bool __cdecl Net_Human_Rejected_Diplomacy() { return false; }
+    void __cdecl Net_End_Human_Diplomacy() {}
+    void __cdecl Net_Cancel_Human_Diplomacy_Request() {}
 } // namespace NETMOX
+
+namespace JIM {
+    void __cdecl Decode_Text_Race2(char*, int16_t, int16_t) {}
+} // namespace JIM
 
 namespace CHAT { // WP6.5: the next-turn wait's chat lines
     s_net_chat* chat_info = nullptr;

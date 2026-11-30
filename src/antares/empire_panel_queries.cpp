@@ -371,6 +371,133 @@ namespace antares::commands::internal {
 
         // AUDIENCE: the ignore bit cleared, then the diplomacy screen (the native diplomacy window
         // when a frontend shows popups), as the Races screen opens it.
+        // WP6.7: the Races screen's audience in a network game (racescrn.cpp, the AUDIENCE
+        // branch): the same requests to the host or the other human, in the same order, with the
+        // legacy wait (a click cancels) as a live native window: it steps every 250 ms while the
+        // game polls the network, and CANCEL answers it.
+        std::string Wait_Text(int16_t text_id, int16_t player, bool race2) {
+            char text[120];
+            JIM::Get_Text_Message("billtext.lbx", text_id, text, sizeof(text));
+            if (race2) {
+                JIM::Decode_Text_Race2(text, player, sizeof(text));
+            } else {
+                JIM::Decode_Text_Race(text, player, sizeof(text));
+            }
+            return text;
+        }
+
+        // One step of the wait: true to go on polling, false when the player cancelled.
+        bool Wait_Step(const std::string& text, bool can_cancel) {
+            std::string fields = "\"title\":\"AUDIENCE\",\"live\":true,\"step_ms\":250,\"step_answer\":1,\"buttons\":[";
+            fields += can_cancel ? "\"CANCEL\"]" : "]";
+            int32_t answer = 1;
+            antares::native::Popup("audience_wait", text.c_str(), fields, &answer);
+            RUSS::Mox_Update();
+            return answer != 0;
+        }
+
+        // The wait window closes (a last page that answers itself at once).
+        void Wait_Close(const std::string& text) {
+            int32_t answer = 0;
+            antares::native::Popup("audience_wait", text.c_str(), "\"title\":\"AUDIENCE\",\"buttons\":[],\"timeout_ms\":1", &answer);
+        }
+
+        void Network_Audience(int16_t target, s_out& out) {
+            char message[100];
+            if (MOX::player[target].objectives != PLAYER_OBJECTIVE_HUMAN) {
+                // A computer player: the host allows one audience at a time.
+                bool cancelled = false;
+                bool waited = false;
+                const std::string text = Wait_Text(0x4C, target, false);
+                NETMOX::Net_Request_AI_Diplomacy((uint8_t)target);
+                if (NETMOX::Net_May_Begin_AI_Diplomacy() == 0 && NETMOX::No_AI_Diplomacy_Allowed() == 0) {
+                    while (true) {
+                        waited = true;
+                        if (!Wait_Step(text, true)) {
+                            cancelled = true;
+                            break;
+                        }
+                        if (NETMOX::Net_May_Begin_AI_Diplomacy() != 0 || NETMOX::No_AI_Diplomacy_Allowed() != 0) {
+                            break;
+                        }
+                    }
+                }
+                if (waited) {
+                    Wait_Close(text);
+                }
+                if (cancelled) {
+                    NETMOX::Net_Cancel_AI_Diplomacy_Request();
+                    while (NETMOX::Net_Cancel_AI_Diplomacy_Confirmed() == 0) {
+                        RUSS::Mox_Update();
+                    }
+                    out.Bool("cancelled", true);
+                } else if (NETMOX::No_AI_Diplomacy_Allowed() != 0) {
+                    JIM::Get_Text_Message("billtex2.lbx", 27, message, sizeof(message));
+                    GENDRAW::Message_Box(message);
+                    out.Bool("refused", true);
+                } else {
+                    MOX2::action_func_t saved_auto = nullptr;
+                    MOX2::Get_Auto_Function(&saved_auto);
+                    DIP_SCRN::Diplomacy_Screen(target);
+                    MOX2::Put_Auto_Function(&saved_auto);
+                    NETMOX::Net_End_AI_Diplomacy();
+                }
+                out.Int("player", target);
+                return;
+            }
+            // Another human: they answer ACCEPT, IGNORE or WAIT on their machine.
+            bool cancelled = false;
+            bool rejected = false;
+            bool waited = false;
+            bool says_wait = false;
+            NETMOX::Net_Request_Human_Diplomacy((uint8_t)target);
+            if (NETMOX::Net_May_Begin_Human_Diplomacy() == 0 && NETMOX::Human_Hit_Next_Turn(target) == 0) {
+                while (true) {
+                    waited = true;
+                    const bool can_cancel = NETMOX::Allowed_To_Cancel_Human_Diplomacy() != 0;
+                    const std::string text = says_wait ? Wait_Text(0x4D, target, true) : Wait_Text(0x4C, target, false);
+                    if (!Wait_Step(text, can_cancel) && can_cancel) {
+                        cancelled = true;
+                        break;
+                    }
+                    if (NETMOX::Human_Diplomat_Says_Wait() != 0) {
+                        says_wait = true;
+                    }
+                    if (NETMOX::Net_Human_Rejected_Diplomacy() != 0) {
+                        rejected = true;
+                        break;
+                    }
+                    if (NETMOX::Net_May_Begin_Human_Diplomacy() != 0 || NETMOX::Human_Hit_Next_Turn(target) != 0) {
+                        break;
+                    }
+                }
+            }
+            if (waited) {
+                Wait_Close(Wait_Text(0x4C, target, false));
+            }
+            if (NETMOX::Human_Hit_Next_Turn(target) != 0) {
+                JIM::Get_Text_Message("billtext.lbx", 55, message, sizeof(message));
+                GENDRAW::Message_Box(message);
+                NETMOX::Net_End_Human_Diplomacy();
+                out.Bool("ended_turn", true);
+            } else if (rejected) {
+                JIM::Get_Text_Message("billtext.lbx", 56, message, sizeof(message));
+                GENDRAW::Message_Box(message);
+                NETMOX::Net_End_Human_Diplomacy();
+                out.Bool("rejected", true);
+            } else if (!cancelled && NETMOX::Net_May_Begin_Human_Diplomacy() != 0) {
+                MOX2::action_func_t saved_auto = nullptr;
+                MOX2::Get_Auto_Function(&saved_auto);
+                DIP_SCRN::Diplomacy_Screen(target);
+                MOX2::Put_Auto_Function(&saved_auto);
+                NETMOX::Net_End_Human_Diplomacy();
+            } else {
+                NETMOX::Net_Cancel_Human_Diplomacy_Request();
+                out.Bool("cancelled", true);
+            }
+            out.Int("player", target);
+        }
+
         void Audience(int16_t, const s_args& args, s_out& out) {
             if (!Have_Game(out)) {
                 return;
@@ -379,11 +506,11 @@ namespace antares::commands::internal {
             if (!args.Int("player", &p) || !Other_Player(p, out)) {
                 return;
             }
+            MOX::player[MOX::PLAYER_NUM].ignoring &= (uint8_t) ~(1 << p);
             if (MOX::game_type == 2 || MOX::game_type == 3) {
-                out.Fail("refused", "network games keep the original Races screen's audience");
+                Network_Audience((int16_t)p, out); // WP6.7
                 return;
             }
-            MOX::player[MOX::PLAYER_NUM].ignoring &= (uint8_t) ~(1 << p);
             MOX2::action_func_t saved_auto = nullptr;
             MOX2::Get_Auto_Function(&saved_auto);
             DIP_SCRN::Diplomacy_Screen((int)p);

@@ -1945,6 +1945,20 @@ func _on_result(id: int, result: Dictionary) -> void:
 ## Snapshots of watched queries: the galaxy bar follows the empire.
 func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 	match snapshot_name:
+		"scene_live":
+			# WP6.7: a network audience waiting on the other machine (handshake, listen mode): the
+			# scene with no request open; Chat and Good-bye while listening. A snapshot arriving
+			# after a request for the scene came is stale: the request's state rules.
+			if not bool(result.get("active", false)):
+				if _scene_window != null:
+					_scene_window.show_listen(false, "")
+			elif not overlay.visible or _scene_window == null or _scene_window._id < 0:
+				_scene()
+				if not _scene_window.is_open():
+					_place_scene(result)
+				if _scene_window._id < 0:
+					_scene_window.show_state(result)
+				_scene_window.show_listen(bool(result.get("listen", false)), String(result.get("chat_in", "")))
 		"net_wait":
 			# WP6.5: the network next-turn wait, over the legacy frame behind it.
 			if bool(result.get("active", false)):
@@ -2079,6 +2093,8 @@ func _end_turn_notice() -> void:
 
 
 func _on_request(id: int, kind: String, request: Dictionary) -> void:
+	if _scene_window != null and _scene_window.listen_shown():
+		_scene_window.show_listen(false, "") # WP6.7: a question ends the listen mode's pass
 	# WP3.9b: a decision in a native battle goes to the battle scene, not a dialog.
 	if kind == "combat":
 		_combat_view().on_request(id, request)
@@ -3688,6 +3704,7 @@ func _scene() -> Control:
 		_scene_window.theme = native_layer.theme
 		$Overlay.add_child(_scene_window)
 		_scene_window.page_done.connect(func(page_id: int): game.answer_request(page_id, 0))
+		_scene_window.listen_action.connect(func(action: String, text: String): _send({"verb": "dip_listen", "action": action, "text": text}))
 	return _scene_window
 
 
@@ -8280,11 +8297,158 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 			await host.shot("%s/net-battle-%s-after-battle.png" % [shots, role])
 		return false
 	print("smoke: net-battle: %s: back on the native galaxy, stardate %s" % [role, (await _query("empire")).get("stardate", "?")])
+	var diplomacy_ok := true
+	if "--net-diplomacy" in OS.get_cmdline_user_args():
+		diplomacy_ok = await _smoke_net_diplomacy(is_host, sync, shots)
 	if is_host:
 		await _wait_file(sync + "/finished", 120.0)
 	else:
 		mark.call("finished")
-	return seen and network and my_turns > 0 and saw_waiting
+	return seen and network and my_turns > 0 and saw_waiting and diplomacy_ok
+
+
+## `--net-diplomacy` (with `--net-battle`, after the battle's turn: the two humans have met; WP6.7):
+## a live audience between the two machines, native on both. The host asks the joiner for one
+## (audience: the request, the live wait), the joiner ACCEPTs; the host proposes a treaty, the
+## joiner sends a chat line while listening and accepts the treaty; the host says good-bye. Each
+## side prints its own view of the treaty for the outside script to compare.
+func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
+	var role := "host" if is_host else "join"
+	var other := 2 if is_host else 0
+	var mark := func(name: String) -> void:
+		FileAccess.open(sync + "/" + name, FileAccess.WRITE).store_string("1")
+	var treaty_of := func() -> int:
+		for race: Dictionary in (await _query("races")).get("races", []):
+			if int(race.get("player", -1)) == other:
+				return int(race.get("treaty_id", -1))
+		return -1
+	var before: int = await treaty_of.call()
+	mark.call("dip_ready_" + role)
+	var waited := 0.0
+	while not FileAccess.file_exists(sync + "/dip_ready_" + ("join" if is_host else "host")) and waited < 120.0:
+		await get_tree().create_timer(0.5).timeout # no answering here: the request must reach the script below
+		waited += 0.5
+	var steps: Array = []
+	var box := {}
+	var stage := 0 # host: 0 main menu, 1 treaty types, 2 main menu again (good-bye), 3 done
+	var accepted := false
+	var chat_sent := false
+	var treaty_answered := false
+	var saw_wait := false
+	var saw_listen := false
+	var chat_seen := ""
+	var host_chat := false
+	var settled := 0.0
+	if is_host:
+		_send({"verb": "audience", "player": other}, func(r: Dictionary): box["r"] = r)
+	waited = 0.0
+	while waited < 200.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		var dialog: Control = _views.get("dialog")
+		if _scene_window != null and _scene_window.listen_shown():
+			saw_listen = true
+			var heard := String(_scene_window._listen_in.text)
+			if heard != "":
+				chat_seen = heard
+			if not is_host and not chat_sent:
+				chat_sent = true
+				_send({"verb": "dip_listen", "action": "chat", "text": "greetings from the joiner"})
+				if shots != "":
+					await host.shot(shots + "/net-diplomacy-join-listen.png")
+		if overlay.visible and dialog != null and dialog.visible:
+			settled = 0.0
+			var name := String(dialog.popup_name)
+			if name == "audience_wait":
+				saw_wait = true
+				continue
+			if name == "diplomacy_request":
+				steps.append("request '%s': ACCEPT" % String(dialog.get_node("Fit/Box/Text").text))
+				await get_tree().create_timer(0.5).timeout
+				dialog._answer(0)
+				accepted = true
+				continue
+			if dialog._kind == "choose":
+				await get_tree().create_timer(0.6).timeout
+				var texts: Array = dialog.options.map(func(o: Dictionary) -> String: return String(o.get("text", "")).strip_edges())
+				var pick := -1
+				for i in texts.size():
+					var t := String(texts[i]).to_lower()
+					if not bool(dialog.options[i].get("enabled", true)):
+						continue
+					if not is_host and t.begins_with("accept"):
+						pick = i
+						treaty_answered = true
+						break
+					# The main menu: Propose Treaty, or at war (after the battle) Peace Treaty.
+					if is_host and stage == 0 and (t.contains("propose") or t.contains("peace")):
+						pick = i
+						stage = 1
+						break
+					# Peace not on offer (just after a battle): the talker's Chat, a native text box.
+					if is_host and stage == 0 and t == "chat":
+						pick = i
+						stage = 4
+						break
+					if is_host and stage >= 1 and (t.contains("good") or t.contains("bye")):
+						pick = i
+						stage = 3
+						break
+				if pick < 0 and is_host and stage == 4:
+					stage = 2
+				if pick < 0 and is_host and stage == 1:
+					for i in texts.size():
+						if bool(dialog.options[i].get("enabled", true)):
+							pick = i
+							break
+					stage = 2
+				if pick < 0:
+					pick = texts.size() - 1
+				var flags: Array = dialog.options.map(func(o: Dictionary) -> String: return "" if bool(o.get("enabled", true)) else " (off)")
+				steps.append("%s%s -> %s" % [texts, flags, texts[pick] if pick < texts.size() else pick])
+				if shots != "" and steps.size() <= 3:
+					await host.shot("%s/net-diplomacy-%s-%d.png" % [shots, role, steps.size()])
+				dialog._answer(pick)
+				continue
+			if dialog._kind == "text" and is_host:
+				# The talker's Chat: a line for the listener.
+				dialog.get_node("Fit/Box/Entry").text = "greetings from the host"
+				steps.append("chat sent")
+				host_chat = true
+				stage = 2
+				dialog._answer(1)
+				continue
+			_smoke_answer()
+			continue
+		if _scene_window != null and _scene_window.visible and _scene_window._id >= 0:
+			settled = 0.0
+			steps.append("page '%s'" % String(_scene_window._text.text).left(60))
+			_scene_window._frame.gui_input.emit(_smoke_left_click())
+			await get_tree().create_timer(0.5).timeout
+			continue
+		var done := box.has("r") if is_host else accepted
+		if done and native_screen == Screens.MAIN and (_scene_window == null or not _scene_window.visible):
+			settled += 0.25
+			if settled >= 3.0:
+				break
+		else:
+			settled = 0.0
+	for step in steps:
+		print("smoke: net-diplomacy: %s: %s" % [role, step])
+	mark.call("dip_done_" + role)
+	waited = 0.0
+	while not FileAccess.file_exists(sync + "/dip_done_" + ("join" if is_host else "host")) and waited < 60.0:
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+	await get_tree().create_timer(2.0).timeout
+	var after: int = await treaty_of.call()
+	print("smoke: net-diplomacy: %s: audience %s, live wait shown %s, listen shown %s, chat heard '%s', treaty answered %s, treaty with %d: %d -> %d" % [role,
+		box.get("r", {}) if is_host else ("accepted" if accepted else "never asked"), saw_wait, saw_listen, chat_seen, treaty_answered, other, before, after])
+	print("smoke: net-diplomacy: treaty after %d" % after)
+	# A treaty if one was on offer, else the host's chat heard on the joiner's side.
+	if is_host:
+		return box.has("r") and bool(box.r.get("ok", false)) and stage == 3 and (after != before or host_chat)
+	return accepted and chat_sent and ((treaty_answered and after != before) or chat_seen.contains("host"))
 
 
 ## As _wait_net_galaxy, and a click on a legacy screen that stays (WP6.6 net-battle: after the

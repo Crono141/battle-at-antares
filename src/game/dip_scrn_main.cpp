@@ -1020,20 +1020,16 @@ namespace DIP_SCRN {
     namespace {
         bool native_scene = false;
 
-        // WP6.7: Diplomacy_Screen with another human in a network game (do_net_logic: the live
-        // session between two machines). Set as the screen opens, cleared as it closes.
-        bool net_session = false;
-
         bool Native_Diplomacy_Wanted() {
             // WP6.4: in hotseat a human's audience too (the other human answers at this machine).
-            // WP6.7: network games too: computer players, and a human's one-way messages
-            // (Npc_Diplomacy_Screen: the greeting after first contact); the live session between
-            // two humans stays legacy until its waits are native.
+            // WP6.7: network games too: computer players, a human's one-way messages
+            // (Npc_Diplomacy_Screen: the greeting after first contact), and the live session
+            // between two humans (its waits are native passes: Native_Live_Pass).
             if (!antares::native::Popups_Native() || MOX::game_type < 0 || MOX::game_type > 3) {
                 return false;
             }
             if (MOX::game_type == 2 || MOX::game_type == 3) {
-                return !net_session;
+                return true; // slice 4: the live session's waits are native passes too
             }
             return MOX::game_type == 1 || MOX::player[current_ambassador].objectives != PLAYER_OBJECTIVE_HUMAN;
         }
@@ -1122,7 +1118,49 @@ namespace DIP_SCRN {
     }
 
     namespace {
+        bool listen_open = false;   // a listen-mode pass is up: the frontend's Chat / Good-bye count
+        bool listen_goodbye = false; // asked for, not yet sent
+        std::string listen_chat;
+    } // namespace
+
+    // WP6.7: one pass of a wait on the other human (Diplomacy_Synch_Mode, Diplomacy_Listen_Mode):
+    // the scene as it is, with "listen" (Chat and Good-bye offered) and the last chat line in.
+    void Native_Live_Pass(bool listen) {
+        listen_open = listen;
+        std::string json = Native_Scene_State();
+        if (!json.empty() && json.back() == '}') {
+            json.pop_back();
+            json += std::string(",\"active\":true,\"listen\":") + (listen ? "true" : "false") + ",\"chat_in\":" +
+                antares::native::Quote(receive_chat_message) + "}";
+        }
+        antares::native::Scene_Live_Tick(json);
+    }
+
+    bool Native_Listen_Request(bool goodbye, const std::string& chat) {
+        if (!native_scene || !listen_open) {
+            return false;
+        }
+        listen_goodbye = listen_goodbye || goodbye;
+        if (!chat.empty()) {
+            listen_chat = chat;
+        }
+        return true;
+    }
+
+    bool Native_Take_Listen(bool* goodbye, std::string* chat) {
+        *goodbye = listen_goodbye;
+        *chat = listen_chat;
+        listen_goodbye = false;
+        listen_chat.clear();
+        return *goodbye || !chat->empty();
+    }
+
+    namespace {
         void Native_Scene_End() {
+            listen_open = false;
+            listen_goodbye = false;
+            listen_chat.clear();
+            antares::native::Scene_Live_End();
             antares::native::Popup("scene_end", "", "\"scene\":\"diplomacy\"", nullptr);
             antares::native::Clear_Scene();
             native_scene = false;
@@ -1300,9 +1338,15 @@ namespace DIP_SCRN {
 
     void __cdecl Diplomacy_Screen(int player_idx) {
         diplomacy_current_music = -1;
-        synch_up_established_flag = 0;
-        net_session = (MOX::game_type == 2 || MOX::game_type == 3) && player_idx >= 0 && player_idx < MOX::NUM_PLAYERS &&
+        // Antares (WP6.7): the other human's handshake can arrive before this screen opens (the
+        // accepting side opens at once natively, without the legacy fade), and clearing it here
+        // left this side waiting for a handshake it already had. A network session with a human
+        // keeps it; the flag is cleared as every audience ends (below), so none carries over.
+        const bool net_human = (MOX::game_type == 2 || MOX::game_type == 3) && player_idx >= 0 && player_idx < MOX::NUM_PLAYERS &&
             MOX::player[player_idx].objectives == PLAYER_OBJECTIVE_HUMAN;
+        if (!net_human) {
+            synch_up_established_flag = 0;
+        }
 
         fields::Deactivate_Help_List();
         fields::Enable_Draw_All_Fields();
@@ -1392,7 +1436,7 @@ namespace DIP_SCRN {
             ERIC::Set_Fade_Percent(0);
             ERIC::Fast_Fade_Out();
         }
-        net_session = false;
+        synch_up_established_flag = 0; // WP6.7: the next audience starts without a handshake
     }
 
     void __cdecl Npc_Diplomacy_Screen(int16_t player_idx, int8_t is_sneak_attack) {

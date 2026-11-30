@@ -103,6 +103,11 @@ namespace DIP_SCRN {
     void __cdecl Diplomacy_Screen(int player_idx);
     // Antares: the diplomacy screen runs as a native scene window (dip_scrn_main.cpp).
     bool Native_Scene_Open();
+    // WP6.7: network diplomacy's waits as a native scene (dip_scrn_main.cpp): one pass of the
+    // handshake or listen mode; the player's Chat / Good-bye from the frontend (dip_listen).
+    void Native_Live_Pass(bool listen);
+    bool Native_Listen_Request(bool goodbye, const std::string& chat);
+    bool Native_Take_Listen(bool* goodbye, std::string* chat);
 
     void __cdecl Diplomacy_Fade_In();
 

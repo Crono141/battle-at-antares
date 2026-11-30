@@ -382,6 +382,20 @@ namespace DIP_SCRN {
      * @param target_player_idx The remote player associated with the session.
      */
     void __cdecl Diplomacy_Main_Net_Chat(int16_t player_idx, int16_t target_player_idx) {
+        if (Native_Scene_Open()) {
+            // WP6.7: the talker's Chat as a native text box; the line goes as Diplomacy_Chat sends it.
+            char line[81] = {};
+            int8_t accepted = 0;
+            if (antares::native::Text_Input(enter_your_message_buffer != nullptr ? enter_your_message_buffer : "", line, sizeof(line), 80, &accepted) && accepted != 0 && line[0] != '\0') {
+                strlcpy(net_diplomacy_chat_message, line, sizeof(net_diplomacy_chat_message));
+                NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_CHAT, net_diplomacy_chat_message,
+                    sizeof(net_diplomacy_chat_message));
+                RUSS::Mox_Update();
+                net_diplomacy_chat_message[0] = s__00551100[0];
+            }
+            chat_mode_flag = 0;
+            return;
+        }
         do {
             timer::Mark_Time();
             DIP_SCRN::Diplomacy_Chat(player_idx, (uint8_t)target_player_idx);
@@ -562,6 +576,34 @@ namespace DIP_SCRN {
     }
 
     void __cdecl Diplomacy_Listen_Mode(int16_t player_idx, uint8_t target_player_id) {
+        if (Native_Scene_Open()) {
+            // WP6.7: natively, one pass of the wait with the frontend's Chat and Good-bye, sent as
+            // the legacy fields send them (Good-bye: DIP_NET_MSG_GOODBYE; chat: DIP_NET_PACKET_CHAT
+            // as Diplomacy_Chat).
+            Native_Live_Pass(true);
+            bool goodbye = false;
+            std::string chat;
+            if (Native_Take_Listen(&goodbye, &chat)) {
+                if (!chat.empty()) {
+                    strlcpy(net_diplomacy_chat_message, chat.c_str(), sizeof(net_diplomacy_chat_message));
+                    NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_CHAT, net_diplomacy_chat_message,
+                        sizeof(net_diplomacy_chat_message));
+                    RUSS::Mox_Update();
+                    net_diplomacy_chat_message[0] = s__00551100[0];
+                }
+                if (goodbye) {
+                    net_diplomacy_message.sender_player_id = (uint8_t)player_idx;
+                    net_diplomacy_message.target_player_id = target_player_id;
+                    net_diplomacy_message.arg2 = -1;
+                    net_diplomacy_message.msg_type = DIP_NET_MSG_GOODBYE;
+                    NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_MESSAGE, &net_diplomacy_message,
+                        sizeof(net_diplomacy_message));
+                    RUSS::Mox_Update();
+                    net_diplomacy_esc_pressed = 1;
+                }
+            }
+            return;
+        }
         int16_t field_cancel;
         int16_t field_goodbye;
         int16_t hotkey_space;
@@ -2212,6 +2254,10 @@ namespace DIP_SCRN {
     void __cdecl Diplomacy_Synch_Mode(int16_t p1, int16_t p2) {
         old_response_message = 0;
         response_message = 0;
+        if (Native_Scene_Open()) {
+            Native_Live_Pass(false); // WP6.7: the handshake's wait, natively
+            return;
+        }
 
         fields::Assign_Auto_Function(Draw_Diplomacy_Listen_Mode, 2);
         timer::Mark_Time();
