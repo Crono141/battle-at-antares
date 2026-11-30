@@ -474,7 +474,13 @@ func _on_native_screen(screen: int) -> void:
 		for net_view: String in ["net_wait", "net_setup"]:
 			var v: Control = _views.get(net_view)
 			if v != null and v.visible:
-				v.close()
+				# Play-test 2026-11-30 (owner): the turn's arrival on the galaxy shows "Starting Next
+				# Round" for a moment first; a title or lobby (a lost session) closes at once.
+				if net_view == "net_wait" and screen == Screens.MAIN:
+					if not v.round_banner_shown():
+						v.start_round_banner()
+				else:
+					v.close()
 	var in_galaxy := screen == Screens.MAIN or (screen != Screens.LEGACY and _galaxy_behind)
 	legacy.visible = not in_galaxy and screen == Screens.LEGACY and not _in_battle()
 	galaxy.visible = in_galaxy
@@ -12577,8 +12583,24 @@ func _smoke_pastime(shots: String) -> bool:
 	wait.show_state({"active": true, "stardate": 35013, "me": 0, "chat": [], "players": []})
 	await get_tree().create_timer(0.3).timeout
 	print("smoke: pastime: wait closed -> %s; reopened, the same game %s, %s" % [after_close, wait.current_pastime() == snake, snake.state])
+	# Play-test 2026-11-30: the players' pips, and "Starting Next Round" for 2 s when the turn comes.
+	var pips_ok := true
+	wait.show_state({"active": true, "stardate": 35014, "me": 0, "chat": [],
+		"players": [{"player": 0, "name": "Smurch", "race": "Bulrathi", "color": 2, "done": true}, {"player": 1, "name": "Ariel", "race": "Alkari", "color": 0, "done": false}]})
+	await get_tree().process_frame
+	for row: Node in wait._players.get_children():
+		var pip: Control = row.get_child(0)
+		pips_ok = pips_ok and "pips" in pip and (pip.get("pips") as Array).size() == 1
+	wait.show_state({"active": false})
+	await get_tree().create_timer(0.5).timeout
+	var banner_early: bool = wait.round_banner_shown() and not wait._panel.visible
+	if shots != "":
+		await host.shot(shots + "/pastime-round-banner.png")
+	await get_tree().create_timer(2.0).timeout
+	var banner_gone: bool = not wait.visible
+	print("smoke: pastime: pips %s; round banner at 0.5 s %s, closed by 2.5 s %s, the game %s" % [pips_ok, banner_early, banner_gone, snake.state])
 	wait.close()
-	return after_close == "paused" and wait.current_pastime() == snake
+	return after_close == "paused" and wait.current_pastime() == snake and pips_ok and banner_early and banner_gone and snake.state == "paused"
 
 
 func _smoke_pastime_click(at: Vector2) -> void:

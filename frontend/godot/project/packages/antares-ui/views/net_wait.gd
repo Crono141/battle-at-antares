@@ -31,6 +31,12 @@ var _cards: HFlowContainer
 var _pastimes := {} # id -> the pastime's root Control, kept so a game resumes at the next wait
 var _pastime_id := ""
 var _pointer_in := false
+# Play-test 2026-11-30 (owner): "Starting Next Round" over the dimmed screen for 2 s when the turn
+# comes, input held, before the galaxy shows; and the players' pips as on the galaxy bar.
+const ROUND_BANNER_S := 2.0
+const TurnPips := preload("galaxy_bar.gd").TurnPips
+var _banner: Label
+var _banner_gen := 0
 
 
 func _ready() -> void:
@@ -130,6 +136,17 @@ func _ready() -> void:
 	send.pressed.connect(_send)
 	row.add_child(send)
 	resized.connect(_fit)
+	_banner = Label.new()
+	_banner.name = "RoundBanner"
+	_banner.text = "Starting Next Round"
+	_banner.theme_type_variation = &"Heading"
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_banner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_banner.add_theme_font_size_override("font_size", 48)
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.hide()
+	add_child(_banner)
 
 
 ## A pastime's title card as a thumbnail (owner, 2026-11-30); its name in the tooltip (the card
@@ -212,13 +229,15 @@ func _process(_delta: float) -> void:
 
 func show_state(st: Dictionary) -> void:
 	if not bool(st.get("active", false)):
-		_suspend_pastime()
-		hide()
 		state = {}
 		_chat_key = ""
-		closed.emit()
+		if visible and not round_banner_shown():
+			start_round_banner()
+		elif not visible:
+			closed.emit()
 		return
-	var opening := not visible
+	var opening := not visible or round_banner_shown()
+	_end_banner_early()
 	state = st
 	show()
 	move_to_front()
@@ -232,11 +251,12 @@ func show_state(st: Dictionary) -> void:
 	for p: Dictionary in st.get("players", []):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
-		var dot := ColorRect.new()
-		dot.custom_minimum_size = Vector2(14, 14)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.color = BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)]
-		row.add_child(dot)
+		var pip := TurnPips.new() # the galaxy bar's pip: dim while they play, bright once they're done
+		pip.custom_minimum_size = Vector2(12, 22)
+		pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(pip)
+		pip.show_players([p])
 		var who := Label.new()
 		who.text = "%s, %s%s" % [str(p.get("name", "")), str(p.get("race", "")), "  (you)" if int(p.get("player", -1)) == me else ""]
 		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -302,9 +322,46 @@ func layout_edges() -> Dictionary:
 
 
 func close() -> void:
+	_end_banner_early()
 	_suspend_pastime()
 	hide()
 	closed.emit()
+
+
+## The turn has come: the panes go, "Starting Next Round" shows over the shade for ROUND_BANNER_S
+## with input held (the view still covers the screen), then the view closes onto the galaxy.
+func start_round_banner() -> void:
+	_suspend_pastime()
+	for pane: Control in [_game_area, _top_panel, _panel]:
+		pane.hide()
+	_banner.show()
+	move_to_front()
+	_banner_gen += 1
+	var gen := _banner_gen
+	await get_tree().create_timer(ROUND_BANNER_S).timeout
+	if gen != _banner_gen or not _banner.visible:
+		return
+	_end_banner_early()
+	hide()
+	closed.emit()
+
+
+func round_banner_shown() -> bool:
+	return visible and _banner.visible
+
+
+func _end_banner_early() -> void:
+	_banner_gen += 1
+	_banner.hide()
+	for pane: Control in [_game_area, _top_panel, _panel]:
+		pane.show()
+	_fit()
+
+
+## While the banner shows, keys don't reach the galaxy behind (its bar's shortcuts, the turn key).
+func _input(event: InputEvent) -> void:
+	if round_banner_shown() and event is InputEventKey:
+		get_viewport().set_input_as_handled()
 
 
 ## The wait is over: the pastime pauses, its sound stops and nothing of it runs.
