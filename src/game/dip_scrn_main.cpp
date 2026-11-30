@@ -1778,9 +1778,13 @@ namespace DIP_SCRN {
             }
             strlcpy(&items[(size_t)num_techs * item_size], str_cancel, item_size);
             std::vector<uint8_t> flags((size_t)num_techs + 2, 1);
+            std::vector<int16_t> helps((size_t)num_techs + 2, 0);
+            for (int16_t i = 0; i < num_techs; ++i) {
+                helps[(size_t)i] = (uint8_t)tech_ids[i];
+            }
             int8_t selected = 0;
             int16_t answer = -1;
-            antares::native::Choose(list_title, items.data(), item_size, flags.data(), &selected, &answer);
+            antares::native::Choose(list_title, items.data(), item_size, flags.data(), &selected, &answer, helps.data());
             return answer >= 0 && answer < num_techs ? answer : (int16_t)-1;
         }
 

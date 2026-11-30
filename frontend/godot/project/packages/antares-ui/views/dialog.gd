@@ -17,6 +17,8 @@ var art: Node # the game's art (set by the frontend), for portraits and icons
 var _extra: VBoxContainer # a popup's own content (a leader's card) between title and text
 var _popup_buttons: HBoxContainer
 var _help: Control
+## The choose list's rows with a right click help (techs on offer).
+var _help_rows: Array[Control] = []
 ## A popup's options (planets to pick, targets...) answer this plus their index (the game's
 ## convention, mainpups.cpp); its buttons answer their own index.
 const OPTION_ANSWER := 1000
@@ -674,6 +676,7 @@ func show_planet_card(planet_id: int, at: Rect2) -> bool:
 ## click answers `base` + the row's index; disabled rows (the game would refuse them) are greyed.
 func _option_list(items: Array, base: int, selected: int) -> Control:
 	options = items
+	_help_rows.clear()
 	_planet_rows.clear()
 	_fleet_rows.clear()
 	var list := VBoxContainer.new()
@@ -702,6 +705,16 @@ func _option_list(items: Array, base: int, selected: int) -> Control:
 			_fleet_rows[fleet_owner] = row
 			row.mouse_entered.connect(func(): fleet_row_hovered.emit(fleet_owner))
 			row.mouse_exited.connect(func(): fleet_row_hovered.emit(-1))
+		if String(item.get("help", "")) != "":
+			# A tech on offer: a right click shows its help beside the row (the game's list does).
+			_help_rows.append(row)
+			var help_title := row.text
+			var help_text := String(item.help)
+			row.gui_input.connect(func(event: InputEvent):
+				var mb := event as InputEventMouseButton
+				if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+					_help = preload("info_popup.gd").open(self, row, help_title, help_text)
+					row.accept_event())
 		var planet_id := int(item.get("planet", -1))
 		if planet_id >= 0:
 			# Hovering a planet's row shows its card and lights the planet on the map; a right
@@ -951,9 +964,18 @@ func _input(event: InputEvent) -> void:
 		return
 	var mb := event as InputEventMouseButton
 	var key := event as InputEventKey
+	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and _over_help_row(mb.global_position):
+		return # the row shows its help
 	if (mb and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT) or (key and key.pressed and key.keycode == KEY_ESCAPE):
 		get_viewport().set_input_as_handled()
 		_answer(-1)
+
+
+func _over_help_row(at: Vector2) -> bool:
+	for row: Control in _help_rows:
+		if is_instance_valid(row) and row.is_visible_in_tree() and row.get_global_rect().has_point(at):
+			return true
+	return false
 
 
 ## The game's slider (scrapping freighters): a bar and the number, from min to max.
