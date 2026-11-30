@@ -4891,6 +4891,17 @@ func _smoke_native() -> void:
 		await host.smoke_fail("never reached the native galaxy")
 		return
 	print("smoke: native galaxy after %.1f s, frontend %s, packs %s" % [(Time.get_ticks_msec() - t0) / 1000.0, host.frontend_id, host.loaded_packs])
+	if "--art-probe" in OS.get_cmdline_user_args():
+		# A loaded save's art order (mod audit 0.9): the same probe as the new-game smoke's.
+		for pic in [["COLSYSDI.LBX", 11], ["NEWGAME.LBX", 18]]:
+			art.sprite(pic[0], pic[1])
+		await get_tree().create_timer(3.0).timeout
+		for pic in [["COLSYSDI.LBX", 11], ["NEWGAME.LBX", 18]]:
+			var pic_tex: Texture2D = art.texture(pic[0], pic[1])
+			print("smoke: art %s#%d: %s" % [pic[0], pic[1], pic_tex.get_size() if pic_tex else "none"])
+		game.request_game_quit()
+		print("smoke: asked the game to quit")
+		return
 	# The loaded save's message comes over the native galaxy a moment after it opens.
 	for i in 30:
 		await get_tree().create_timer(0.1).timeout
@@ -8023,6 +8034,10 @@ func _smoke_new_game(shots: String) -> void:
 		print("smoke: art %s#%d: %s" % [pic[0], pic[1], pic_tex.get_size() if pic_tex else "none"])
 		if pic_tex and shots != "":
 			pic_tex.get_image().save_png("%s/art-%s-%d.png" % [shots, pic[0], pic[1]])
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--save-slot="):
+			var saved: Dictionary = await _command({"verb": "save_game", "slot": int(arg.substr(12)), "description": "art order"})
+			print("smoke: saved the new game in slot %s: %s" % [arg.substr(12), saved.get("ok", false)])
 	# Ship designs pre-warp (owner, 2026-11-13): the flyout shows none until the build list
 	# would; their art in the player's colour, not red.
 	var designs: Dictionary = await _query("designs")

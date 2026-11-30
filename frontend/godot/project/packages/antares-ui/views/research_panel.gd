@@ -199,25 +199,56 @@ var _browse_at: Control
 var _browse_name := ""
 
 
-## An area's fields still to come, in the help pane: each field with its state and cost, and the
-## applications it brings (those already known marked).
+## An area's fields still to come, in the help pane: each field with its cost (and whether it is
+## being researched or on offer now), its applications under it (those already known marked). A
+## long area scrolls (the wheel), at most 70% of the window high.
 func _show_area(result: Dictionary) -> void:
 	if not result.get("ok", false) or not is_instance_valid(_browse_at):
 		return
-	var lines: PackedStringArray = []
-	for field: Dictionary in result.get("fields", []):
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	var fields: Array = result.get("fields", [])
+	for field: Dictionary in fields:
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 0)
+		var head := HBoxContainer.new()
+		var name_label := Label.new()
+		name_label.text = String(field.name)
+		name_label.add_theme_font_size_override("font_size", 16)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(name_label)
 		var state := String(field.state)
-		var note := "researching" if state == "researching" else ("on offer" if state == "available" else "")
-		var head := "%s   %s RP" % [String(field.name), _thousands(int(field.cost))]
-		if note != "":
-			head += "   (%s)" % note
-		lines.append(head)
+		var cost := Label.new()
+		cost.theme_type_variation = &"Dim"
+		cost.text = ("researching   " if state == "researching" else ("on offer   " if state == "available" else "")) + "%s RP" % _thousands(int(field.cost))
+		cost.add_theme_font_size_override("font_size", 14)
+		head.add_child(cost)
+		row.add_child(head)
 		var apps: PackedStringArray = []
 		for app: Dictionary in field.apps:
 			apps.append(String(app.name) + (" (known)" if app.get("known", false) else ""))
-		lines.append("    " + ", ".join(apps))
-	var text := "\n".join(lines) if not lines.is_empty() else "Nothing left to research here."
-	_info_popup = preload("info_popup.gd").open(self, _browse_at, _browse_name + ": still to come", text)
+		var apps_label := Label.new()
+		apps_label.theme_type_variation = &"Dim"
+		apps_label.text = ", ".join(apps)
+		apps_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		apps_label.add_theme_font_size_override("font_size", 14)
+		var indent := MarginContainer.new()
+		indent.add_theme_constant_override("margin_left", 14)
+		indent.add_child(apps_label)
+		row.add_child(indent)
+		list.add_child(row)
+	if fields.is_empty():
+		var none := Label.new()
+		none.text = "Nothing left to research here."
+		list.add_child(none)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var screen_height := get_viewport().get_visible_rect().size.y
+	scroll.custom_minimum_size = Vector2(440, minf(maxf(fields.size(), 1) * 50.0 + 8.0, screen_height * 0.7))
+	list.custom_minimum_size.x = 424
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	_info_popup = preload("info_popup.gd").open_content(self, _browse_at.get_global_rect(), _browse_name + ": still to come", scroll)
 
 
 func _show_info(at: Control, title: String, text: String) -> void:

@@ -377,13 +377,56 @@ namespace config {
                 std::vector<size_t> priority;
                 std::vector<bool> selected(resolver->packages.size(), false);
                 for (const auto& id : resolver->requested_packages) {
+                    // The art-only packs kept from the launch configuration (D18) are placed below
+                    // by its load order; saves never record them.
+                    if (antares::Is_Art_Only_Package(id)) continue;
                     const size_t index = resolver->package_indexes.find(id)->second;
                     selected[index] = true;
                     priority.push_back(index);
                 }
-                for (size_t index = 0; index < selected.size(); ++index) {
-                    if (!selected[index]) priority.push_back(index);
+                // Antares (owner 2026-11-30): packages the snapshot doesn't record (art-only, D18)
+                // take the place the launch configuration's enables give them among the recorded
+                // ones, so a save keeps the launcher's load order for pictures (an HD pack loaded
+                // after a rules mod still wins over its replaced pictures). Low to high here.
+                std::vector<size_t> load_order(priority.rbegin(), priority.rend());
+                std::vector<std::string> launch_enables; // statement order: the load order
+                for (const auto& statement : base_document.statements) {
+                    if (statement.kind == CFG_STATEMENT_STOP) break;
+                    if (statement.kind == CFG_STATEMENT_ENABLE) launch_enables.push_back(statement.argument.value);
                 }
+                std::vector<bool> placed(resolver->packages.size(), false);
+                for (size_t at = 0; at < launch_enables.size(); ++at) {
+                    const auto found = resolver->package_indexes.find(launch_enables[at]);
+                    if (found == resolver->package_indexes.end() || selected[found->second] || placed[found->second]) continue;
+                    // Before the first recorded package the configuration loads after it, else just
+                    // after the last one it loads before it; with neither (the configuration names
+                    // none of the save's packages), it stays lowest, as before.
+                    const auto recorded_at = [&](const std::string& id) {
+                        const auto it = resolver->package_indexes.find(id);
+                        return it != resolver->package_indexes.end() && selected[it->second]
+                            ? std::find(load_order.begin(), load_order.end(), it->second)
+                            : load_order.end();
+                    };
+                    auto where = load_order.end();
+                    for (size_t later = at + 1; later < launch_enables.size() && where == load_order.end(); ++later) {
+                        where = recorded_at(launch_enables[later]);
+                    }
+                    if (where == load_order.end()) {
+                        for (size_t earlier = at; earlier > 0 && where == load_order.end(); --earlier) {
+                            where = recorded_at(launch_enables[earlier - 1]);
+                        }
+                        if (where == load_order.end()) continue; // unrelated: lowest, with the unnamed
+                        ++where;
+                    }
+                    load_order.insert(where, found->second);
+                    placed[found->second] = true;
+                }
+                std::vector<size_t> unnamed; // not enabled by the configuration itself: lowest, as before
+                for (size_t index = 0; index < selected.size(); ++index) {
+                    if (!selected[index] && !placed[index]) unnamed.push_back(index);
+                }
+                load_order.insert(load_order.begin(), unnamed.rbegin(), unnamed.rend());
+                priority.assign(load_order.rbegin(), load_order.rend());
                 s_source_location location;
                 location.source = "configuration snapshot";
                 for (size_t index = priority.size(); index > 0; --index) {
