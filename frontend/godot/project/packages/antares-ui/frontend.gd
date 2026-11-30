@@ -8063,6 +8063,29 @@ func _smoke_net_join(shots: String) -> bool:
 			print("smoke: net-join: wait view shown, players %s, chat lines %d: %s" % [listed, lines.size(), JSON.stringify(lines).left(160)])
 			if shots != "" and turn == 1:
 				await host.shot(shots + "/net-join-wait.png")
+			# Item 14: the right column's two panes level with the 4:3 area, top and bottom, the
+			# chat pane half the screen's height, at 4:3, 16:9 and ultrawide.
+			if turn == 1:
+				var own_size: Vector2 = wait_view.size
+				for screen: Vector2 in [own_size, Vector2(1440, 1080), Vector2(1920, 1080), Vector2(2560, 1080), Vector2(1024, 768)]:
+					wait_view.size = screen
+					wait_view._fit()
+					await get_tree().process_frame
+					var e: Dictionary = wait_view.layout_edges()
+					var area: Rect2 = e.area
+					var top: Rect2 = e.top
+					var chat: Rect2 = e.chat
+					var level := absf(area.end.y - chat.end.y) <= 1.0 and absf(area.position.y - top.position.y) <= 1.0
+					var ratio := area.size.x / area.size.y
+					print("smoke: net-join: wait layout %s: area %s, top pane %s, chat pane %s (%.0f%% of the height), level %s, area 4:3 %s" % [screen, area, top, chat, chat.size.y * 100.0 / screen.y, level, absf(ratio - 4.0 / 3.0) < 0.01])
+					# A hidden top pane (too little room) doesn't count.
+					if not wait_view._top_panel.visible:
+						level = absf(area.end.y - chat.end.y) <= 1.0
+					if not level or absf(ratio - 4.0 / 3.0) >= 0.01 or (wait_view._top_panel.visible and top.end.y > chat.position.y):
+						print("smoke: FAILED: net-join: the wait layout's panes aren't level with the game area")
+						return false
+				wait_view.size = own_size
+				wait_view._fit()
 			wait_shown += 1
 			# The view stays until the turn comes (the host ends theirs, the turn runs).
 			var held := 0.0

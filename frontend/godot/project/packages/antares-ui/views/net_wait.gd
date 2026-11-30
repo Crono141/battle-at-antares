@@ -14,7 +14,8 @@ const BANNER_COLORS := [Color(0.86, 0.2, 0.18), Color(0.95, 0.85, 0.25), Color(0
 	Color(0.35, 0.45, 0.95), Color(0.65, 0.42, 0.25), Color(0.7, 0.35, 0.85), Color(1.0, 0.6, 0.15)]
 
 var state := {}
-var _panel: PanelContainer # the right column: the players, then the chat
+var _panel: PanelContainer # bottom right: the turn's players, then the chat (half the screen's height)
+var _top_panel: PanelContainer # top right: kept for the pastime picker (WP6.10)
 var _game_area: PanelContainer # the left 4:3 area (WP6.10)
 var _title: Label
 var _players: VBoxContainer
@@ -43,6 +44,12 @@ func _ready() -> void:
 	placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	placeholder.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_game_area.add_child(placeholder)
+	# Item 14 (owner, 2026-11-29): the right column in two panes, both columns' tops and bottoms
+	# level with the 4:3 area: the top right kept for other things (the pastime picker), the turn
+	# and the chat in the bottom half.
+	_top_panel = PanelContainer.new()
+	_top_panel.theme_type_variation = &"Pane"
+	add_child(_top_panel)
 	_panel = PanelContainer.new()
 	_panel.theme_type_variation = &"Pane"
 	add_child(_panel)
@@ -62,9 +69,6 @@ func _ready() -> void:
 	_players = VBoxContainer.new()
 	_players.add_theme_constant_override("separation", 4)
 	outer.add_child(_players)
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outer.add_child(spacer)
 	var chat_title := Label.new()
 	chat_title.theme_type_variation = &"Name"
 	chat_title.text = "Chat"
@@ -73,7 +77,7 @@ func _ready() -> void:
 	_chat.bbcode_enabled = true
 	_chat.scroll_following = true
 	_chat.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_chat.custom_minimum_size = Vector2(0, 220)
+	_chat.custom_minimum_size = Vector2(0, 60) # small: the pane's height is set by _fit
 	outer.add_child(_chat)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -148,19 +152,35 @@ func _send() -> void:
 
 
 func _fit() -> void:
-	# The right column a fixed width, the full height less margins; the 4:3 area fills what's left.
+	# The 4:3 area first, then the right column level with it, top and bottom (item 14): the chat
+	# pane takes half the screen's height at the bottom, the top pane the rest.
 	var margin := 24.0
 	var gap := 20.0
-	var column := clampf(size.x * 0.32, 380.0, 520.0)
-	var height := size.y - 2.0 * margin
-	_panel.position = Vector2(size.x - margin - column, margin)
-	_panel.size = Vector2(column, height)
-	var free := Vector2(size.x - 2.0 * margin - gap - column, height)
+	var column := clampf(size.x * 0.3, 360.0, 500.0)
+	var free := Vector2(size.x - 2.0 * margin - gap - column, size.y - 2.0 * margin)
 	var area := Vector2(free.x, free.x * 0.75)
 	if area.y > free.y:
 		area = Vector2(free.y * 4.0 / 3.0, free.y)
+	var area_pos := Vector2(margin + (free.x - area.x) * 0.5, margin + (free.y - area.y) * 0.5)
+	_game_area.position = area_pos
 	_game_area.size = area
-	_game_area.position = Vector2(margin + (free.x - area.x) * 0.5, margin + (free.y - area.y) * 0.5)
+	var x := area_pos.x + area.x + gap
+	var bottom := area_pos.y + area.y
+	# Never under what its players and chat line need (small screens); the top pane gets the rest
+	# and hides when too little is left for it.
+	var chat_height := clampf(size.y * 0.5, 0.0, area.y - gap - 120.0)
+	chat_height = clampf(maxf(chat_height, _panel.get_combined_minimum_size().y), 0.0, area.y)
+	_panel.position = Vector2(x, bottom - chat_height)
+	_panel.size = Vector2(column, chat_height)
+	var top_height := area.y - chat_height - gap
+	_top_panel.visible = top_height >= maxf(80.0, _top_panel.get_combined_minimum_size().y)
+	_top_panel.position = Vector2(x, area_pos.y)
+	_top_panel.size = Vector2(column, maxf(top_height, 0.0))
+
+
+## Item 14's check: the three panes' edges (the smoke compares them).
+func layout_edges() -> Dictionary:
+	return {"area": _game_area.get_rect(), "top": _top_panel.get_rect(), "chat": _panel.get_rect(), "screen": size}
 
 
 func close() -> void:
