@@ -8,6 +8,7 @@
 
 namespace vfs_detail {
     s_vfs_state g_vfs_state{};
+    thread_local bool g_probing_entry_override = false;
 }
 
 namespace {
@@ -465,7 +466,8 @@ namespace vfs {
         }
 
         char asset_key[vfs_detail::VFS_MAX_PATH];
-        if (vfs_detail::Build_Asset_Key_(asset_path, asset_key, sizeof(asset_key)) &&
+        if (!vfs_detail::g_probing_entry_override &&
+            vfs_detail::Build_Asset_Key_(asset_path, asset_key, sizeof(asset_key)) &&
             vfs_detail::g_vfs_state.warned_missing.insert(asset_key).second) {
             std::string searched;
             if (!vfs_detail::g_vfs_state.warned_missing_paths) {
@@ -478,6 +480,14 @@ namespace vfs {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "vfs: '%s' not found%s", asset_path, searched.c_str());
         }
         return nullptr;
+    }
+
+    s_vfs_file* fopen_optional(const char* path, const char* mode) {
+        const bool was = vfs_detail::g_probing_entry_override;
+        vfs_detail::g_probing_entry_override = true;
+        s_vfs_file* file = fopen(path, mode);
+        vfs_detail::g_probing_entry_override = was;
+        return file;
     }
 
     s_vfs_file* fopen_next_read(const char* path, size_t* cursor) {

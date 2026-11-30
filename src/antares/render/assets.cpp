@@ -17,7 +17,7 @@ namespace render {
     std::unordered_map<const void*, s_registration> registrations;
 
     bool Read_Vfs_File(const char* path, std::vector<uint8_t>* bytes) {
-        s_vfs_file* file = vfs::fopen(path, "rb");
+        s_vfs_file* file = vfs::fopen_optional(path, "rb"); // HD art is optional
         if (file == nullptr) {
             return false;
         }

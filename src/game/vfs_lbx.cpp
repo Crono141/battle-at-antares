@@ -239,7 +239,7 @@ namespace vfs {
         antares::lbx_trace::Note_Load(lbx_name); // test scripts: expect_screen
 
         if (vfs_detail::Build_Lbx_Entry_Path_(lbx_name, entry_idx, entry_path, sizeof(entry_path))) {
-            entry_override_file = vfs::fopen(entry_path, "rb");
+            entry_override_file = vfs::fopen_optional(entry_path, "rb");
             if (entry_override_file != nullptr) {
                 return entry_override_file;
             }

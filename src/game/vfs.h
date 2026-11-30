@@ -38,6 +38,9 @@ namespace vfs {
     void Discard_Mount_Transaction(s_vfs_mount_transaction* transaction);
 
     s_vfs_file* fopen(const char* path, const char* mode);
+    // Antares: fopen for files that may well not exist (single-entry overrides, HD art): a miss
+    // isn't logged as a missing asset.
+    s_vfs_file* fopen_optional(const char* path, const char* mode);
     s_vfs_file* fopen_lbx(const char* lbx_name, int32_t entry_idx);
 
     // Start cursor at zero; close each returned file. Do not change mounts while

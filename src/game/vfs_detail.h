@@ -103,6 +103,10 @@ namespace vfs_detail {
     };
 
     extern s_vfs_state g_vfs_state;
+    // Antares: set inside vfs::fopen_optional (single-entry overrides such as NAME.LBX/012, HD
+    // art): a miss there is normal, not a missing file to warn about. Per thread: the VFS has no
+    // lock and HD streaming opens files off the game thread.
+    extern thread_local bool g_probing_entry_override;
     extern s_vfs_mount_transaction* g_vfs_staged_transaction;
 
     bool Is_Read_Only_Mode_(const char* mode);
