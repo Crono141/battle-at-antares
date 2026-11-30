@@ -89,6 +89,7 @@ namespace godot {
         bool To_Game(const Vector2& local, Vector2* game) const;
         void Upload_Rows(int32_t row_first, int32_t row_last);
         void Apply_Cursor(bool force);
+        void Set_Cursor_Image(const std::vector<uint32_t>& argb, int32_t argb_size, float scale);
         void Apply_Window_Settings();
         void Poll_Native();
 
@@ -107,6 +108,10 @@ namespace godot {
         uint64_t cursor_generation_ = 0;
         float cursor_scale_ = 0.0f;
         bool cursor_custom_ = false;
+        // G2: the game's arrow (shape 1) for the native screens, and whether it's the one shown.
+        std::vector<uint32_t> arrow_argb_;
+        int32_t arrow_size_ = 0;
+        bool arrow_shown_ = false;
 
         std::vector<uint32_t> frame_;
         Rect2 source_rect_; // WP3.11b: the part of the frame drawn (1x pixels); empty: all of it

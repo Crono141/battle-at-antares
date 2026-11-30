@@ -1218,7 +1218,7 @@ namespace platform {
                     }
                 }
             }
-            antares::host::Cursor_Image(argb, size);
+            antares::host::Cursor_Image(argb, size, cursor_state.enabled != 0 ? (int32_t)cursor_state.shape : 0);
         }
 
         void Blit_Cursor_On_Present_Surface() {

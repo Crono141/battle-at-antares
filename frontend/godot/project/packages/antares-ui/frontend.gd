@@ -4035,7 +4035,7 @@ func _start_popup_map(dialog: Control, request: Dictionary) -> void:
 				system_pane.dismiss()
 				_keep_camera = false
 			galaxy.selected = _popup_zoom
-			framed = _frame_system_centred(_popup_zoom)
+			framed = _frame_system_centred(_popup_zoom, not request.has("fleet"))
 		dialog.placement_at = Vector2(framed.centre.x - framed.radius - POPUP_BESIDE_GAP, framed.centre.y)
 		_popup_system_frame = framed
 		# The select-combat window: the player's fleet on the system's other side.
@@ -4466,7 +4466,10 @@ const POPUP_SIDE_WIDTH := 470.0 # a window beside the system (the dialog's 460, 
 var _popup_system_frame := {}
 
 
-func _frame_system_centred(star_id: int) -> Dictionary:
+## `window_only`: a window on the system's left and nothing on its right (G1, owner 2026-11-29: a
+## discovery's system sat in the screen's centre with its window beside it; as a plain system
+## click, it's centred in the space the window leaves).
+func _frame_system_centred(star_id: int, window_only := false) -> Dictionary:
 	var view := get_viewport().get_visible_rect().size
 	var left := 8.0
 	var right := view.x - 48.0
@@ -4477,7 +4480,13 @@ func _frame_system_centred(star_id: int) -> Dictionary:
 				right = minf(right, (b as Control).get_global_rect().position.x - 8.0)
 	# The box no bigger than the system view draws it (owner, 2026-11-14: larger came out muddy).
 	var largest := view.y * SYSTEM_ROOM_PER_HEIGHT * SYSTEM_VIEW_SHARE * SYSTEM_ZOOM_CLOSER
-	var room := clampf(right - left - 2.0 * (POPUP_SIDE_WIDTH + POPUP_BESIDE_GAP), minf(view.x * 0.22, largest), largest)
+	# The window's side taken off the space (window_only), or room kept on both sides (select
+	# combat: the fleet window on the right).
+	var reserved := 2.0 * (POPUP_SIDE_WIDTH + POPUP_BESIDE_GAP)
+	if window_only:
+		left += POPUP_SIDE_WIDTH + POPUP_BESIDE_GAP
+		reserved = 0.0
+	var room := clampf(right - left - reserved, minf(view.x * 0.22, largest), largest)
 	var zoom: float = galaxy.zoom_for_scale(SYSTEM_VIEW_SCALE)
 	galaxy.system_scale = room / (288.0 * zoom) # the system box fills the room between the windows
 	var centre := Vector2((left + right) * 0.5, view.y * 0.5)
@@ -7919,6 +7928,11 @@ func _smoke_hotseat(shots: String) -> bool:
 		print("smoke: hotseat: done players %s, turn pips %s, shown %s, %.0fx%.0f, right of TURN %s" % [done_names, pips, lights.visible,
 			lights.size.x, lights.size.y, lights.get_index() > turn_button.get_index()])
 		if not lights.visible or pips.size() != 1 or lights.get_index() < turn_button.get_index():
+			return false
+		# G2 (owner 2026-11-29): the game's arrow on the native galaxy, not the system pointer.
+		var stats: Dictionary = game.get_stats()
+		print("smoke: hotseat: pointer on the native galaxy: the game's arrow %s (%d px image)" % [stats.get("arrow_shown", false), int(stats.get("arrow_size", 0))])
+		if not bool(stats.get("arrow_shown", false)):
 			return false
 		if turn_player == 1 and (done_names.size() != 1 or not String(pips[0]).ends_with("(done)")):
 			return false

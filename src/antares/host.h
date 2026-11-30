@@ -87,7 +87,10 @@ namespace antares::host {
     bool Frame_Resolved(const uint32_t* argb, int32_t width, int32_t height, bool changed, int32_t row_first,
         int32_t row_last);
     /** Presenter, with each hosted frame: the current cursor image (size 0 = hidden). */
-    void Cursor_Image(const uint32_t* argb, int32_t size);
+    void Cursor_Image(const uint32_t* argb, int32_t size, int32_t shape = -1);
+    // G2 (owner 2026-11-29): the pointer shape of the image Take_Cursor last gave (1 the arrow,
+    // mouse_list_arrow), so the frontend keeps the game's arrow on its native screens.
+    int32_t Cursor_Shape();
     /** Game thread, in video::Publish_Off_Page: refreshes the game-state snapshot. */
     void On_Publish();
 

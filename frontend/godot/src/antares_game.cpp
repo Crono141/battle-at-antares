@@ -782,37 +782,60 @@ namespace godot {
     void AntaresGame::Apply_Cursor(bool force) {
         Input* input = Input::get_singleton();
         const bool changed = antares::host::Take_Cursor(&cursor_argb_, &cursor_size_, &cursor_generation_);
+        // G2 (owner 2026-11-29): the game's arrow is kept for the native screens (they showed the
+        // system pointer once the legacy view hid, which is nearly always since the native UI).
+        if (changed && cursor_size_ > 0 && antares::host::Cursor_Shape() == 1) {
+            arrow_argb_ = cursor_argb_;
+            arrow_size_ = cursor_size_;
+        }
         // The frame's scale on screen: its logical size times the interface scale (cursor images
         // are in screen pixels).
         const float scale = Frame_Rect().size.x / 640.0f * get_tree()->get_root()->get_content_scale_factor();
         if (!is_visible_in_tree()) {
-            if (cursor_custom_) {
+            if (arrow_size_ > 0) {
+                // The native screens: the game's arrow, at the interface scale (24 px at 1x).
+                const float native_scale = std::max(1.0f, (float)get_tree()->get_root()->get_content_scale_factor() * 2.0f);
+                if (!arrow_shown_ || std::fabs(native_scale - cursor_scale_) > 0.01f) {
+                    Set_Cursor_Image(arrow_argb_, arrow_size_, native_scale);
+                    cursor_scale_ = native_scale;
+                    arrow_shown_ = true;
+                }
+            } else if (cursor_custom_) {
                 input->set_custom_mouse_cursor(Ref<Resource>());
                 cursor_custom_ = false;
             }
             return;
         }
+        if (arrow_shown_) {
+            arrow_shown_ = false;
+            force = true; // the legacy view's own pointer again
+        }
         if (!changed && !force && std::fabs(scale - cursor_scale_) < 0.01f) {
             return;
         }
         cursor_scale_ = scale;
+        Set_Cursor_Image(cursor_argb_, cursor_size_, scale);
+    }
+
+    void AntaresGame::Set_Cursor_Image(const std::vector<uint32_t>& argb, int32_t argb_size, float scale) {
+        Input* input = Input::get_singleton();
         // Hidden: a transparent pixel; otherwise the game's image at the frame's scale
         // (24 game pixels wide), its top-left corner at the pointer.
         PackedByteArray bytes;
-        int32_t size = cursor_size_ > 0 ? cursor_size_ : 1;
+        int32_t size = argb_size > 0 ? argb_size : 1;
         bytes.resize((int64_t)size * size * 4);
         uint8_t* out = bytes.ptrw();
         for (int64_t i = 0; i < (int64_t)size * size; ++i) {
-            const uint32_t px = cursor_size_ > 0 ? cursor_argb_[(size_t)i] : 0u;
+            const uint32_t px = argb_size > 0 ? argb[(size_t)i] : 0u;
             out[i * 4 + 0] = (uint8_t)(px >> 16);
             out[i * 4 + 1] = (uint8_t)(px >> 8);
             out[i * 4 + 2] = (uint8_t)px;
             out[i * 4 + 3] = (uint8_t)(px >> 24);
         }
         Ref<Image> image = Image::create_from_data(size, size, false, Image::FORMAT_RGBA8, bytes);
-        if (cursor_size_ > 0) {
+        if (argb_size > 0) {
             const int32_t shown = std::clamp((int32_t)std::lround(24.0f * scale), 8, 256);
-            image->resize(shown, shown, cursor_size_ > 24 ? Image::INTERPOLATE_LANCZOS : Image::INTERPOLATE_NEAREST);
+            image->resize(shown, shown, argb_size > 24 ? Image::INTERPOLATE_LANCZOS : Image::INTERPOLATE_NEAREST);
         }
         input->set_custom_mouse_cursor(image, Input::CURSOR_ARROW, Vector2());
         cursor_custom_ = true;
@@ -909,6 +932,8 @@ namespace godot {
         d["full_uploads"] = (int64_t)full_uploads_;
         d["full_upload_ms_avg"] = full_uploads_ > 0 ? full_upload_ms_total_ / (double)full_uploads_ : 0.0;
         d["cursor_size"] = cursor_size_;
+        d["arrow_size"] = arrow_size_; // G2: the game's arrow kept for the native screens
+        d["arrow_shown"] = arrow_shown_;
         d["width"] = width_;
         d["height"] = height_;
         // How often a legacy screen has polled for input: one that polls waits for the player.

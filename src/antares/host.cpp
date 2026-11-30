@@ -148,12 +148,22 @@ namespace antares::host {
         return true;
     }
 
-    void Cursor_Image(const uint32_t* argb, int32_t size) {
+    namespace {
+        int32_t s_cursor_shape = -1;
+    } // namespace
+
+    int32_t Cursor_Shape() {
+        std::lock_guard<std::mutex> lock(s_cursor_mutex);
+        return s_cursor_shape;
+    }
+
+    void Cursor_Image(const uint32_t* argb, int32_t size, int32_t shape) {
         if (!s_active) {
             return;
         }
         const size_t count = (size_t)size * (size_t)size;
         std::lock_guard<std::mutex> lock(s_cursor_mutex);
+        s_cursor_shape = shape;
         if (size == s_cursor_size && std::equal(argb, argb + count, s_cursor.begin())) {
             return;
         }
