@@ -17,6 +17,10 @@ const SCORES_PATH := "user://pastimes/iso_snake_scores.json"
 const AZIM := deg_to_rad(22.5)
 const ELEV := deg_to_rad(35.0)
 const VIOLET := Color("7d5cff")
+## three.js r160 (the original's) lights physically: diffuse is albedo / PI times the light, where
+## Godot's is albedo times the light, so the original's intensities came out about 3x too bright
+## here ("a little bright and washed out", owner, 2026-11-30). Emission is the same in both.
+const LIGHT_SCALE := 1.0 / PI
 
 var logic := Logic.new()
 var state := "menu" # menu, difficulty, playing, paused, dying, highscores, nameentry
@@ -118,7 +122,7 @@ func _build_stage() -> void:
 	env.background_color = Color("0d0b1e")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("bfd0ff")
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.55 * LIGHT_SCALE
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)
@@ -130,7 +134,7 @@ func _build_stage() -> void:
 	_camera.far = 200.0
 	_world.add_child(_camera)
 	_sun = DirectionalLight3D.new()
-	_sun.light_energy = 1.4
+	_sun.light_energy = 1.4 * LIGHT_SCALE
 	_sun.shadow_enabled = true
 	_sun.shadow_bias = 0.03
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -316,7 +320,7 @@ func _add_orb(room: Logic.Room, cell: Vector2i, colour: int, phase: float) -> vo
 	var light := OmniLight3D.new()
 	light.light_color = c
 	light.omni_range = 5.0
-	light.light_energy = 1.2
+	light.light_energy = 1.2 * LIGHT_SCALE
 	light.position.y = 0.2
 	group.add_child(light)
 	v.node.add_child(group)
@@ -486,7 +490,7 @@ func _process(delta: float) -> void:
 		for o: Dictionary in (_rooms[logic.room.id].orbs as Dictionary).values():
 			(o.mesh as Node3D).rotation.y = _time * 1.5 + o.phase
 			(o.node as Node3D).position.y = 0.55 + sin(_time * 2.2 + o.phase) * 0.12
-			(o.light as OmniLight3D).light_energy = 1.0 + sin(_time * 3.0 + o.phase) * 0.4
+			(o.light as OmniLight3D).light_energy = (1.0 + sin(_time * 3.0 + o.phase) * 0.4) * LIGHT_SCALE
 	if _arrow:
 		var pulse := 0.5 + 0.5 * sin(_time * 5.0)
 		(_arrow.material_override as StandardMaterial3D).albedo_color.a = 0.2 + pulse * 0.6
