@@ -20,6 +20,7 @@
 #include <io.h>
 #include <process.h>
 #include "windows_crash_dump.h"
+#include <filesystem>
 #else
 #include <unistd.h>
 #endif
@@ -165,9 +166,6 @@ static void Configure_Sanitizer_Runtime_() {
 #endif
 
 int main(int argc, char** argv) {
-#if defined(_WIN32) && !defined(ORION2RE_ASAN_BUILD)
-    const bool crash_handler_installed = crash_dump::Install_Windows_Handler();
-#endif
     startup::s_startup_options startup_options;
     std::string startup_error;
     const bool startup_options_valid = startup::Parse_Startup_Options(argc, argv, &startup_options, &startup_error);
@@ -188,6 +186,14 @@ int main(int argc, char** argv) {
     const char* installed_datadir = nullptr;
 #endif
     user_paths::Init(antares::Install_Directory().c_str(), user_paths::PLATFORM_USES_XDG, installed_datadir); // Antares: hosted, the host's folder (WP5.9)
+#if defined(_WIN32) && !defined(ORION2RE_ASAN_BUILD)
+    // Antares: crashes\ beside logs\ (an installed game's own folder is read-only).
+    const char* crash_parent = Logs_Parent_Path_();
+    const std::wstring crash_folder = crash_parent != nullptr
+        ? std::filesystem::path(std::u8string(crash_parent, crash_parent + strlen(crash_parent))).wstring()
+        : std::wstring();
+    const bool crash_handler_installed = crash_dump::Install_Windows_Handler(crash_folder.c_str());
+#endif
     if (logging_enabled && !hosted) {
         Configure_Game_Log_();
     }
