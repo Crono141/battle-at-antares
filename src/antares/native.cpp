@@ -1138,7 +1138,7 @@ namespace antares::native {
         return true;
     }
 
-    bool Choose(const char* title, const char* list, int32_t item_size, const uint8_t* flags, int8_t* selected, int16_t* answer) {
+    bool Choose(const char* title, const char* list, int32_t item_size, const uint8_t* flags, int8_t* selected, int16_t* answer, const int16_t* helps) {
         if (!Claimed_Kind(KIND_CHOOSE) || list == nullptr || item_size <= 0) {
             return false;
         }
@@ -1148,7 +1148,8 @@ namespace antares::native {
             const bool enabled = flags == nullptr || flags[count] != 0;
             options += std::string(count == 0 ? "" : ",") + "{\"text\":" +
                 Json_Quote(Utf8(std::string(item, strnlen(item, (size_t)item_size)).c_str())) +
-                ",\"enabled\":" + (enabled ? "true" : "false") + "}";
+                ",\"enabled\":" + (enabled ? "true" : "false") +
+                (helps != nullptr && helps[count] > 0 ? ",\"help\":" + Json_Quote(Application_Help(helps[count])) : std::string()) + "}";
         }
         std::string fields = "\"options\":[" + options + "]";
         if (selected != nullptr) {

@@ -14,7 +14,7 @@ namespace antares::native {
     bool Warning(const char*) {
         return false;
     }
-    bool Choose(const char*, const char*, int32_t, const uint8_t*, int8_t*, int16_t*) {
+    bool Choose(const char*, const char*, int32_t, const uint8_t*, int8_t*, int16_t*, const int16_t*) {
         return false;
     }
 } // namespace antares::native
