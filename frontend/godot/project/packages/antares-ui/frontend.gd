@@ -1170,6 +1170,8 @@ func _view(scene_name: String) -> Control:
 			view.show_scale(ui_scale, max_ui_scale(), MIN_UI_SCALE, is_ui_scale_automatic())
 		if scene_name == "build_pane": # the colony's landscape moves aside for it, and back
 			view.visibility_changed.connect(func(): _place_landscape.call_deferred())
+			view.visibility_changed.connect(_update_buy_lock)
+			view.list_changed.connect(_update_buy_lock)
 		if scene_name in ["galaxy_bar", "map_controls"]: # the frame's joints follow their pockets
 			view.item_rect_changed.connect(_frame_view.queue_redraw)
 			view.visibility_changed.connect(_frame_view.queue_redraw)
@@ -1207,6 +1209,11 @@ func _on_view_command(dict: Dictionary, view: Control) -> void:
 	# panel shows it at once (owner, 2026-11-27: pinned beside the colony's panes, it kept the old
 	# figures until closed and opened again).
 	var colony_change: bool = String(dict.get("verb", "")) in COLONY_CHANGES
+	var bought_colony := int(dict.get("colony", -1)) if String(dict.get("verb", "")) == "buy" else -1
+	var after_change := func(result: Dictionary):
+		_refresh_open_side_panels(result)
+		if bought_colony >= 0:
+			_build_list_follows_buy(bought_colony, result)
 	if dict.has("_reply_to"):
 		var method: String = dict["_reply_to"]
 		dict.erase("_reply_to")
@@ -1214,14 +1221,35 @@ func _on_view_command(dict: Dictionary, view: Control) -> void:
 		_send(dict, (func(result: Dictionary):
 			reply.call(result)
 			if colony_change:
-				_refresh_open_side_panels(result)) if colony_change else reply)
+				after_change.call(result)) if colony_change else reply)
 	elif colony_change:
-		_send(dict, _refresh_open_side_panels)
+		_send(dict, after_change)
 	else:
 		_send(dict)
 
 
 const COLONY_CHANGES := ["move_colonist", "set_occupation", "build_commit", "buy", "sell_building", "send_colonists"]
+
+
+## A purchase, or its taking back, for the colony whose build list is open: the list keeps a bought
+## first item first, as the game does.
+func _build_list_follows_buy(colony_id: int, result: Dictionary) -> void:
+	var build: Control = _views.get("build_pane")
+	if build != null and build.visible and int(build.colony_id) == colony_id and result.get("ok", false) and result.has("bought"):
+		build.set_bought(bool(result.bought))
+
+
+## BUY pays for a colony's first item in the game: while the open build list shows another first
+## (its edits not sent yet), that colony's BUY waits for the list's OK.
+func _update_buy_lock() -> void:
+	var build: Control = _views.get("build_pane")
+	var locked := -1
+	if build != null and build.visible and build.front_changed():
+		locked = int(build.colony_id)
+	for view_name: String in ["colony_pane", "colonies_panel"]:
+		var shown: Control = _views.get(view_name)
+		if shown != null:
+			shown.set_buy_locked(locked)
 
 
 ## The Colonies and Planets panels, when open, ask for their figures again.

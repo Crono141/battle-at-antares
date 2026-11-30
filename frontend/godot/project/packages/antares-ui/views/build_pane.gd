@@ -15,6 +15,8 @@ extends PanelContainer
 signal command(dict: Dictionary)
 signal closed
 signal committed
+## The working list was redrawn (an edit, a drag, a purchase): its first item may have changed.
+signal list_changed
 
 const Themes := preload("../themes.gd")
 const SLIDE_TIME := 0.25
@@ -47,6 +49,7 @@ var colony_id := -1
 var bought := false
 var options := {}
 var _queue: Array = [] # [{id, name, picture}], REPEAT entries included
+var _saved_front := -1 # the colony's first item in the game (what BUY pays for)
 var _edits: Array = []
 var _names := {} # item id -> {name, picture} (the lists' items)
 var _tween: Tween
@@ -144,6 +147,7 @@ func show_options(result: Dictionary) -> void:
 	_queue = []
 	for q: Dictionary in result.queue:
 		_queue.append(q.duplicate())
+	_saved_front = int(_queue[0].id) if not _queue.is_empty() else -1
 	auto_button.set_pressed_no_signal(result.get("auto", false))
 	repeat_button.set_pressed_no_signal(false)
 	preload("../themes.gd").glow(auto_button)
@@ -187,6 +191,18 @@ func _show_new_choices(result: Dictionary) -> void:
 			if int(ship.ship) == _refit_popup_ship and is_instance_valid(_refit_popup_at):
 				_open_refit_popup(ship, _refit_popup_at, _refit_popup_gap)
 				break
+
+
+## The working list puts another item first than the game has (edits not sent yet): BUY would pay
+## for an item the list no longer shows first.
+func front_changed() -> bool:
+	return (int(_queue[0].id) if not _queue.is_empty() else -1) != _saved_front
+
+
+## The colony's front item was bought (BUY beside the open list), or the purchase taken back.
+func set_bought(is_bought: bool) -> void:
+	bought = is_bought
+	_show_queue()
 
 
 func cancel() -> void:
@@ -652,6 +668,7 @@ func _show_queue() -> void:
 	if _spacer != null and _drag.get("active", false) and _drag_gap >= 0:
 		queue_box.add_child(_spacer)
 		queue_box.move_child(_spacer, mini(_drag_gap, queue_box.get_child_count() - 1))
+	list_changed.emit()
 
 
 # ---- Dragging (owner, 2026-11-19: drag and drop onto the list was broken, its rows took the drop,
