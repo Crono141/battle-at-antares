@@ -858,6 +858,32 @@ namespace antares::commands::internal {
             return choice;
         }
 
+        // The fields after `field` in its area, as the research screen's category button lists
+        // them (TECH::Get_Group_List): each one not yet researched, with the applications this
+        // race can have, those already known (traded, stolen) marked.
+        void Later_Fields(const s_player& player, int16_t field, s_out list) {
+            for (field = TECHDATA::technology_fields[field].next_field_id; field != 0; field = TECHDATA::technology_fields[field].next_field_id) {
+                if (player.tech_fields[field] == 3) {
+                    continue;
+                }
+                s_out item = list.Append_Object();
+                item.Int("field", field);
+                item.Str("field_name", Utf8(TECH::Technology_Fields_Name(field), 62));
+                item.Int("cost", COLCALC::Player_Research_Cost(const_cast<s_player*>(&player), field));
+                s_out apps = item.Add_List("apps");
+                for (const int16_t app : TECHDATA::technology_fields[field].tech) {
+                    if (app <= 0 || app >= TECH_APP_COUNT || player.tech_applications[app] == TECH_RESEARCH_STATUS_UNAVAILABLE) {
+                        continue;
+                    }
+                    s_out a = apps.Append_Object();
+                    a.Int("app", app);
+                    a.Str("name", Utf8(TECH::Technology_Applications_Name(app, MOX::PLAYER_NUM), 64));
+                    a.Bool("known", player.tech_applications[app] == TECH_RESEARCH_STATUS_RESEARCHED);
+                    a.Str("description", Application_Help(app));
+                }
+            }
+        }
+
         void Query_Research(int16_t, const s_args&, s_out& out) {
             if (!Have_Game(out)) {
                 return;
@@ -891,6 +917,9 @@ namespace antares::commands::internal {
                 }
                 if (choice.apps.empty()) {
                     item.Str("none", Utf8(none, sizeof(none)));
+                }
+                if (TECH::allow_future_technology_browsing) {
+                    Later_Fields(player, choice.field, item.Add_List("later"));
                 }
             }
         }

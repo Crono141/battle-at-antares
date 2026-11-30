@@ -367,6 +367,19 @@ DOCTEST_TEST_CASE("the research query and choose_research follow the change-rese
     TECHDATA::technology_fields[30].tech[1] = 12;
     p.tech_fields[TECH_FIELD_ENGINEERING] = 3; // known
     p.tech_fields[30] = 2;                       // researchable
+    // Later fields: 31 to come (one application known, one not for this race), 32 researched.
+    TECHDATA::technology_fields[30].next_field_id = 31;
+    TECHDATA::technology_fields[31].next_field_id = 32;
+    TECHDATA::technology_fields[31].tech[0] = 13;
+    TECHDATA::technology_fields[31].tech[1] = 14;
+    TECHDATA::technology_fields[31].tech[2] = 15;
+    TECHDATA::technology_fields[32].tech[0] = 16;
+    p.tech_fields[31] = 1;
+    p.tech_fields[32] = 3;
+    p.tech_applications[13] = TECH_RESEARCH_STATUS_RESEARCHED;
+    p.tech_applications[14] = TECH_RESEARCH_STATUS_AVAILABLE;
+    p.tech_applications[15] = TECH_RESEARCH_STATUS_UNAVAILABLE;
+    p.tech_applications[16] = TECH_RESEARCH_STATUS_RESEARCHED;
     p.tech_applications[11] = TECH_RESEARCH_STATUS_AVAILABLE;
     p.tech_applications[12] = 0;                 // not available
     p.research_accumulated = 500;
@@ -375,7 +388,13 @@ DOCTEST_TEST_CASE("the research query and choose_research follow the change-rese
     p.research_breakthrough = 1;
     const std::string research = Run_(SCREEN_MAIN, "{\"verb\":\"query\",\"what\":\"research\"}");
     DOCTEST_CHECK(Contains_(research, "\"field\":30,\"app\":11,\"accumulated\":500"));
-    DOCTEST_CHECK(Contains_(research, "{\"group\":4,\"area\":\"Construction\",\"field\":30,\"field_name\":\"Field 30\",\"cost\":2500,\"all\":false,\"apps\":[{\"app\":11,\"name\":\"App 11\",\"description\":\"\"}]}"));
+    DOCTEST_CHECK(Contains_(research, "{\"group\":4,\"area\":\"Construction\",\"field\":30,\"field_name\":\"Field 30\",\"cost\":2500,\"all\":false,\"apps\":[{\"app\":11,\"name\":\"App 11\",\"description\":\"\"}],"
+        "\"later\":[{\"field\":31,\"field_name\":\"Field 31\",\"cost\":3100,\"apps\":[{\"app\":13,\"name\":\"App 13\",\"known\":true,\"description\":\"\"},"
+        "{\"app\":14,\"name\":\"App 14\",\"known\":false,\"description\":\"\"}]}]}"));
+    // With future browsing off (the Hidden Tech Tree package) no later fields are given.
+    TECH::allow_future_technology_browsing = false;
+    DOCTEST_CHECK_FALSE(Contains_(Run_(SCREEN_MAIN, "{\"verb\":\"query\",\"what\":\"research\"}"), "later"));
+    TECH::allow_future_technology_browsing = true;
     p.traits[TRAIT_CREATIVE] = 1; // creative: every application of the field
     DOCTEST_CHECK(Contains_(Run_(SCREEN_MAIN, "{\"verb\":\"query\",\"what\":\"research\"}"), "\"cost\":2500,\"all\":true"));
     p.traits[TRAIT_CREATIVE] = 0;
@@ -392,5 +411,7 @@ DOCTEST_TEST_CASE("the research query and choose_research follow the change-rese
     p = s_player{};
     TECHDATA::technology_fields[TECH_FIELD_ENGINEERING] = {};
     TECHDATA::technology_fields[30] = {};
+    TECHDATA::technology_fields[31] = {};
+    TECHDATA::technology_fields[32] = {};
     Tear_Down_Galaxy_();
 }

@@ -30,6 +30,11 @@ func _ready() -> void:
 	$Fit/Box/Header/Close.pressed.connect(close)
 
 
+func close() -> void:
+	preload("info_popup.gd").close_current() # an area's later fields go with the panel
+	super.close()
+
+
 ## The bar's research figure, under the title ("3,358 RP   11 turns").
 func set_progress(text: String) -> void:
 	_research_text = text
@@ -45,6 +50,7 @@ func show_research(result: Dictionary) -> void:
 		return
 	for child in areas_box.get_children():
 		child.queue_free()
+	_area_titles.clear()
 	var current_field := int(result.field)
 	var current_app := int(result.app)
 	var choices := 0
@@ -72,6 +78,25 @@ func _area(area: Dictionary, current_field: int, current_app: int) -> Control:
 	area_label.text = String(area.area).to_upper()
 	area_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(area_label)
+	# A click on the area's title: the fields after this one, as the research screen's category
+	# button shows them (not with the Hidden Tech Tree package).
+	if area.has("later"):
+		var later: Array = area.later
+		var title := "%s: coming next" % String(area.area)
+		area_label.mouse_filter = Control.MOUSE_FILTER_STOP
+		area_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		area_label.tooltip_text = "Click to see the fields after this one"
+		_area_titles.append(area_label)
+		area_label.gui_input.connect(func(event: InputEvent):
+			var mb := event as InputEventMouseButton
+			if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_info_popup = preload("info_popup.gd").open_content(self, area_label.get_global_rect(), title, _later_list(later))
+				var others: Array[Control] = [$Fit/Box/Header/Close] # closes the pane and the panel
+				for t in _area_titles:
+					if t != area_label:
+						others.append(t)
+				_info_popup.set("click_through", others) # the same title again only closes it
+				area_label.accept_event())
 	if field == 0:
 		var done := Label.new()
 		done.theme_type_variation = &"Dim"
@@ -177,6 +202,52 @@ func _area(area: Dictionary, current_field: int, current_app: int) -> Control:
 
 
 var _info_popup: Control
+## The areas' clickable titles: a click on one while another's pane is open swaps it in.
+var _area_titles: Array[Control] = []
+
+
+## An area's later fields: each with its cost, and its applications under it (known ones dimmed;
+## the pointer on one shows its help).
+func _later_list(later: Array) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	box.custom_minimum_size.x = 320
+	if later.is_empty():
+		var none := Label.new()
+		none.theme_type_variation = &"Dim"
+		none.text = "Nothing after this field"
+		box.add_child(none)
+	for f: Dictionary in later:
+		var head := HBoxContainer.new()
+		box.add_child(head)
+		var name_label := Label.new()
+		name_label.theme_type_variation = &"Name"
+		name_label.text = String(f.field_name)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(name_label)
+		var cost := Label.new()
+		cost.theme_type_variation = &"Dim"
+		cost.text = "%s RP" % _thousands(int(f.cost))
+		head.add_child(cost)
+		for app: Dictionary in f.get("apps", []):
+			var line := Label.new()
+			line.text = "    " + String(app.name) + ("  (known)" if bool(app.get("known", false)) else "")
+			if bool(app.get("known", false)):
+				line.theme_type_variation = &"Dim"
+			line.add_theme_font_size_override("font_size", 14)
+			line.tooltip_text = String(app.get("description", ""))
+			line.mouse_filter = Control.MOUSE_FILTER_PASS
+			box.add_child(line)
+	# A long area (Computers has ten fields) scrolls instead of running off the screen.
+	var rows := 0
+	for f: Dictionary in later:
+		rows += 1 + (f.get("apps", []) as Array).size()
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(340, minf(maxf(rows, 1) * 24.0, get_viewport_rect().size.y * 0.7))
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	return scroll
 
 
 func _show_info(at: Control, title: String, text: String) -> void:
