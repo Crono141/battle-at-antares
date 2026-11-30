@@ -1,8 +1,8 @@
 # Battle at Antares 0.9.1
 
-Fixes for mods in 0.9: tech tree browsing is back, mods' own pictures follow the launcher's load
-order, and mods that hide spy reports or switch off combat scanning work again in the new
-interface.
+Fixes for 0.9: tech tree browsing is back, mods' own pictures follow the launcher's load order,
+mods that hide race reports or switch off combat scanning work again in the new interface, and
+the build list keeps up with sales, purchases and new designs.
 
 You need your own Master of Orion II 1.31 (GOG or Steam). None of the original game's files are in
 these downloads.
@@ -27,6 +27,20 @@ If you enjoy Battle at Antares, you can support it on [Ko-fi](https://ko-fi.com/
   VDC, hide the Races panel's REPORT tab again.
 - **Combat scanning.** Rules that switch off scanning in battle grey out SCAN, as the original did.
 
+- **The build list keeps up** while it is open beside the colony: a building you sell is offered
+  again at once, AUTO DESIGN's new designs appear at once, and a ship already in the list shows its
+  details on hover, as in the choices. (#25, #29, #26)
+- **Buying with the build list open.** A bought item stays first in the list, and taking the
+  purchase back frees it again. While the open list has moved another item first, BUY waits until
+  you press OK, so it always pays for the item the list shows first. (#28)
+- **Trading techs:** right-clicking a tech in a diplomacy exchange shows its help, as in the
+  original. Before, it cancelled. (#23)
+- The system pane and the Leaders panel stay current when a change is made elsewhere while they
+  are open. (#30)
+- **Windows crash reports:** a crash now leaves a crash dump in `crashes\` beside the `logs\`
+  folder, in the installed game too, and also when the game stops on an internal error. If the
+  game crashes, attach the newest file from there to your report. (#27)
+
 ## Updating
 
 **From 0.8 or 0.9.0:** the launcher offers the update itself (**Update** in its title). The
@@ -34,6 +48,10 @@ Windows installer, the Windows and Linux archives and the AppImage install it an
 Flatpak and the Mac version open this page instead. Saves, settings and HD packs stay as they are.
 
 **From 0.7 or earlier:** see the [0.8.0 release](https://github.com/Crono141/battle-at-antares/releases/tag/v0.8.0).
+
+## Thanks
+
+To dafugg for this release's build list, diplomacy and crash dump fixes.
 
 ## Not yet
 
