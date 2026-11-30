@@ -11,6 +11,8 @@ signal command(dict: Dictionary)
 signal closed
 ## A right click's help (owner, 2026-11-28): a HELP.LBX record, shown by the frontend at `at`.
 signal help_requested(topic: int, at: Control)
+## WP6.8: the network race pick answered (the request's id, "race,color,leader").
+signal race_picked(id: int, text: String)
 
 ## The original screens' help records (newgame.cpp, racesel.cpp, raceopt.cpp help lists).
 const HELP_SCREEN := 545 # the New Game screen
@@ -52,6 +54,9 @@ var _custom_name := ""
 var _leader := ""
 var _leader_race := -1 # the race the leader name was suggested for
 var _color := 0
+var _title_label: Label
+var _pick_id := -1 # WP6.8: a network race pick (popup net_race_pick) answered from the race and leader pages
+var _pick_request := {}
 var _busy := false
 
 var _tabs: HBoxContainer
@@ -72,6 +77,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.theme_type_variation = &"Heading"
 	title.text = "NEW GAME"
+	_title_label = title
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outer.add_child(title)
 	_tabs = HBoxContainer.new()
@@ -137,6 +143,61 @@ func open() -> void:
 	show()
 	_fit()
 	command.emit({"verb": "query", "what": "new_game", "_reply_to": "show_data"})
+
+
+## WP6.8: a network game's race pick (Race_Selection_Screen asks it, the host decides): the race
+## and leader pages only, the races and banners other players hold greyed, no custom race.
+func open_pick(id: int, request: Dictionary) -> void:
+	_pick_id = id
+	_pick_request = request
+	_busy = false
+	_custom = false
+	_note.hide()
+	show()
+	move_to_front()
+	_fit()
+	command.emit({"verb": "query", "what": "new_game", "_reply_to": "show_pick_data"})
+
+
+func show_pick_data(result: Dictionary) -> void:
+	if not result.get("ok", false):
+		_show_note(str(result.get("message", "The races could not be read.")))
+		return
+	_data = result.duplicate(true)
+	_game_type = int(result.get("game_type", 2))
+	var taken: Array = _pick_request.get("races_taken", [])
+	var free_races: Array = []
+	for race: Dictionary in _data.get("races", []):
+		var r := int(race.get("race", -1))
+		race["taken"] = r >= 0 and r < taken.size() and bool(taken[r])
+		if not race["taken"]:
+			free_races.append(r)
+	var held := int(_pick_request.get("held_race", -1))
+	if held >= 0:
+		_race = held
+	elif not free_races.has(_race) and not free_races.is_empty():
+		_race = int(free_races[0])
+	var colors: Array = _pick_request.get("colors_taken", [])
+	if _color < colors.size() and bool(colors[_color]):
+		for c in colors.size():
+			if not bool(colors[c]):
+				_color = c
+				break
+	STEPS = ["race", "leader"]
+	_step = "leader" if held >= 0 else "race"
+	_rebuild()
+
+
+func _color_taken(c: int) -> bool:
+	var colors: Array = _pick_request.get("colors_taken", [])
+	return _pick_id >= 0 and c < colors.size() and bool(colors[c])
+
+
+func _answer_pick() -> void:
+	var id := _pick_id
+	_pick_id = -1
+	hide()
+	race_picked.emit(id, "%d,%d,%s" % [_race, _color, _leader.strip_edges()])
 
 
 func show_data(result: Dictionary) -> void:
@@ -208,7 +269,14 @@ func _rebuild() -> void:
 		"start":
 			_build_start()
 	_back.disabled = false # on the first page it goes back to the title (owner, 2026-11-27)
-	_next.text = "START GAME" if _step == "start" else ("ACCEPT" if _game_type != 0 else "NEXT")
+	_next.text = "START GAME" if _step == "start" else ("ACCEPT" if _game_type != 0 and _pick_id < 0 else "NEXT")
+	if _pick_id >= 0 and _step == "leader":
+		_next.text = "ACCEPT"
+	_back.disabled = _pick_id >= 0 and _step == "race"
+	# WP6.8: a network game's pick can't leave the game from here.
+	_cancel.visible = _pick_id < 0
+	if _title_label != null:
+		_title_label.text = "CHOOSE YOUR RACE" if _pick_id >= 0 else "NEW GAME"
 	_scroll.scroll_vertical = 0
 
 
@@ -221,6 +289,8 @@ func _go_to(step: String) -> void:
 
 func _go_back() -> void:
 	_note.hide()
+	if _pick_id >= 0 and _step == "race":
+		return # a network game's pick can't go back to the title
 	if _step == "galaxy":
 		_cancel_game()
 		return
@@ -248,6 +318,12 @@ func _go_next() -> void:
 			return
 	if _step == "leader" and _leader.strip_edges() == "":
 		_show_note("Name your leader first.")
+		return
+	if _pick_id >= 0 and _step == "leader":
+		if _color_taken(_color):
+			_show_note("Another player flies that banner: choose another.")
+			return
+		_answer_pick()
 		return
 	if _step == "start" or (_game_type != 0 and _step == "galaxy"):
 		if _game_type >= 2 and _net_name.strip_edges() == "":
@@ -466,6 +542,9 @@ func _build_race() -> void:
 			_show_race(detail))
 		_help(button, HELP_RACE + id)
 		list.add_child(button)
+	if _pick_id >= 0:
+		_show_race(detail)
+		return # WP6.8: stock races in a network pick
 	var custom := _race_button("CUSTOM RACE...")
 	_help(custom, HELP_RACE + 13)
 	custom.pressed.connect(func():
@@ -1014,6 +1093,7 @@ func _build_leader() -> void:
 		button.custom_minimum_size = Vector2(cell_w, cell_h)
 		button.button_pressed = _color == c
 		button.tooltip_text = BANNER_NAMES[c]
+		button.disabled = _color_taken(c) # WP6.8: another player's banner
 		# As the fleets' ship tiles (owner, 2026-11-27): clear, blue when chosen, no button face.
 		for state in ["normal", "disabled", "focus"]:
 			button.add_theme_stylebox_override(state, Tiles._tile_style(false, false))

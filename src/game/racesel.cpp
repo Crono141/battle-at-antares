@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/native.h"
 
 #include "antares/cosmetic_random.h"
 #include "string_overrides.h"
@@ -166,7 +167,81 @@ namespace RACESEL {
         last_race_seg = (s_animation_header*)farload::Far_Reload_Next("patch13.lbx", 1, MOX::screen_seg);
     }
 
+    namespace {
+        // WP6.8: the network race pick, natively: the frontend's new-game race and leader pages
+        // (popup net_race_pick: the races and banners other players hold are greyed), answered
+        // "race,color,leader". The host decides as for the legacy screen: Request_Race (refused:
+        // KEN 72, pick again), then Request_Banner_Color (refused: KEN 0x69, the race kept). A
+        // stock race; the race's picks are converted as the legacy screen's Accept does.
+        bool Native_Net_Race_Pick(s_player* plr) {
+            char message[100];
+            int16_t held_race = -1; // granted by the host, not yet with a banner
+            while (true) {
+                std::string fields = "\"races_taken\":[";
+                for (int i = 0; i < STOCK_RACE_COUNT; ++i) {
+                    fields += std::string(i ? "," : "") + ((race_flag[i] != 0 && i != held_race) ? "true" : "false");
+                }
+                fields += "],\"colors_taken\":[";
+                for (int i = 0; i < MAX_PLAYERS; ++i) {
+                    fields += std::string(i ? "," : "") + (color_flag[i] != 0 ? "true" : "false");
+                }
+                fields += "],\"held_race\":" + std::to_string(held_race);
+                int32_t value = 0;
+                std::string answer;
+                if (!antares::native::Popup_Text("net_race_pick", "", fields, &value, &answer)) {
+                    if (held_race >= 0) {
+                        Unrequest_Race((uint8_t)held_race);
+                    }
+                    return false;
+                }
+                int race = -1;
+                int color = -1;
+                int consumed = 0;
+                if (sscanf(answer.c_str(), "%d,%d,%n", &race, &color, &consumed) < 2 || race < 0 || race >= STOCK_RACE_COUNT ||
+                    color < 0 || color >= MAX_PLAYERS) {
+                    continue;
+                }
+                const std::string leader = consumed > 0 ? answer.substr((size_t)consumed) : std::string();
+                if (held_race != race) {
+                    if (held_race >= 0) {
+                        Unrequest_Race((uint8_t)held_race);
+                        held_race = -1;
+                    }
+                    if (!NETSTART::Request_Race((uint8_t)race)) {
+                        KEN::Ken_Get_Text_Message(72, message, sizeof(message));
+                        GENDRAW::Message_Box(message);
+                        continue;
+                    }
+                    held_race = (int16_t)race;
+                }
+                struct_::Copy_Structure(plr->traits, race_specials[race], sizeof(plr->traits));
+                plr->race = (uint8_t)race;
+                strlcpy(plr->race_name, MOX::race_names[race], sizeof(plr->race_name));
+                if (!leader.empty()) {
+                    strlcpy(plr->name, leader.c_str(), sizeof(plr->name));
+                }
+                if (!NETSTART::Request_Banner_Color((uint8_t)color)) {
+                    KEN::Ken_Get_Text_Message(0x69, message, sizeof(message));
+                    GENDRAW::Message_Box(message);
+                    continue;
+                }
+                plr->color = (uint8_t)color;
+                color_flag[color] = 1;
+                for (int trait_idx = TRAIT_POP_GROWTH_BONUS; trait_idx < TRAIT_LOW_G_WORLD; ++trait_idx) {
+                    if (plr->traits[trait_idx] != 0) {
+                        plr->traits[trait_idx] = raceopt::pick_rules.primary[trait_idx - 1][plr->traits[trait_idx] - 1].value;
+                    }
+                }
+                race_flag[race] = 1;
+                return true;
+            }
+        }
+    } // namespace
+
     int16_t Race_Selection_Screen(s_player* plr) {
+        if ((MOX::game_type == 2 || MOX::game_type == 3) && Native_Net_Race_Pick(plr)) {
+            return 1; // Antares (WP6.8)
+        }
         int16_t field_ids[14];
         int16_t hotkey_field;
         char msg_buffer[100];

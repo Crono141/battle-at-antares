@@ -1233,6 +1233,24 @@ namespace antares::native {
         return true;
     }
 
+    // WP6.8: a popup answered with text (a JSON choice: the network race pick).
+    bool Popup_Text(const char* popup, const char* text, const std::string& fields, int32_t* answer, std::string* answer_text) {
+        if (!Claimed_Kind(KIND_POPUP)) {
+            return false;
+        }
+        const std::string all = "\"popup\":" + Json_Quote(popup) + (fields.empty() ? "" : ",") + fields;
+        const int32_t value = Ask("popup", text != nullptr ? text : "", all);
+        if (answer != nullptr) {
+            *answer = value;
+        }
+        if (answer_text != nullptr) {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            *answer_text = s_answer_text;
+        }
+        MOX::FULL_DRAW_SCREEN_FLAG = 1;
+        return true;
+    }
+
     void Click_Sound() {
         if (s_clicks < 4) {
             ++s_clicks;

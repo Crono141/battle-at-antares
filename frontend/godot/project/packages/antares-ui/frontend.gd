@@ -2108,6 +2108,14 @@ func _on_request(id: int, kind: String, request: Dictionary) -> void:
 	if kind == "animate":
 		_combat_view().on_animate(id, request)
 		return
+	# WP6.8: a network game's race pick: the new-game view's race and leader pages.
+	if kind == "popup" and String(request.get("popup", "")) == "net_race_pick":
+		native_layer.modulate.a = 1.0
+		var picker: Control = _view("new_game")
+		if not picker.race_picked.is_connected(_on_race_picked):
+			picker.race_picked.connect(_on_race_picked)
+		picker.open_pick(id, request)
+		return
 	var dialog: Control = _views.get("dialog")
 	if dialog == null:
 		dialog = load(_views_dir() + "/dialog.tscn").instantiate()
@@ -3711,6 +3719,10 @@ func _scene() -> Control:
 		_scene_window.page_done.connect(func(page_id: int): game.answer_request(page_id, 0))
 		_scene_window.listen_action.connect(func(action: String, text: String): _send({"verb": "dip_listen", "action": action, "text": text}))
 	return _scene_window
+
+
+func _on_race_picked(id: int, text: String) -> void:
+	game.answer_request_text(id, 1, text)
 
 
 func _on_scene_request(id: int, request: Dictionary) -> void:
@@ -7879,13 +7891,9 @@ func _smoke_net_join(shots: String) -> bool:
 		print("smoke: net-join: the host never picked a race")
 		return false
 	await get_tree().create_timer(4.0).timeout
-	await host.click_game(Vector2(412, 160)) # Bulrathi (the host took Alkari)
-	if not await _wait_overlay(20.0):
-		print("smoke: net-join: no ruler name")
+	# WP6.8: the native pick; first the host's race (refused by the host), then Bulrathi, green.
+	if not await _smoke_net_pick_race(1, 2, "net-join", shots, 0):
 		return false
-	_smoke_answer()
-	await get_tree().create_timer(3.0).timeout
-	await host.click_game(Vector2(385, 190)) # green banner
 	mark.call("picked")
 	# WP6.5: the network game's galaxy is native. The first turn asks the home star's name.
 	if not await _wait_net_galaxy(180.0):
@@ -8000,13 +8008,8 @@ func _smoke_net_host(shots: String) -> bool:
 		game.get_frame_image().save_png(shots + "/net-host-joined.png")
 	await _smoke_net_start(shots)
 	await get_tree().create_timer(6.0).timeout
-	await host.click_game(Vector2(412, 112)) # Alkari
-	if not await _wait_overlay(20.0):
-		print("smoke: net-host: no ruler name")
+	if not await _smoke_net_pick_race(0, 0, "net-host", shots): # Alkari, red
 		return false
-	_smoke_answer()
-	await get_tree().create_timer(3.0).timeout
-	await host.click_game(Vector2(137, 190)) # red banner
 	mark.call("race")
 	if not await _wait_file(sync + "/picked", 120.0):
 		print("smoke: net-host: the joiner never picked")
@@ -8498,6 +8501,49 @@ func _smoke_key(keycode: Key, unicode: int) -> void:
 		key.pressed = pressed
 		Input.parse_input_event(key)
 		await get_tree().create_timer(0.1).timeout
+
+
+## WP6.8: a network game's race pick in the native new-game pages (race, then leader and banner,
+## ACCEPT). `try_first` >= 0: that race first (one another player holds: the host refuses it, the
+## game says so and asks again).
+func _smoke_net_pick_race(race: int, color: int, tag: String, shots: String, try_first := -1) -> bool:
+	var refused := false
+	for attempt in (2 if try_first >= 0 else 1):
+		var picker: Control = null
+		var waited := 0.0
+		while waited < 30.0:
+			picker = _views.get("new_game")
+			if picker != null and picker.visible and picker._pick_id >= 0 and not picker._data.is_empty():
+				break
+			if overlay.visible:
+				var dialog: Control = _views.get("dialog")
+				if dialog != null and dialog.visible:
+					print("smoke: %s: the game says '%s'" % [tag, String(dialog.get_node("Fit/Box/Text").text)])
+					refused = true
+					dialog._answer(0)
+			await get_tree().create_timer(0.25).timeout
+			waited += 0.25
+		if picker == null or not picker.visible or picker._pick_id < 0:
+			print("smoke: %s: no native race pick" % tag)
+			return false
+		var taken: Array = (picker._data.get("races", []) as Array).filter(func(r: Dictionary) -> bool: return r.get("taken", false)).map(func(r: Dictionary) -> String: return str(r.get("name", "")))
+		var pick := try_first if attempt == 0 and try_first >= 0 else race
+		print("smoke: %s: native race pick, taken %s, colors taken %s; picking race %d, banner %d" % [tag, taken,
+			picker._pick_request.get("colors_taken", []), pick, color])
+		if shots != "" and attempt == 0:
+			await host.shot("%s/%s-race-pick.png" % [shots, tag])
+		picker._race = pick
+		picker._go_next() # to the leader page
+		await get_tree().create_timer(0.5).timeout
+		if picker._leader.strip_edges() == "":
+			picker._leader = "Smoke %s" % tag
+		picker._color = color
+		picker._go_next() # ACCEPT: answered
+		await get_tree().create_timer(1.0).timeout
+	if try_first >= 0:
+		print("smoke: %s: the taken race was refused %s" % [tag, refused])
+		return refused
+	return true
 
 
 ## WP6.8: joins the first game found: the native join list's first button (the legacy list's

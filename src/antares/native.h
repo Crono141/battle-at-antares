@@ -191,6 +191,8 @@ namespace antares::native {
     // other fields carry its data (JSON members, without braces). False when no frontend claims
     // "popup": the legacy window then draws. `answer`: the frontend's value (a button's index).
     bool Popup(const char* popup, const char* text, const std::string& fields, int32_t* answer);
+    // WP6.8: as Popup, with the frontend's answer text (a JSON choice) too.
+    bool Popup_Text(const char* popup, const char* text, const std::string& fields, int32_t* answer, std::string* answer_text);
     // A frontend answers "popup" requests (a legacy window can skip its own drawing up front).
     bool Popups_Native();
     // WP6.5: the network next-turn wait as a native view ("net_wait" claimed): called from
