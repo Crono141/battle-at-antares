@@ -58,7 +58,8 @@ var enemies: Array = [] # {id, kind, pos, origin, hp, pattern, t, fire_cd, radiu
 var events: Array = []
 
 var player_color := 4
-var enemy_colors: Array = []
+## One enemy colour for the run (a level's empire in work package 2): any but the player's.
+var enemy_color := 0
 var waves_spawned := 0
 var _next_wave := 1.5
 var _next_id := 1
@@ -68,10 +69,7 @@ var _acc := 0.0
 func setup(seed_value: int, color: int) -> void:
 	rng.seed = seed_value
 	player_color = color
-	enemy_colors = []
-	for c in 8:
-		if c != color:
-			enemy_colors.append(c)
+	enemy_color = (color + 1 + rng.randi() % 7) % 8
 	time = 0.0
 	scroll = 0.0
 	score = 0
@@ -180,7 +178,7 @@ func _spawn_waves() -> void:
 	_next_wave -= STEP
 	if _next_wave > 0.0:
 		return
-	var color: int = enemy_colors[rng.randi() % enemy_colors.size()]
+	var color := enemy_color
 	var picture := rng.randi() % 8
 	var harder := minf(1.0, float(waves_spawned) / 20.0) # a gentle ramp over the first few minutes
 	match waves_spawned % 3:

@@ -165,11 +165,12 @@ func _card(p: Dictionary) -> Button:
 
 
 ## The thumbnails 4:3, as tall as the top pane allows (one row at least).
-func _size_cards(pane_height: float) -> void:
+func _size_cards(pane_height: float, column: float) -> void:
 	var h := clampf(pane_height - 90.0, 72.0, 180.0)
-	# Two or more cards: two side by side (WP6.10: a second card wrapped below the pane's bottom).
-	if _cards.get_child_count() > 1 and _cards.size.x > 0.0:
-		h = maxf(60.0, minf(h, (_cards.size.x - 12.0) * 0.5 * 0.75))
+	# Two or more cards: two side by side within the pane (WP6.10: a second card wrapped below the
+	# pane's bottom). The pane's padding and scroll bar take about 60 px of the column.
+	if _cards.get_child_count() > 1:
+		h = maxf(60.0, minf(h, (column - 60.0 - 12.0) * 0.5 * 0.75))
 	for b: Button in _cards.get_children():
 		b.custom_minimum_size = Vector2(h * 4.0 / 3.0, h)
 
@@ -341,7 +342,7 @@ func _fit() -> void:
 	_panel.size = Vector2(column, chat_height)
 	var top_height := area.y - chat_height - gap
 	_top_panel.visible = top_height >= maxf(80.0, _top_panel.get_combined_minimum_size().y)
-	_size_cards(top_height)
+	_size_cards(top_height, column)
 	_top_panel.position = Vector2(x, area_pos.y)
 	_top_panel.size = Vector2(column, maxf(top_height, 0.0))
 

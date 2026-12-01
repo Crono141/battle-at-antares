@@ -29,8 +29,9 @@ const ARMOR_GREY := Color(0.7, 0.72, 0.75)
 
 var art: Node
 var logic := Logic.new()
-## menu, playing, paused, over
+## menu, loading, playing, paused, over
 var state := "menu"
+var _loading_t := 0.0
 var _active := true
 var _left_down := false
 var _snapshot := {"color": 4, "picture": DEFAULT_PICTURE}
@@ -169,6 +170,12 @@ func _process(delta: float) -> void:
 	if not _active or not is_visible_in_tree():
 		return
 	var k := _field_scale()
+	if state == "loading":
+		# Every picture the run needs is asked for before play (art.gd answers a frame or more
+		# later); a slow answer doesn't hold the game up for more than a few seconds.
+		_loading_t += delta
+		if _art_ready() or _loading_t > 5.0:
+			state = "playing"
 	if state == "playing":
 		logic.target = _field.get_local_mouse_position() / k
 		# A press is the game's only while the button stays down (a release outside never lost).
@@ -356,6 +363,8 @@ func _draw_overlay(k: float) -> void:
 				["move: the mouse   fire: hold the left button", 11], ["pause: Space", 11]]
 		"paused":
 			lines = [["PAUSED", 30], ["click to resume", 15]]
+		"loading":
+			lines = [["", 30], ["loading", 15]]
 		"over":
 			lines = [["GAME OVER", 30], ["score %d" % logic.score, 16], ["click to play again", 13]]
 	if lines.is_empty():
@@ -411,14 +420,33 @@ func _gui_input(event: InputEvent) -> void:
 				pastime_quit.emit()
 
 
+## The pictures a run uses: the player's ship, the enemy colour's frigates, the explosions.
+func _needed_art() -> Array:
+	var list: Array = [[SHIP_LBX, int(_snapshot.color) * 45 + int(_snapshot.picture)], [SFX_LBX, 3], [SFX_LBX, 4], [FRAME_LBX, 0]]
+	for p in 8:
+		list.append([SHIP_LBX, logic.enemy_color * 45 + p])
+	return list
+
+
+func _art_ready() -> bool:
+	if art == null:
+		return true
+	for a: Array in _needed_art():
+		art.sprite(str(a[0]), int(a[1])) # asks for it the first time
+		if not art.settled(str(a[0]), int(a[1])):
+			return false
+	return true
+
+
 func _start() -> void:
 	logic.setup(int(Time.get_ticks_usec()), int(_snapshot.color))
+	_loading_t = 0.0
 	_effects.clear()
 	_planet = {}
 	_next_planet = 18.0
 	_flash = 0.0
 	_left_down = false
-	state = "playing"
+	state = "playing" if _art_ready() else "loading"
 
 
 func _pause() -> void:

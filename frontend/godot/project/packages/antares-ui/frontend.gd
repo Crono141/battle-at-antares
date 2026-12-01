@@ -12887,9 +12887,8 @@ func _smoke_shmup(shots: String) -> bool:
 	await _smoke_pastime_click(card.get_global_rect().get_center())
 	await get_tree().create_timer(0.5).timeout
 	if wait.current_pastime() == null:
-		print("smoke: shmup: the card's click didn't land (card at %s, visible %s); picking it directly" % [card.get_global_rect(), card.is_visible_in_tree()])
-		wait.pick_pastime("shmup")
-		await get_tree().create_timer(0.5).timeout
+		print("smoke: shmup: the card's click didn't land (card at %s, visible %s)" % [card.get_global_rect(), card.is_visible_in_tree()])
+		return false
 	var g: Control = wait.current_pastime()
 	print("smoke: shmup: picked %s, keys %s, state %s, colour %s" % [g.name if g else "nothing", g != null and g.has_focus(), g.state if g else "", g._snapshot.get("color") if g else ""])
 	if g == null or g.state != "menu" or int(g._snapshot.color) != 2:
@@ -12898,15 +12897,20 @@ func _smoke_shmup(shots: String) -> bool:
 	var k: float = g._field_scale()
 	await _smoke_pastime_click(field.get_center())
 	await get_tree().create_timer(0.2).timeout
-	if g.state != "playing":
+	if not g.state in ["playing", "loading"]:
 		print("smoke: shmup: a click didn't start it (%s)" % g.state)
 		return false
 	# The art: the player's cruiser (colour 2, picture 16), the frame, an explosion.
 	var waited := 0.0
-	while waited < 20.0 and not (art.settled("cmbtshp.lbx", 2 * 45 + 16) and art.settled("SCORE.LBX", 0) and art.settled("cmbtsfx.lbx", 3)):
+	while waited < 20.0 and not (g.state == "playing" and art.settled("cmbtshp.lbx", 2 * 45 + 16) and art.settled("SCORE.LBX", 0) and art.settled("cmbtsfx.lbx", 3)):
 		await get_tree().create_timer(0.2).timeout
 		waited += 0.2
-	print("smoke: shmup: art settled after %.1f s: ship %s, frame %s" % [waited, not art.sprite("cmbtshp.lbx", 2 * 45 + 16).is_empty(), not art.sprite("SCORE.LBX", 0).is_empty()])
+	var have_ship: bool = not art.sprite("cmbtshp.lbx", 2 * 45 + 16).is_empty()
+	var have_frame: bool = not art.sprite("SCORE.LBX", 0).is_empty()
+	var have_enemy: bool = not art.sprite("cmbtshp.lbx", int(g.logic.enemy_color) * 45).is_empty()
+	print("smoke: shmup: art after %.1f s: ship %s, frame %s, enemy frigate %s; state %s" % [waited, have_ship, have_frame, have_enemy, g.state])
+	if not (have_ship and have_frame and have_enemy) or g.state != "playing":
+		return false
 	# Steering: a far pointer is approached at the capped speed, not warped to.
 	var start: Vector2 = g.logic.player.pos
 	await _smoke_move_to(field.position + Vector2(40.0, 300.0) * k)
