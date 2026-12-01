@@ -27,7 +27,7 @@ const LIST := [
 	{
 		# WP6.10 (owner, 2026-12-01: named, and in the selector with the others).
 		"id": "shmup",
-		"name": "Battle at Orion",
+		"name": "Battle to Orion",
 		"card": "",
 		"script": "res://pastimes/shmup/shmup.gd",
 		"credit": "A vertical shooter with your empire's ships",

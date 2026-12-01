@@ -367,7 +367,7 @@ func _draw_overlay(k: float) -> void:
 	var lines: Array = []
 	match state:
 		"menu":
-			lines = [["BATTLE AT ORION", 30], ["", 12], ["click to start", 16],
+			lines = [["BATTLE TO ORION", 30], ["", 12], ["click to start", 16],
 				["move: the mouse   fire: hold the left button", 11], ["pause: Space", 11]]
 		"paused":
 			lines = [["PAUSED", 30], ["click to resume", 15]]

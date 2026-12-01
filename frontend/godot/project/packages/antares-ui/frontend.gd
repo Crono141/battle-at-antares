@@ -13073,7 +13073,7 @@ func _smoke_shmup(shots: String) -> bool:
 	var rg: Control = room.current_pastime()
 	var rows: Array = room.score_rows()
 	print("smoke: shmup: room picked %s, table %s ('%s')" % [rg.name if rg else "nothing", rows, room._scores_title.text])
-	if rg == null or rows.is_empty() or not str(rows[0]).begins_with("1 SMOKE") or room._scores_title.text != "Battle at Orion":
+	if rg == null or rows.is_empty() or not str(rows[0]).begins_with("1 SMOKE") or room._scores_title.text != "Battle to Orion":
 		return false
 	var rfield: Rect2 = rg._field.get_global_rect()
 	await _smoke_pastime_click(rfield.get_center())
