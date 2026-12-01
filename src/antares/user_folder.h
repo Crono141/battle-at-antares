@@ -12,6 +12,10 @@
 //   Windows  %APPDATA%\Battle at Antares\        (everything; cache\ inside)
 //   macOS    ~/Library/Application Support/Battle at Antares/
 //
+// The player can keep it somewhere else (owner 2026-12-01, a Reddit request: not in
+// AppData\Roaming): LOCATION_FILE in the folder above (Linux: the config folder) names the folder
+// that holds everything instead (Linux: data, logs and cache; the config stays put).
+//
 // A portable folder (the zip: writable, no marker) keeps everything beside the program, as before.
 // The game (through Redone's user_paths), the launcher and the Godot host all decide with
 // Resolve(), so they always agree on where things are.
@@ -50,6 +54,8 @@ namespace antares::user_folder {
     inline constexpr char GAME_FILES_FOLDER[] = "game/";
     /** The XDG folder name on Linux (D1's short id). */
     inline constexpr char XDG_NAME[] = "antares";
+    /** One line, UTF-8: the folder chosen instead of the default (see the top of this file). */
+    inline constexpr char LOCATION_FILE[] = "location.txt";
 
     struct s_layout {
         // Each ends with '/'. On Windows and macOS config, data and state are the same folder.
@@ -58,6 +64,10 @@ namespace antares::user_folder {
         std::string state;  // logs/
         std::string cache;
         std::vector<std::string> game_asset_directories; // searched for the original files
+        std::string location_directory; // where LOCATION_FILE is read and written
+        std::string chosen;             // the folder LOCATION_FILE names ("" for the default)
+        std::string default_data;       // `data` without LOCATION_FILE (the usual place)
+        bool unreachable = false;       // LOCATION_FILE names a folder that isn't there (a drive unplugged)
     };
 
     /** Whether the install folder asks for the user folder: ANTARES_USER_FOLDER, ANTARES_XDG or
@@ -68,6 +78,13 @@ namespace antares::user_folder {
     /** The user folder for `install_directory` on `platform`, or false for portable mode (not
      *  selected, or no home folder). Reads the environment; creates nothing. */
     bool Resolve(const std::string& install_directory, e_platform platform, s_layout* layout);
+
+    /** Points the user folder at `folder` (absolute), or back at the default when it's empty, by
+     *  writing or removing LOCATION_FILE. Moves nothing: the launcher copies first (launcher_folder.cpp). */
+    bool Set_Location(const std::string& install_directory, e_platform platform, const std::string& folder, std::string* error);
+
+    /** The chosen folder when LOCATION_FILE names one that isn't there, else "". */
+    std::string Unreachable_Location(const std::string& install_directory);
 
     /** Where logs go: the user folder's state/logs/ or <install>/logs/ (portable). */
     std::string Logs_Directory(const std::string& install_directory);

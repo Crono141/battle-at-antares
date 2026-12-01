@@ -351,6 +351,75 @@ DOCTEST_TEST_SUITE("user folder (WP5.9)") {
         DOCTEST_CHECK_FALSE(uf::Resolve(environment.Path("install"), uf::PLATFORM_WINDOWS, &layout));
     }
 
+    DOCTEST_TEST_CASE("a chosen folder (location.txt) holds everything on Windows; missing, it is reported") {
+        s_user_environment environment;
+        Set_Variable_("APPDATA", environment.Path("roaming"));
+        const std::string root = environment.Path("roaming") + "/Battle at Antares/";
+        const std::string chosen = environment.Path("games") + "/Antares/";
+        uf::s_layout layout;
+        std::string error;
+        DOCTEST_REQUIRE(uf::Set_Location(environment.Path("install"), uf::PLATFORM_WINDOWS, environment.Path("games") + "/Antares", &error));
+        DOCTEST_REQUIRE(fs::exists(fs::path(root) / uf::LOCATION_FILE));
+        // Not there yet (a drive not connected): the layout points there and says so.
+        DOCTEST_REQUIRE(uf::Resolve(environment.Path("install"), uf::PLATFORM_WINDOWS, &layout));
+        DOCTEST_CHECK(layout.chosen == chosen);
+        DOCTEST_CHECK(layout.unreachable);
+        DOCTEST_CHECK(layout.data == chosen);
+        DOCTEST_CHECK(layout.default_data == root);
+        DOCTEST_CHECK(layout.location_directory == root);
+        fs::create_directories(environment.Path("games") + "/Antares");
+        DOCTEST_REQUIRE(uf::Resolve(environment.Path("install"), uf::PLATFORM_WINDOWS, &layout));
+        DOCTEST_CHECK_FALSE(layout.unreachable);
+        DOCTEST_CHECK(layout.config == chosen);
+        DOCTEST_CHECK(layout.state == chosen);
+        DOCTEST_CHECK(layout.cache == chosen + "cache/");
+        DOCTEST_REQUIRE(layout.game_asset_directories.size() == 2);
+        DOCTEST_CHECK(layout.game_asset_directories[0] == chosen + "game/");
+        DOCTEST_CHECK(layout.game_asset_directories[1] == chosen);
+        // Edited by hand: a BOM, spaces and Windows line ends are fine; a relative path is ignored.
+        environment.Write_File("roaming/Battle at Antares/location.txt", "\xEF\xBB\xBF  D:\\Games\\Antares  \r\n");
+        DOCTEST_REQUIRE(uf::Resolve(environment.Path("install"), uf::PLATFORM_WINDOWS, &layout));
+        DOCTEST_CHECK(layout.chosen == "D:\\Games\\Antares/");
+        environment.Write_File("roaming/Battle at Antares/location.txt", "Games\\Antares\n");
+        DOCTEST_REQUIRE(uf::Resolve(environment.Path("install"), uf::PLATFORM_WINDOWS, &layout));
+        DOCTEST_CHECK(layout.chosen.empty());
+        DOCTEST_CHECK(layout.data == root);
+        // Back to the usual place: the file goes; choosing the usual folder itself does the same.
+        DOCTEST_REQUIRE(uf::Set_Location(environment.Path("install"), uf::PLATFORM_WINDOWS, chosen, &error));
+        DOCTEST_REQUIRE(uf::Set_Location(environment.Path("install"), uf::PLATFORM_WINDOWS, root, &error));
+        DOCTEST_CHECK_FALSE(fs::exists(fs::path(root) / uf::LOCATION_FILE));
+        DOCTEST_REQUIRE(uf::Set_Location(environment.Path("install"), uf::PLATFORM_WINDOWS, chosen, &error));
+        DOCTEST_REQUIRE(uf::Set_Location(environment.Path("install"), uf::PLATFORM_WINDOWS, "", &error));
+        DOCTEST_CHECK_FALSE(fs::exists(fs::path(root) / uf::LOCATION_FILE));
+        DOCTEST_CHECK_FALSE(uf::Set_Location(environment.Path("install"), uf::PLATFORM_WINDOWS, "relative", &error));
+    }
+
+    DOCTEST_TEST_CASE("a chosen folder on Linux takes data, logs and cache; the config stays; a missing one isn't created") {
+        s_user_environment environment;
+        const std::string chosen = environment.Path("drive") + "/antares/";
+        std::string error;
+        DOCTEST_REQUIRE(uf::Set_Location(environment.Path("install"), uf::PLATFORM_LINUX, chosen, &error));
+        DOCTEST_CHECK(fs::exists(environment.Path("home") + "/.config/antares/" + uf::LOCATION_FILE));
+        uf::s_layout layout;
+        DOCTEST_REQUIRE(uf::Resolve(environment.Path("install"), uf::PLATFORM_LINUX, &layout));
+        DOCTEST_CHECK(layout.config == environment.Path("home") + "/.config/antares/");
+        DOCTEST_CHECK(layout.data == chosen);
+        DOCTEST_CHECK(layout.state == chosen);
+        DOCTEST_CHECK(layout.cache == chosen + "cache/");
+        DOCTEST_CHECK(layout.game_asset_directories[0] == chosen + "game/");
+        DOCTEST_CHECK(layout.game_asset_directories[1] == chosen);
+        DOCTEST_CHECK(layout.game_asset_directories[2] == environment.Path("system") + "/antares/game/");
+        DOCTEST_CHECK(layout.unreachable);
+        DOCTEST_CHECK(uf::Unreachable_Location(environment.Path("install")) == chosen);
+        DOCTEST_REQUIRE(environment.Init());
+        DOCTEST_CHECK_FALSE(fs::exists(environment.Path("drive")));
+        fs::create_directories(chosen);
+        DOCTEST_CHECK(uf::Unreachable_Location(environment.Path("install")).empty());
+        DOCTEST_REQUIRE(environment.Init());
+        DOCTEST_CHECK(std::string(user_paths::Get_Directory(user_paths::USER_DIRECTORY_DATA)) == chosen);
+        DOCTEST_CHECK(uf::Saves_Directory(environment.Path("install")) == chosen);
+    }
+
     DOCTEST_TEST_CASE("macOS uses Application Support") {
         s_user_environment environment;
         uf::s_layout layout;

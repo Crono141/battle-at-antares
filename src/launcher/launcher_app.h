@@ -86,6 +86,10 @@ namespace launcher {
         bool Native_UI_On_() const;
         bool Toggle_Pending() const { return !pending_toggle_.id.empty(); }
         const std::string& Message() const { return message_; }
+        /** The "Where your files are kept" window (installed builds, not the Flatpak). */
+        void Open_Folder_Window();
+        /** The window's move, waited for (tests: -move-folder). `target` as picked in the dialog. */
+        bool Move_Folder(const std::string& target, std::string* error);
         bool Game_Running() const {
             return game_ != nullptr;
         }
@@ -320,6 +324,33 @@ namespace launcher {
         /** One bar per pack this session (downloading, waiting, done), up to three (owner
          *  2026-11-24). `compact`: the name beside its bar; otherwise the name above. */
         void Draw_Hd_Bars_(bool compact);
+
+        // Where the player's files are kept (launcher_folder.cpp, owner 2026-12-01).
+        enum e_folder_stage { FOLDER_IDLE,
+            FOLDER_CONFIRM,
+            FOLDER_COPYING,
+            FOLDER_DONE };
+        struct s_folder {
+            bool window = false;
+            e_folder_stage stage = FOLDER_IDLE;
+            std::string target;     // the folder chosen, with a trailing separator
+            bool use_existing = false; // it already holds a Battle at Antares folder
+            std::mutex mutex;          // guards picked, error and note (the dialog and the worker write them)
+            std::string picked;
+            std::string error;
+            std::string note;
+            std::thread worker;
+            std::atomic<bool> busy{false};
+            std::atomic<bool> failed{false};
+            std::atomic<uint64_t> done_bytes{0};
+            std::atomic<uint64_t> total_bytes{0};
+        } folder_;
+        bool Folder_Available_() const;
+        std::string Folder_Current_() const;
+        std::string Folder_Target_(const std::string& picked) const;
+        std::string Folder_Refusal_(const std::string& target, bool* use_existing) const;
+        void Folder_Start_(const std::string& target, bool use_existing);
+        void Draw_Folder_Window_();
 
         // GOG sign-in and download (WP5.13b, launcher_gog.cpp): the sign-in program gives a
         // one-time code; a worker trades it for a token, finds the game in the library, downloads

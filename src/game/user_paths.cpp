@@ -127,6 +127,12 @@ namespace user_paths {
         state.game_asset_directories = layout.game_asset_directories;
 
         for (const std::string& directory : state.directories) {
+            if (layout.unreachable) {
+                // Antares: the chosen folder's drive isn't there; creating it would put an empty
+                // folder in its place (or fail): the launcher and the game say so instead.
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "user paths: the chosen folder '%s' isn't there", layout.chosen.c_str());
+                break;
+            }
             if (!Create_Directories_(directory)) {
                 SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "user paths: unable to create '%s': %s", directory.c_str(), strerror(errno));
             }

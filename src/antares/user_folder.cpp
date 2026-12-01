@@ -100,64 +100,167 @@ namespace antares::user_folder {
         return !Writable_(directory);
     }
 
-    bool Resolve(const std::string& install_directory, e_platform platform, s_layout* layout) {
-        if (platform == PLATFORM_PORTABLE_ONLY || install_directory.empty() || !Selected(install_directory)) {
-            return false;
-        }
-        *layout = {};
-        if (platform == PLATFORM_LINUX) {
-            std::string home;
-            if (!Home_(&home)) {
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "user folder: no home folder; using portable mode");
+    namespace {
+        // The default layout, before LOCATION_FILE.
+        bool Default_Layout_(const std::string& install_directory, e_platform platform, s_layout* layout) {
+            if (platform == PLATFORM_PORTABLE_ONLY || install_directory.empty() || !Selected(install_directory)) {
                 return false;
             }
-            const std::string name = std::string(XDG_NAME) + "/";
-            const std::string data_home = Xdg_Base_("XDG_DATA_HOME", home, ".local/share/");
-            layout->config = Xdg_Base_("XDG_CONFIG_HOME", home, ".config/") + name;
-            layout->data = data_home + name;
-            layout->state = Xdg_Base_("XDG_STATE_HOME", home, ".local/state/") + name;
-            layout->cache = Xdg_Base_("XDG_CACHE_HOME", home, ".cache/") + name;
-            layout->game_asset_directories.push_back(layout->data + GAME_FILES_FOLDER);
-            layout->game_asset_directories.push_back(layout->data);
-            // System-wide copies (a distribution package of the original files).
-            const char* data_dirs = SDL_getenv("XDG_DATA_DIRS");
-            const std::string dirs = data_dirs != nullptr && data_dirs[0] != '\0' ? data_dirs : DEFAULT_DATA_DIRS;
-            size_t start = 0;
-            while (start <= dirs.size()) {
-                const size_t end = dirs.find(':', start);
-                const std::string entry = dirs.substr(start, end == std::string::npos ? std::string::npos : end - start);
-                if (Is_Absolute_(entry.c_str())) {
-                    layout->game_asset_directories.push_back(With_Separator_(entry) + name + "game/");
+            *layout = {};
+            if (platform == PLATFORM_LINUX) {
+                std::string home;
+                if (!Home_(&home)) {
+                    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "user folder: no home folder; using portable mode");
+                    return false;
                 }
-                if (end == std::string::npos) break;
-                start = end + 1;
+                const std::string name = std::string(XDG_NAME) + "/";
+                const std::string data_home = Xdg_Base_("XDG_DATA_HOME", home, ".local/share/");
+                layout->config = Xdg_Base_("XDG_CONFIG_HOME", home, ".config/") + name;
+                layout->data = data_home + name;
+                layout->state = Xdg_Base_("XDG_STATE_HOME", home, ".local/state/") + name;
+                layout->cache = Xdg_Base_("XDG_CACHE_HOME", home, ".cache/") + name;
+                layout->game_asset_directories.push_back(layout->data + GAME_FILES_FOLDER);
+                layout->game_asset_directories.push_back(layout->data);
+                layout->location_directory = layout->config;
+                // System-wide copies (a distribution package of the original files).
+                const char* data_dirs = SDL_getenv("XDG_DATA_DIRS");
+                const std::string dirs = data_dirs != nullptr && data_dirs[0] != '\0' ? data_dirs : DEFAULT_DATA_DIRS;
+                size_t start = 0;
+                while (start <= dirs.size()) {
+                    const size_t end = dirs.find(':', start);
+                    const std::string entry = dirs.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                    if (Is_Absolute_(entry.c_str())) {
+                        layout->game_asset_directories.push_back(With_Separator_(entry) + name + "game/");
+                    }
+                    if (end == std::string::npos) break;
+                    start = end + 1;
+                }
+                return true;
             }
+
+            std::string root;
+            if (platform == PLATFORM_WINDOWS) {
+                const char* appdata = Absolute_Variable_("APPDATA");
+                if (appdata == nullptr) {
+                    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "user folder: APPDATA isn't set; using portable mode");
+                    return false;
+                }
+                root = With_Separator_(appdata) + FOLDER_NAME + "/";
+            } else {
+                std::string home;
+                if (!Home_(&home)) {
+                    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "user folder: no home folder; using portable mode");
+                    return false;
+                }
+                root = home + "Library/Application Support/" + FOLDER_NAME + "/";
+            }
+            layout->config = root;
+            layout->data = root;
+            layout->state = root;
+            layout->cache = root + "cache/";
+            layout->game_asset_directories.push_back(root + GAME_FILES_FOLDER);
+            layout->game_asset_directories.push_back(root);
+            layout->location_directory = root;
             return true;
         }
 
-        std::string root;
-        if (platform == PLATFORM_WINDOWS) {
-            const char* appdata = Absolute_Variable_("APPDATA");
-            if (appdata == nullptr) {
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "user folder: APPDATA isn't set; using portable mode");
-                return false;
-            }
-            root = With_Separator_(appdata) + FOLDER_NAME + "/";
-        } else {
-            std::string home;
-            if (!Home_(&home)) {
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "user folder: no home folder; using portable mode");
-                return false;
-            }
-            root = home + "Library/Application Support/" + FOLDER_NAME + "/";
+        std::filesystem::path Path_(const std::string& text) {
+            return std::filesystem::path(std::u8string(text.begin(), text.end()));
         }
-        layout->config = root;
-        layout->data = root;
-        layout->state = root;
-        layout->cache = root + "cache/";
-        layout->game_asset_directories.push_back(root + GAME_FILES_FOLDER);
-        layout->game_asset_directories.push_back(root);
+
+        // LOCATION_FILE's folder, or false when there is none (or it isn't an absolute path).
+        bool Read_Location_(const std::string& location_directory, std::string* folder) {
+            std::ifstream file(Path_(location_directory + LOCATION_FILE), std::ios::binary);
+            if (!file.good()) return false;
+            std::string line;
+            std::getline(file, line);
+            if (line.size() >= 3 && (unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF) {
+                line.erase(0, 3); // a BOM (the file edited in Notepad)
+            }
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+            while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.erase(0, 1);
+            if (!Is_Absolute_(line.c_str())) {
+                if (!line.empty()) SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "user folder: %s%s isn't an absolute path; ignored", location_directory.c_str(), LOCATION_FILE);
+                return false;
+            }
+            *folder = With_Separator_(line);
+            return true;
+        }
+    } // namespace
+
+    bool Resolve(const std::string& install_directory, e_platform platform, s_layout* layout) {
+        if (!Default_Layout_(install_directory, platform, layout)) {
+            return false;
+        }
+        layout->default_data = layout->data;
+        std::string chosen;
+        if (!Read_Location_(layout->location_directory, &chosen)) {
+            return true;
+        }
+        layout->chosen = chosen;
+        std::error_code error;
+        layout->unreachable = !std::filesystem::is_directory(Path_(chosen), error);
+        if (platform != PLATFORM_LINUX) {
+            layout->config = chosen;
+        }
+        const std::string old_data = layout->data;
+        layout->data = chosen;
+        layout->state = chosen;
+        layout->cache = chosen + "cache/";
+        for (std::string& directory : layout->game_asset_directories) {
+            if (directory == old_data + GAME_FILES_FOLDER)
+                directory = chosen + GAME_FILES_FOLDER;
+            else if (directory == old_data)
+                directory = chosen;
+        }
         return true;
+    }
+
+    bool Set_Location(const std::string& install_directory, e_platform platform, const std::string& folder, std::string* error) {
+        s_layout layout;
+        if (!Default_Layout_(install_directory, platform, &layout)) {
+            *error = "this copy keeps its files beside the program (portable), so there is no folder to move";
+            return false;
+        }
+        std::error_code code;
+        const std::filesystem::path file = Path_(layout.location_directory + LOCATION_FILE);
+        if (folder.empty() || With_Separator_(folder) == layout.data || (platform != PLATFORM_LINUX && With_Separator_(folder) == layout.config)) {
+            std::filesystem::remove(file, code);
+            if (code) {
+                *error = "couldn't remove " + layout.location_directory + LOCATION_FILE + ": " + code.message();
+                return false;
+            }
+            return true;
+        }
+        if (!Is_Absolute_(folder.c_str())) {
+            *error = "not a full path: " + folder;
+            return false;
+        }
+        std::filesystem::create_directories(Path_(layout.location_directory), code);
+        const std::filesystem::path temporary = Path_(layout.location_directory + LOCATION_FILE + ".new");
+        {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out << folder << "\n";
+            if (!out.good()) {
+                *error = "couldn't write " + layout.location_directory + LOCATION_FILE;
+                return false;
+            }
+        }
+        std::filesystem::rename(temporary, file, code);
+        if (code) {
+            *error = "couldn't write " + layout.location_directory + LOCATION_FILE + ": " + code.message();
+            std::filesystem::remove(temporary, code);
+            return false;
+        }
+        return true;
+    }
+
+    std::string Unreachable_Location(const std::string& install_directory) {
+        s_layout layout;
+        if (Resolve(install_directory, CURRENT_PLATFORM, &layout) && layout.unreachable) {
+            return layout.chosen;
+        }
+        return "";
     }
 
     std::string Logs_Directory(const std::string& install_directory) {

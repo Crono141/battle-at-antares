@@ -42,6 +42,8 @@ namespace {
         bool setup_finish = false; // with -setup-run: press "Open the launcher" on the Done page
         bool update = false;       // press Update as soon as the check finds one (tests)
         bool whats_new = false;    // open the update's What's New as soon as the check finds one (tests)
+        std::string move_folder;   // move the user folder here, as the Folder window does (tests), then quit
+        bool folder = false;       // open the Folder window
         int shot_after = 0;       // with -screenshot: draw this many ms after the start (mid-copy)
         int cancel_after = 0;     // press Cancel on the copy page after this many ms
         bool hd = false;          // open the HD art window (WP5.14)
@@ -77,6 +79,8 @@ namespace {
             {"setup-finish", false},
             {"update", false},
             {"whats-new", false},
+            {"move-folder", true},
+            {"folder", false},
         };
         std::vector<command_line::s_option> parsed;
         if (!command_line::Parse_Options(argc, argv, command_line::OPTION_PREFIX, definitions, std::size(definitions), &parsed, error)) {
@@ -109,6 +113,8 @@ namespace {
                 case 22: options->setup_finish = true; break;
                 case 23: options->update = true; break;
                 case 24: options->whats_new = true; break;
+                case 25: options->move_folder = option.value; break;
+                case 26: options->folder = true; break;
                 default: break;
             }
         }
@@ -256,6 +262,33 @@ int main(int argc, char** argv) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "launcher: SDL_Init failed: %s", SDL_GetError());
         return 1;
     }
+    // The player's chosen folder is on a drive that isn't there (user_folder.h, LOCATION_FILE):
+    // say so, rather than start as a first run with an empty folder.
+    for (std::string missing = antares::user_folder::Unreachable_Location(options.game_dir); !missing.empty();
+         missing = antares::user_folder::Unreachable_Location(options.game_dir)) {
+        const std::string text = "Your Battle at Antares folder isn't there:\n" + missing +
+            "\n\nIf it's on a drive that isn't connected, connect it and choose Try again. "
+            "Use the usual folder starts from there instead; the chosen folder isn't deleted.";
+        const SDL_MessageBoxButtonData buttons[] = {
+            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Try again"},
+            {0, 1, "Use the usual folder"},
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 2, "Quit"},
+        };
+        const SDL_MessageBoxData box = {SDL_MESSAGEBOX_WARNING, nullptr, "Battle at Antares launcher", text.c_str(), 3, buttons, nullptr};
+        int choice = 2;
+        if (!SDL_ShowMessageBox(&box, &choice) || choice == 2) {
+            SDL_Quit();
+            return 1;
+        }
+        if (choice == 1) {
+            std::string error;
+            if (!antares::user_folder::Set_Location(options.game_dir, antares::user_folder::CURRENT_PLATFORM, "", &error)) {
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Battle at Antares launcher", error.c_str(), nullptr);
+                SDL_Quit();
+                return 1;
+            }
+        }
+    }
     // The same portable-or-user-folder decision as the game's (WP5.9).
     user_paths::Init(options.game_dir.c_str(), user_paths::PLATFORM_USES_XDG);
     if (vfs::Init(options.game_dir.c_str()) == 0 || !antares::user_folder::Mount(options.game_dir)) {
@@ -291,6 +324,19 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+    if (!options.move_folder.empty()) {
+        // Tests: the Folder window's move, without the window.
+        std::string error;
+        const bool moved = app.Move_Folder(options.move_folder, &error);
+        SDL_Log("launcher: move folder: %s", moved ? "done" : error.c_str());
+        app.Shutdown();
+        config::Shutdown_Config_Loader();
+        config::Shutdown_Runtime();
+        vfs::Shutdown();
+        SDL_Quit();
+        return moved ? 0 : 1;
+    }
+    if (options.folder) app.Open_Folder_Window();
     if (options.play) {
         // A shortcut: no window, the launcher only starts the game.
         const bool started = app.Play();

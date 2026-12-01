@@ -186,6 +186,15 @@ int main(int argc, char** argv) {
     const char* installed_datadir = nullptr;
 #endif
     user_paths::Init(antares::Install_Directory().c_str(), user_paths::PLATFORM_USES_XDG, installed_datadir); // Antares: hosted, the host's folder (WP5.9)
+    // Antares: the player's folder is on a drive that isn't there (user_folder.h, LOCATION_FILE).
+    // Checked before anything, the log included, creates folders there.
+    if (const std::string missing = antares::user_folder::Unreachable_Location(antares::Install_Directory()); !missing.empty()) {
+        const std::string text = "Your Battle at Antares folder isn't there:\n" + missing +
+            "\n\nConnect its drive and start again, or choose another folder in the launcher.";
+        SDL_LogCritical(SDL_LOG_CATEGORY_APPLICATION, "main: %s", text.c_str());
+        Show_Message_Box(nullptr, text.c_str(), antares::PRODUCT_NAME, true);
+        return EXIT_FAILURE;
+    }
 #if defined(_WIN32) && !defined(ORION2RE_ASAN_BUILD)
     // Antares: crashes\ beside logs\ (an installed game's own folder is read-only).
     const char* crash_parent = Logs_Parent_Path_();

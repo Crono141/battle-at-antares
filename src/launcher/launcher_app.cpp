@@ -121,6 +121,7 @@ namespace launcher {
         Update_Stop_();
         News_Stop_();
         Gog_Stop_();
+        if (folder_.worker.joinable()) folder_.worker.join(); // a folder move finishes (stopping half way would leave two copies)
         Save_Settings_();
         if (game_ != nullptr) {
             SDL_DestroyProcess(game_); // the game keeps running
@@ -580,6 +581,7 @@ namespace launcher {
         ImGui::Begin("Launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
         if (setup_.active) { // the setup wizard has the whole window (WP5.11)
             Draw_Setup_();
+            Draw_Folder_Window_();
             ImGui::End();
             return !quit_;
         }
@@ -670,6 +672,7 @@ namespace launcher {
         Draw_Toggle_Popup_();
         Draw_Exit_Popup_();
         Draw_Hd_Window_();
+        Draw_Folder_Window_();
         Draw_News_();
         ImGui::End();
         return !quit_;
@@ -711,6 +714,11 @@ namespace launcher {
         if (ImGui::Button("Game files")) Open_Setup();
         ImGui::SameLine();
         if (ImGui::Button("HD art")) hd_.window = true;
+        if (Folder_Available_()) {
+            ImGui::SameLine();
+            if (ImGui::Button("Folder")) Open_Folder_Window();
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Where your saves, settings, HD art and game files are kept: %s", Folder_Current_().c_str());
+        }
         ImGui::SameLine();
         if (ImGui::Button("Rescan")) {
             const std::string current = profiles_[profile_index_].vfs_path;
