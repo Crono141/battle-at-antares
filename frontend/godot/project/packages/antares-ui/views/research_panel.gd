@@ -32,6 +32,11 @@ func _ready() -> void:
 	$Fit/Box/Header/Close.pressed.connect(close)
 
 
+func close() -> void:
+	preload("info_popup.gd").close_current() # an area's fields to come go with the panel
+	super.close()
+
+
 ## The bar's research figure, under the title ("3,358 RP   11 turns").
 func set_progress(text: String) -> void:
 	_research_text = text
@@ -47,6 +52,7 @@ func show_research(result: Dictionary) -> void:
 		return
 	for child in areas_box.get_children():
 		child.queue_free()
+	_area_titles.clear()
 	var current_field := int(result.field)
 	var current_app := int(result.app)
 	_browse = result.get("browse", false)
@@ -82,6 +88,7 @@ func _area(area: Dictionary, current_field: int, current_app: int) -> Control:
 		area_label.tooltip_text = "Show the %s fields still to come" % String(area.area)
 		var group := int(area.group)
 		var area_name := String(area.area)
+		_area_titles.append(area_label)
 		area_label.gui_input.connect(func(event: InputEvent):
 			var mb := event as InputEventMouseButton
 			if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -197,10 +204,13 @@ var _info_popup: Control
 var _browse := false
 var _browse_at: Control
 var _browse_name := ""
+## The areas' clickable titles: a click on one while another's pane is open swaps it in.
+var _area_titles: Array[Control] = []
 
 
 ## An area's fields still to come, in the help pane: each field with its cost (and whether it is
-## being researched or on offer now), its applications under it (those already known marked). A
+## being researched or on offer now), its applications under it (those already known marked; the
+## pointer on one shows its help). A
 ## long area scrolls (the wheel), at most 70% of the window high.
 func _show_area(result: Dictionary) -> void:
 	if not result.get("ok", false) or not is_instance_valid(_browse_at):
@@ -224,17 +234,23 @@ func _show_area(result: Dictionary) -> void:
 		cost.add_theme_font_size_override("font_size", 14)
 		head.add_child(cost)
 		row.add_child(head)
-		var apps: PackedStringArray = []
-		for app: Dictionary in field.apps:
-			apps.append(String(app.name) + (" (known)" if app.get("known", false) else ""))
-		var apps_label := Label.new()
-		apps_label.theme_type_variation = &"Dim"
-		apps_label.text = ", ".join(apps)
-		apps_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		apps_label.add_theme_font_size_override("font_size", 14)
+		# Each application its own label, so the pointer on one shows its help.
+		var apps_flow := HFlowContainer.new()
+		apps_flow.add_theme_constant_override("h_separation", 6)
+		apps_flow.add_theme_constant_override("v_separation", 0)
+		var field_apps: Array = field.apps
+		for i in field_apps.size():
+			var app: Dictionary = field_apps[i]
+			var app_label: Label = preload("wrapped_tip_label.gd").new()
+			app_label.theme_type_variation = &"Dim"
+			app_label.text = String(app.name) + (" (known)" if app.get("known", false) else "") + ("," if i < field_apps.size() - 1 else "")
+			app_label.add_theme_font_size_override("font_size", 14)
+			app_label.tooltip_text = String(app.get("description", ""))
+			app_label.mouse_filter = Control.MOUSE_FILTER_PASS
+			apps_flow.add_child(app_label)
 		var indent := MarginContainer.new()
 		indent.add_theme_constant_override("margin_left", 14)
-		indent.add_child(apps_label)
+		indent.add_child(apps_flow)
 		row.add_child(indent)
 		list.add_child(row)
 	if fields.is_empty():
@@ -249,6 +265,11 @@ func _show_area(result: Dictionary) -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	_info_popup = preload("info_popup.gd").open_content(self, _browse_at.get_global_rect(), _browse_name + ": still to come", scroll)
+	var others: Array[Control] = [$Fit/Box/Header/Close] # closes the pane and the panel
+	for title in _area_titles:
+		if title != _browse_at:
+			others.append(title)
+	_info_popup.set("click_through", others) # the same title again only closes it
 
 
 func _show_info(at: Control, title: String, text: String) -> void:
