@@ -12595,6 +12595,8 @@ func _smoke_pastime(shots: String) -> bool:
 	await get_tree().process_frame
 	var fading: bool = not wait.visible and wait.fade_picture != null and is_instance_valid(wait.fade_picture)
 	var toast: String = wait.toast_text()
+	var bar_view: Control = _view("galaxy_bar")
+	print("smoke: pastime: toast top %.0f, the top bar's bottom %.0f (bar shown %s)" % [wait._toast.position.y if wait._toast else -1.0, bar_view.get_rect().end.y, bar_view.visible])
 	if shots != "":
 		await host.shot(shots + "/pastime-turn-fade.png")
 	await get_tree().create_timer(0.6).timeout

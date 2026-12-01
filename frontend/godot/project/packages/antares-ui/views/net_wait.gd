@@ -399,7 +399,7 @@ func _show_toast(ended: Dictionary) -> void:
 	host_layer.move_child(_toast, 0) # under the views and popups
 	_toast.text = "Stardate %d.%d" % [stardate / 10, stardate % 10]
 	_toast.reset_size()
-	_toast.position = Vector2((host_layer.size.x - _toast.size.x) * 0.5, 56.0)
+	_toast.position = Vector2((host_layer.size.x - _toast.size.x) * 0.5, _toast_top(host_layer))
 	_toast.modulate.a = 0.0
 	_toast.show()
 	var tween := _toast.create_tween()
@@ -407,6 +407,15 @@ func _show_toast(ended: Dictionary) -> void:
 	tween.tween_interval(TOAST_S - 0.8)
 	tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
 	tween.finished.connect(_toast.hide)
+
+
+## Below the galaxy's top bar, with a gap (owner, 2026-11-30: at 56 px it sat partly under it).
+static func _toast_top(host_layer: Control) -> float:
+	for child in host_layer.get_children():
+		var bar := child as Control
+		if bar != null and bar.get_script() != null and String(bar.get_script().resource_path).ends_with("galaxy_bar.gd"):
+			return bar.get_rect().end.y + 16.0
+	return 96.0
 
 
 ## The toast's text while it shows ("" otherwise; the smoke checks it).
