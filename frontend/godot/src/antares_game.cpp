@@ -788,14 +788,32 @@ namespace godot {
         }
     }
 
+    // The mean brightness (0-255) of an ARGB image's opaque pixels.
+    static int64_t Mean_Brightness(const std::vector<uint32_t>& argb) {
+        int64_t sum = 0;
+        int64_t opaque = 0;
+        for (const uint32_t px : argb) {
+            if ((px >> 24) > 128) {
+                sum += ((px >> 16) & 0xFF) + ((px >> 8) & 0xFF) + (px & 0xFF);
+                ++opaque;
+            }
+        }
+        return opaque > 0 ? sum / (opaque * 3) : 0;
+    }
+
     void AntaresGame::Apply_Cursor(bool force) {
         Input* input = Input::get_singleton();
         const bool changed = antares::host::Take_Cursor(&cursor_argb_, &cursor_size_, &cursor_generation_);
         // G2 (owner 2026-11-29): the game's arrow is kept for the native screens (they showed the
         // system pointer once the legacy view hid, which is nearly always since the native UI).
-        if (changed && cursor_size_ > 0 && antares::host::Cursor_Shape() == 1) {
+        // Play-test item 37 (owner, 2026-11-30: "an all black cursor" after skipping the intro): only
+        // an arrow that can be seen is kept. One taken under a dark palette (a fade, or before the
+        // galaxy's colours are known) left the pointer black on every native screen; until a good
+        // one comes, the system pointer shows.
+        if (changed && cursor_size_ > 0 && antares::host::Cursor_Shape() == 1 && Mean_Brightness(cursor_argb_) >= 60) {
             arrow_argb_ = cursor_argb_;
             arrow_size_ = cursor_size_;
+            arrow_shown_ = false; // shown again with the new image
         }
         // The frame's scale on screen: its logical size times the interface scale (cursor images
         // are in screen pixels).
