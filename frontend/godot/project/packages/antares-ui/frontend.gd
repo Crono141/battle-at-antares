@@ -8927,7 +8927,11 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 ## it (its game leaves, netturn.cpp), and the host then holds the joiner's colonies.
 func _smoke_net_surrender_turn(is_host: bool, surrendered: bool, colonies_before: int, role: String) -> bool:
 	var start := int((await _query("empire")).get("stardate", 0))
-	await get_tree().create_timer(2.0).timeout
+	# Item 40: the host ends the turn only after 15 s; the surrendered joiner must stay until then
+	# (live, the classic client left at once). The joiner's screen is logged meanwhile.
+	# (as the classic client does, the joiner ends its turn at once; its game ends there, by design)
+	if is_host:
+		await get_tree().create_timer(15.0).timeout
 	await _smoke_clear_todo()
 	_send({"verb": "end_turn"}, func(r: Dictionary): print("smoke: net-surrender: %s: end turn %s" % [role, r]))
 	var waited := 0.0
@@ -8936,6 +8940,9 @@ func _smoke_net_surrender_turn(is_host: bool, surrendered: bool, colonies_before
 		await get_tree().create_timer(0.5).timeout
 		waited += 0.5
 		if overlay.visible:
+			var told := String((_views["dialog"].get_node("Fit/Box/Text") as Label).text)
+			if told.contains("surrendered"):
+				print("smoke: net-surrender: %s: told '%s'" % [role, told])
 			_smoke_answer()
 		now = int((await _query("empire")).get("stardate", start))
 		if now > start and native_screen == Screens.MAIN and not overlay.visible:

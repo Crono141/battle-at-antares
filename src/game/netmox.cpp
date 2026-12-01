@@ -1408,7 +1408,9 @@ namespace NETMOX {
         }
 
         const auto state = net.sync_state;
-        if (!MULTPLAY::silent_player_drop && !MOX::player[player_idx].eliminated &&
+        // Item 40: a player who surrendered leaves by design; the surrender is recorded here (the
+        // audience's DIP_NET_MSG_SURRENDER), so no "disconnected" question even if its last packet is lost.
+        if (!MULTPLAY::silent_player_drop && !MOX::player[player_idx].eliminated && MOX::player[player_idx].surrender_to == -1 &&
             MOX::player[player_idx].objectives == PLAYER_OBJECTIVE_HUMAN &&
             (state == NET_SYNC_STATE_READY ||
                 (state >= NET_SYNC_STATE_NEXT_TURN_READY && state <= NET_SYNC_STATE_COMBAT_COMPLETE) ||

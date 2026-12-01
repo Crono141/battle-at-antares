@@ -91,7 +91,24 @@ namespace NETTURN {
         CMBTFIR2::Save_Artemis_Random_Seed();
 
         if (MOX::player[MOX::PLAYER_NUM].surrender_to != -1) {
+            // As the original: the surrendered player's turn ends its game. Play-test item 40
+            // (2026-11-30): the packet is sent before the session closes (it was cut off with the
+            // connection: the host saw a disconnected player), and the player is told why the game
+            // ends (it went to the title without a word).
             NETMOX::Human_Surrenders(MOX::PLAYER_NUM);
+            const uint64_t flush_until = SDL_GetTicks() + 5000;
+            while (netcode::Net_Is_Sending() && SDL_GetTicks() < flush_until) {
+                RUSS::Mox_Update();
+            }
+            const int8_t victor = MOX::player[MOX::PLAYER_NUM].surrender_to;
+            char message[200];
+            if (victor >= 0 && victor < MOX::NUM_PLAYERS) {
+                snprintf(message, sizeof(message), "You have surrendered to %s. Your empire is theirs, and your game ends here.",
+                    MOX::player[victor].name);
+            } else {
+                snprintf(message, sizeof(message), "You have surrendered. Your game ends here.");
+            }
+            GENDRAW::Message_Box(message);
             NETSTART::Mox_Net_Uninit();
             MOX::current_screen = 10;
             MOX::return_screen = 10;
