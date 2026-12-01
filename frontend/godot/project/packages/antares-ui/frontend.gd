@@ -267,6 +267,13 @@ func _net_view_shown() -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	# WP6.10 (dev, until the owner places it on the title): F7 on the title opens the shmup.
+	var f7 := event as InputEventKey
+	if f7 and f7.pressed and not f7.echo and f7.keycode == KEY_F7 and native_screen == Screens.MAIN_MENU \
+			and get_node_or_null("SoloPastime") == null:
+		open_solo_pastime("shmup")
+		get_viewport().set_input_as_handled()
+		return
 	# Picking a relocation target: Esc goes back to the system.
 	if not galaxy.relocation_pick.is_empty():
 		var pick_key := event as InputEventKey
@@ -13038,7 +13045,17 @@ func _smoke_shmup(shots: String) -> bool:
 	await _smoke_key(KEY_ESCAPE, 0)
 	await get_tree().create_timer(0.3).timeout
 	print("smoke: shmup: solo %s, Esc -> %s, Esc again closes %s" % [solo_state, solo_paused, not is_instance_valid(solo)])
-	return solo_state == "playing" and solo_paused == "paused" and not is_instance_valid(solo)
+	if not (solo_state == "playing" and solo_paused == "paused" and not is_instance_valid(solo)):
+		return false
+	# F7 on the title opens it too (dev, until the owner places it); Esc from its menu closes it.
+	await get_tree().create_timer(0.3).timeout
+	await _smoke_key(KEY_F7, 0)
+	await get_tree().create_timer(0.5).timeout
+	var by_key := get_node_or_null("SoloPastime") != null
+	await _smoke_key(KEY_ESCAPE, 0)
+	await get_tree().create_timer(0.5).timeout
+	print("smoke: shmup: F7 on the title opens it %s; Esc closes it %s; screen %d" % [by_key, get_node_or_null("SoloPastime") == null, native_screen])
+	return by_key and get_node_or_null("SoloPastime") == null and native_screen == Screens.MAIN_MENU
 
 
 func _smoke_pastime_click(at: Vector2) -> void:
