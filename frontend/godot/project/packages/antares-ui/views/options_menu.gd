@@ -561,8 +561,14 @@ static func apply_saved_display(window: Window) -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(Themes.SETTINGS) == OK:
 		for key in ["mode", "vsync", "max_fps"]:
-			if cfg.has_section_key("display", key):
-				apply_display(window, key, cfg.get_value("display", key))
+			if not cfg.has_section_key("display", key):
+				continue
+			var value: Variant = cfg.get_value("display", key)
+			# Play-test item 20 (owner, 2026-11-30): a saved "Windowed" means not full screen; it
+			# put a window the player had maximised during the intro back to its size at the title.
+			if key == "mode" and int(value) == Window.MODE_WINDOWED and window.mode == Window.MODE_MAXIMIZED:
+				continue
+			apply_display(window, key, value)
 	print("display: window mode %d, vsync %s, frame limit %d" % [window.mode,
 		DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED, Engine.max_fps])
 
