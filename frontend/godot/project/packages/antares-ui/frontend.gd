@@ -8617,7 +8617,7 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		if seen and native_screen == Screens.MAIN and not overlay.visible:
 			break
 		# After the battle the other human's greeting can come as the legacy diplomacy screen
-		# (network diplomacy is legacy until WP6.7): a player clicks it away.
+		# (written before WP6.7 made network diplomacy native; kept for any classic screen left): a player clicks it away.
 		var wait_view: Control = _views.get("net_wait")
 		if seen and native_screen == Screens.LEGACY and not overlay.visible and (_scene_window == null or not _scene_window.visible) \
 				and (wait_view == null or not wait_view.visible):
