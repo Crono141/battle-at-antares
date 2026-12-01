@@ -193,6 +193,27 @@ func _ready() -> void:
 	_set_native("--native" in args or (start_native and not "--smoke" in args))
 	if "--smoke" in args and "--native" in args:
 		_smoke_native()
+	elif "--play-shmup" in args:
+		# WP6.10: the shmup on its own, over the title (its place on the title is the owner's call).
+		get_tree().create_timer(2.0).timeout.connect(func(): open_solo_pastime("shmup"))
+
+
+## WP6.10: a pastime full screen on its own (the title's way in), closed by Esc from its pause.
+## Nothing of a game crosses over here: the pastime's own defaults (colour, picture).
+func open_solo_pastime(id: String) -> Control:
+	for p: Dictionary in preload("res://pastimes/pastimes.gd").LIST:
+		if p.id == id:
+			# Its own canvas layer: above the title's scene and panel.
+			var layer := CanvasLayer.new()
+			layer.name = "SoloPastime"
+			layer.layer = 50
+			add_child(layer)
+			var solo: Control = preload("res://pastimes/solo_host.gd").new()
+			layer.add_child(solo)
+			solo.closed.connect(layer.queue_free)
+			solo.open(str(p.script), art, {})
+			return solo
+	return null
 
 
 func _add_click(node: Node) -> void:
@@ -5250,6 +5271,13 @@ func _smoke_native() -> void:
 	var t0 := Time.get_ticks_msec()
 	if "--new-game" in OS.get_cmdline_user_args():
 		await _smoke_new_game(shots)
+		return
+	if "--shmup" in OS.get_cmdline_user_args():
+		if await _smoke_shmup(shots):
+			print("smoke: shmup OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("shmup")
 		return
 	if "--pastime" in OS.get_cmdline_user_args():
 		if await _smoke_pastime(shots):
@@ -12840,6 +12868,173 @@ func _smoke_pastime(shots: String) -> bool:
 	wait.close()
 	return loading_ok and after_close == "paused" and wait.current_pastime() == snake and pips_ok and fading and toast == "Stardate 3501.5" and faded \
 		and held and last_toast == "Stardate 3501.6" and shown_late and snake.state == "paused"
+
+
+## WP6.10 work package 1: the shmup's core in a made-up wait. Picked from its card, started by a
+## click; the ship heads for the pointer at a capped speed; holding the button fires and frigates
+## die; Space pauses; the pointer leaving over the top doesn't pause, leaving sideways does; the
+## click that resumes doesn't fire; lives and game over; then the title's way in (the solo host).
+func _smoke_shmup(shots: String) -> bool:
+	await get_tree().create_timer(12.0).timeout # the title settled (its screen changes close the view)
+	var wait: Control = _view("net_wait")
+	wait.show_state({"active": true, "stardate": 35012, "me": 0, "chat": [],
+		"players": [{"player": 0, "name": "Smurch", "race": "Bulrathi", "color": 2, "done": true}, {"player": 1, "name": "Ariel", "race": "Alkari", "color": 0, "done": false}]})
+	await get_tree().create_timer(1.0).timeout
+	var card: Button = wait._cards.get_node_or_null("Card_shmup")
+	if card == null:
+		print("smoke: shmup: no card")
+		return false
+	await _smoke_pastime_click(card.get_global_rect().get_center())
+	await get_tree().create_timer(0.5).timeout
+	if wait.current_pastime() == null:
+		print("smoke: shmup: the card's click didn't land (card at %s, visible %s); picking it directly" % [card.get_global_rect(), card.is_visible_in_tree()])
+		wait.pick_pastime("shmup")
+		await get_tree().create_timer(0.5).timeout
+	var g: Control = wait.current_pastime()
+	print("smoke: shmup: picked %s, keys %s, state %s, colour %s" % [g.name if g else "nothing", g != null and g.has_focus(), g.state if g else "", g._snapshot.get("color") if g else ""])
+	if g == null or g.state != "menu" or int(g._snapshot.color) != 2:
+		return false
+	var field: Rect2 = g._field.get_global_rect()
+	var k: float = g._field_scale()
+	await _smoke_pastime_click(field.get_center())
+	await get_tree().create_timer(0.2).timeout
+	if g.state != "playing":
+		print("smoke: shmup: a click didn't start it (%s)" % g.state)
+		return false
+	# The art: the player's cruiser (colour 2, picture 16), the frame, an explosion.
+	var waited := 0.0
+	while waited < 20.0 and not (art.settled("cmbtshp.lbx", 2 * 45 + 16) and art.settled("SCORE.LBX", 0) and art.settled("cmbtsfx.lbx", 3)):
+		await get_tree().create_timer(0.2).timeout
+		waited += 0.2
+	print("smoke: shmup: art settled after %.1f s: ship %s, frame %s" % [waited, not art.sprite("cmbtshp.lbx", 2 * 45 + 16).is_empty(), not art.sprite("SCORE.LBX", 0).is_empty()])
+	# Steering: a far pointer is approached at the capped speed, not warped to.
+	var start: Vector2 = g.logic.player.pos
+	await _smoke_move_to(field.position + Vector2(40.0, 300.0) * k)
+	var after_two: Vector2 = g.logic.player.pos
+	await get_tree().create_timer(1.2).timeout
+	var after: Vector2 = g.logic.player.pos
+	print("smoke: shmup: steering %s -> %s (two frames) -> %s" % [start, after_two, after])
+	if start.distance_to(after_two) > 30.0 or after.distance_to(Vector2(40.0, 300.0)) > 8.0:
+		return false
+	if shots != "":
+		await host.shot(shots + "/shmup-start.png")
+	# Hold the button and sweep under the enemies for a while (sped up).
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = (field.position + Vector2(40.0, 300.0) * k) * get_window().content_scale_factor
+	press.global_position = press.position
+	Input.parse_input_event(press)
+	await get_tree().process_frame
+	Engine.time_scale = 3.0
+	var shot_mid := false
+	var t := 0.0
+	var max_bolts := 0
+	while t < 12.0:
+		var aim_x := 185.0 # the field's middle
+		var nearest := 1e9
+		for e: Dictionary in g.logic.enemies:
+			var d: float = absf(float(e.pos.x) - float(g.logic.player.pos.x))
+			if d < nearest and float(e.pos.y) > 0.0:
+				nearest = d
+				aim_x = float(e.pos.x)
+		await _smoke_move_to(field.position + Vector2(aim_x, 400.0) * k)
+		max_bolts = maxi(max_bolts, g.logic.bolts.size())
+		t += get_process_delta_time() * 2.0
+		if not shot_mid and t > 6.0:
+			shot_mid = true
+			if shots != "":
+				await host.shot(shots + "/shmup-play.png")
+	Engine.time_scale = 1.0
+	press = press.duplicate()
+	press.pressed = false
+	Input.parse_input_event(press)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("smoke: shmup: after the sweep: score %d, waves %d, bolts at most %d, lives %d, firing after release %s" % [g.logic.score, g.logic.waves_spawned, max_bolts, g.logic.lives, g.logic.firing])
+	if g.logic.score <= 0 or max_bolts == 0 or g.logic.firing:
+		return false
+	# Space pauses and resumes.
+	await _smoke_key(KEY_SPACE, 0)
+	var paused: String = g.state
+	if shots != "":
+		await host.shot(shots + "/shmup-paused.png")
+	await _smoke_key(KEY_SPACE, 0)
+	print("smoke: shmup: Space -> %s, Space again -> %s" % [paused, g.state])
+	if paused != "paused" or g.state != "playing":
+		return false
+	# Over the top: still playing. Sideways onto the chat pane: paused.
+	var area: Rect2 = wait._game_area.get_global_rect()
+	await _smoke_move_to(field.get_center())
+	await _smoke_move_to(Vector2(area.get_center().x, area.position.y - 10.0))
+	await get_tree().create_timer(0.3).timeout
+	var over_top: String = g.state
+	await _smoke_move_to(field.get_center())
+	await _smoke_move_to(wait._panel.get_global_rect().get_center())
+	await get_tree().create_timer(0.3).timeout
+	var sideways: String = g.state
+	print("smoke: shmup: pointer over the top -> %s, sideways -> %s" % [over_top, sideways])
+	if over_top != "playing" or sideways != "paused":
+		return false
+	# The click that resumes doesn't fire (the button is still down after it).
+	await _smoke_move_to(field.get_center())
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = field.get_center() * get_window().content_scale_factor
+	down.global_position = down.position
+	Input.parse_input_event(down)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var resumed_firing: bool = g.logic.firing
+	var resumed: String = g.state
+	down = down.duplicate()
+	down.pressed = false
+	Input.parse_input_event(down)
+	await get_tree().process_frame
+	print("smoke: shmup: click while paused -> %s, firing %s" % [resumed, resumed_firing])
+	if resumed != "playing" or resumed_firing:
+		return false
+	# Shields then armour; out of armour a life goes, then the game.
+	while not g.logic.player.alive and not g.logic.over:
+		await get_tree().process_frame
+	g.logic.player.shield = g.logic.player.shield_max
+	g.logic.player.armor = g.logic.player.armor_max
+	g.logic.player.invuln = 0.0
+	g.logic.damage_player(15.0)
+	var shield_left: float = g.logic.player.shield
+	var armor_full: bool = is_equal_approx(float(g.logic.player.armor), float(g.logic.player.armor_max))
+	var lives_before: int = g.logic.lives
+	for i in 3:
+		g.logic.player.invuln = 0.0
+		g.logic.damage_player(500.0)
+		while not g.logic.player.alive and not g.logic.over:
+			await get_tree().process_frame
+	await get_tree().create_timer(0.3).timeout
+	print("smoke: shmup: a 15 hit leaves shield %.0f, armour full %s; lives %d -> %d, state %s" % [shield_left, armor_full, lives_before, g.logic.lives, g.state])
+	if shots != "":
+		await host.shot(shots + "/shmup-over.png")
+	if not armor_full or shield_left > 26.0 or g.logic.lives != 0 or g.state != "over":
+		return false
+	wait.show_state({"active": false})
+	await get_tree().create_timer(0.5).timeout
+	# The title's way in: on its own, full screen; Esc pauses, Esc again closes it.
+	var solo: Control = open_solo_pastime("shmup")
+	await get_tree().create_timer(0.5).timeout
+	var sg: Control = solo.pastime
+	var sfield: Rect2 = sg._field.get_global_rect()
+	print("smoke: shmup: solo host in tree %s, visible %s, rect %s, field %s, state %s" % [solo.is_inside_tree(), solo.is_visible_in_tree(), solo.get_global_rect(), sfield, sg.state])
+	await _smoke_pastime_click(sfield.get_center())
+	await get_tree().create_timer(1.0).timeout
+	if shots != "":
+		await host.shot(shots + "/shmup-solo.png")
+	var solo_state: String = sg.state
+	await _smoke_key(KEY_ESCAPE, 0)
+	var solo_paused: String = sg.state
+	await _smoke_key(KEY_ESCAPE, 0)
+	await get_tree().create_timer(0.3).timeout
+	print("smoke: shmup: solo %s, Esc -> %s, Esc again closes %s" % [solo_state, solo_paused, not is_instance_valid(solo)])
+	return solo_state == "playing" and solo_paused == "paused" and not is_instance_valid(solo)
 
 
 func _smoke_pastime_click(at: Vector2) -> void:
