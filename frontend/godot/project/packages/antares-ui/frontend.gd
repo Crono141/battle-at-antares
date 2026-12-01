@@ -329,7 +329,12 @@ func _net_wait_holding() -> bool:
 ## Each time the classic view comes up, which screen it is, in the log: the play-tests list what is
 ## still classic (item 30).
 func _log_legacy_shown(why: String) -> void:
-	print("frontend: classic view shown (%s): game screen %d" % [why, int(game.get_stats().get("game_screen", -1))])
+	# In the game log too (item 38: the owner's play-tests list what is still classic).
+	var line := "classic view shown (%s): game screen %d" % [why, int(game.get_stats().get("game_screen", -1))]
+	if game.has_method("log_line"):
+		game.log_line(line) # "frontend: ..." in the game log and the output
+	else:
+		print("frontend: " + line)
 
 
 func _process(delta: float) -> void:
@@ -517,10 +522,22 @@ func _on_native_screen(screen: int) -> void:
 				else:
 					v.close()
 	var in_galaxy := screen == Screens.MAIN or (screen != Screens.LEGACY and _galaxy_behind)
-	legacy.visible = not in_galaxy and screen == Screens.LEGACY and not _in_battle() and not _net_wait_holding()
-	if legacy.visible:
-		_log_legacy_shown("screen change")
-	galaxy.visible = in_galaxy
+	# Play-test item 38 (owner, 2026-11-30: one frame of the classic screen on a run turn): a
+	# change to a classic screen no longer shows the classic view at once. One already up stays;
+	# otherwise what was shown stays until the classic screen polls for input or keeps drawing for
+	# LEGACY_GRACE (the delayed path in _process), so screens passing on to a native view never show.
+	var want_legacy: bool = not in_galaxy and screen == Screens.LEGACY and not _in_battle() and not _net_wait_holding()
+	var keep_galaxy := false
+	if want_legacy and not legacy.visible:
+		keep_galaxy = galaxy.visible
+		_legacy_after_frame = int(game.get_stats().frames)
+		_legacy_armed_polls = int(game.get_stats().get("input_polls", 0))
+		_legacy_waited = 0.0
+		var held_frame: Image = game.get_frame_image()
+		_stale_frame = held_frame.get_data() if held_frame != null else PackedByteArray()
+	elif not want_legacy:
+		legacy.visible = false
+	galaxy.visible = in_galaxy or keep_galaxy
 	galaxy.set_process_unhandled_input(screen == Screens.MAIN)
 	var bar := _view("galaxy_bar")
 	bar.visible = screen == Screens.MAIN

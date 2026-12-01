@@ -1206,7 +1206,11 @@ namespace MAINPUPS {
             char tech[200] = {};
             char message[700] = {};
             Leader_Technology_String(player_idx, g_officer, tech, sizeof(tech));
-            const char* name = OFFICER::Leader_Name(g_officer, 0);
+            // A copy (play-test item 39, 2026-11-30): Leader_Name returns the shared MOX::temp_string,
+            // which the popup's own building (the title, Leader_Json naming the leader's colony)
+            // overwrote, so a REJECT's reply named a colony ("Umm II will see if you can raise...").
+            char name[sizeof(MOX::temp_string)];
+            strlcpy(name, OFFICER::Leader_Name(g_officer, 0), sizeof(name));
             snprintf(message, sizeof(message), ESTRINGS::E_Strings(field_state == 2 ? 5 : 2), name, cost,
                 (int)OFFICER::Officer_Maintenance(player_idx, g_officer), tech);
             if (tech[0] != '\0' && strstr(message, tech) == nullptr) {
