@@ -600,6 +600,14 @@ namespace antares::combat {
         return native::Combat_Native();
     }
 
+    void Loading(int16_t star_idx) {
+        if (!Will_Be_Native() || star_idx < 0 || star_idx >= MOX::NUM_STARS) {
+            return;
+        }
+        const std::string star = commands::internal::Utf8(MOX::star[star_idx].name, sizeof(MOX::star[star_idx].name));
+        native::Post_Snapshot_Json("combat_loading", "{\"star\":" + native::Quote(star.c_str()) + "}");
+    }
+
     void Begin(int16_t star_idx) {
         if (!Will_Be_Native()) {
             return;

@@ -540,6 +540,7 @@ namespace COMBINIT {
             MOX2::Get_Auto_Function(&auto_func);
             graphics::Reset_Window();
             JIM::Play_Combat_Music();
+            antares::combat::Loading(star_idx); // item 36: the frontend shows the battle coming
             RUSS::Mox_Update();
             fields::Clear_Fields();
             fields::Deactivate_Auto_Function();

@@ -30,6 +30,10 @@ namespace antares::combat {
     // Tactical_Combat asks before it holds native::Legacy_Combat_Scope (which hides every claim, so
     // a legacy battle draws its own boxes): a native battle holds no scope.
     bool Will_Be_Native();
+    // Tactical_Combat as its music starts, before the battle's art loads (seconds over a network
+    // share): a "combat_loading" snapshot, so the frontend shows the battle coming at once (play-test
+    // item 36, 2026-11-30: the network wait stayed up meanwhile).
+    void Loading(int16_t star_idx);
     // Tactical_Combat once the battle is set up, and before it returns.
     void Begin(int16_t star_idx);
     void End();

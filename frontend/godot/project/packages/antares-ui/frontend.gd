@@ -2151,6 +2151,8 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 			# own layer (above the native layer) covers the wait view, which stays for the rest of
 			# the turn (between battles the game waits in loops that post nothing).
 			_combat_view().show_state(result)
+		"combat_loading":
+			_show_battle_loading(String(result.get("star", "")))
 		"combat_event":
 			_combat_view().play_event(result)
 		"system":
@@ -3832,6 +3834,69 @@ func _smoke_left_click() -> InputEventMouseButton:
 var _combat: Control
 
 
+## Play-test item 36 (owner, 2026-11-30): a battle's art loads for seconds over a network share
+## after its music starts; meanwhile the wait (or the galaxy) stayed up. The battle's layer shows it
+## coming at once: dark, "Battle at <star>", the waiting lights, until the battle view opens.
+var _battle_loading: Control
+
+
+func _show_battle_loading(star: String) -> void:
+	# A battle covers the wait: its pastime pauses (it ran on under the battle).
+	var wait: Control = _views.get("net_wait")
+	if wait != null and wait.visible:
+		wait._pause_pastime()
+	var layer := _combat_view().get_parent()
+	if _battle_loading == null:
+		_battle_loading = ColorRect.new()
+		_battle_loading.name = "BattleLoading"
+		(_battle_loading as ColorRect).color = Color(0.01, 0.01, 0.03, 0.94)
+		_battle_loading.mouse_filter = Control.MOUSE_FILTER_STOP
+		_battle_loading.theme = native_layer.theme
+		var box := VBoxContainer.new()
+		box.name = "Box"
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_theme_constant_override("separation", 14)
+		box.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_battle_loading.add_child(box)
+		var title := Label.new()
+		title.name = "Title"
+		title.theme_type_variation = &"Heading"
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(title)
+		var leds: Control = preload("views/dialog.gd").WaitLeds.new()
+		leds.custom_minimum_size = Vector2(0, 14)
+		box.add_child(leds)
+		layer.add_child(_battle_loading)
+	_battle_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	(_battle_loading.get_node("Box/Title") as Label).text = ("Battle at %s" % star) if star != "" else "Battle"
+	layer.move_child(_battle_loading, -1)
+	# Faded in over 0.3 s: a battle that loads at once (local files) doesn't blink the screen dark.
+	_battle_loading.modulate.a = 0.0
+	_battle_loading.show()
+	_battle_loading.create_tween().tween_property(_battle_loading, "modulate:a", 1.0, 0.3)
+	_battle_loading_at = Time.get_ticks_msec()
+	print("frontend: battle coming at %s" % star)
+	# Never left up: the battle opens, or this is given up after a while.
+	var shown_at := _battle_loading_at
+	get_tree().create_timer(30.0).timeout.connect(func():
+		if _battle_loading_at == shown_at:
+			_hide_battle_loading())
+
+
+var _battle_loading_at := 0
+
+
+func _hide_battle_loading() -> void:
+	if _battle_loading != null and _battle_loading.visible:
+		_battle_loading.hide()
+		print("frontend: battle loading shown for %d ms" % (Time.get_ticks_msec() - _battle_loading_at))
+
+
+## Shown while a battle's art loads (the smoke checks it).
+func battle_loading_shown() -> bool:
+	return _battle_loading != null and _battle_loading.visible
+
+
 func _combat_view() -> Control:
 	if _combat == null:
 		var layer := CanvasLayer.new()
@@ -3851,7 +3916,9 @@ func _combat_view() -> Control:
 		# The legacy view hides under a battle: its pointer image (the hidden combat screen's, frozen)
 		# would replace the system's, and its keys would reach the battle's legacy input (owner,
 		# 2026-11-15: a "no" cursor, and Wait pressed repeatedly turned Auto on).
-		_combat.opened.connect(func(): legacy.hide())
+		_combat.opened.connect(func():
+			legacy.hide()
+			_hide_battle_loading())
 		_combat.closed.connect(func():
 			# The legacy view comes back only with a new frame from the game, different from the
 			# battle's last (owner 2026-11-22: the legacy screen showed for a frame on the way back
@@ -12759,10 +12826,19 @@ func _smoke_pastime(shots: String) -> bool:
 	wait.show_state({"active": true, "stardate": 35016, "me": 0, "chat": [], "players": all_done})
 	await get_tree().create_timer(1.0).timeout
 	var shown_late: bool = wait.visible
+	# Item 36: the battle-coming screen (a look at it; the network battle test checks its timing).
+	_show_battle_loading("Draconis")
+	await get_tree().create_timer(0.6).timeout
+	if shots != "":
+		await host.shot(shots + "/battle-loading.png")
+	var loading_ok := battle_loading_shown()
+	_hide_battle_loading()
+	print("smoke: pastime: battle-coming screen shown %s, the game %s" % [loading_ok, snake.state])
+	loading_ok = loading_ok and snake.state == "paused"
 	print("smoke: pastime: pips %s; turn: fading %s, toast '%s', faded by 0.6 s %s; last player held %s, toast '%s'; long change shown %s; the game %s" % [
 		pips_ok, fading, toast, faded, held, last_toast, shown_late, snake.state])
 	wait.close()
-	return after_close == "paused" and wait.current_pastime() == snake and pips_ok and fading and toast == "Stardate 3501.5" and faded \
+	return loading_ok and after_close == "paused" and wait.current_pastime() == snake and pips_ok and fading and toast == "Stardate 3501.5" and faded \
 		and held and last_toast == "Stardate 3501.6" and shown_late and snake.state == "paused"
 
 
