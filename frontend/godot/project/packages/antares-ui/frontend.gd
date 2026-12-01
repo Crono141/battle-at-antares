@@ -127,6 +127,14 @@ func _ready() -> void:
 	game = host.game
 	legacy = host.legacy
 	art = host.art
+	# Play-test items 33-34 (2026-11-30): a network audience's chat shows in every part of the
+	# session (the talker's own menu too, where no live snapshot comes): asked for twice a second
+	# while a scene is open.
+	var chat_poll := Timer.new()
+	chat_poll.wait_time = 0.5
+	chat_poll.timeout.connect(_poll_audience_chat)
+	add_child(chat_poll)
+	chat_poll.start()
 	galaxy.art = art
 	# Art that arrives later (a fleet's first icon) is drawn at once, not at the next zoom (owner,
 	# 2026-11-13: a flag-coloured square until then).
@@ -306,6 +314,24 @@ func _request_kinds() -> PackedStringArray:
 var _sounds_held := false
 
 
+## Items 29-30: how long a classic screen that draws without asking for input waits before it shows.
+const LEGACY_GRACE := 0.2
+var _legacy_armed_polls := 0
+
+
+## A network turn's wait is in progress (its view up, or held back for the last player): the
+## classic frames under it never show (item 29: one frame of the classic screen flashed).
+func _net_wait_holding() -> bool:
+	var wait: Control = _views.get("net_wait")
+	return wait != null and (wait.visible or not (wait.get("state") as Dictionary).is_empty())
+
+
+## Each time the classic view comes up, which screen it is, in the log: the play-tests list what is
+## still classic (item 30).
+func _log_legacy_shown(why: String) -> void:
+	print("frontend: classic view shown (%s): game screen %d" % [why, int(game.get_stats().get("game_screen", -1))])
+
+
 func _process(delta: float) -> void:
 	_check_orphan_system(delta)
 	_keep_build_pane_beside()
@@ -350,10 +376,20 @@ func _process(delta: float) -> void:
 	var image: Image = game.get_frame_image()
 	if image != null and image.get_data() == _stale_frame and _legacy_waited < 3.0:
 		return
+	# Play-test items 29-30 (owner, 2026-11-30): the classic view only for a classic screen that
+	# waits for the player (it polls for input), or that keeps drawing for LEGACY_GRACE; frames
+	# passing on their way to a native view stay off screen, and so does all of a network wait.
+	var polled := int(game.get_stats().get("input_polls", 0)) > _legacy_armed_polls
+	if _net_wait_holding() or (not polled and _legacy_waited < LEGACY_GRACE):
+		_legacy_after_frame = frames - 1 # look again next frame
+		if _net_wait_holding():
+			_legacy_after_frame = -1
+		return
 	_legacy_after_frame = -1
 	if native_screen == Screens.LEGACY and not _question_over_galaxy and not _turn_over_galaxy and not _film_active and not _in_battle():
 		galaxy.hide()
 		legacy.show()
+		_log_legacy_shown("after its frame")
 
 
 ## WP3.11b (owner, 2026-11-19): the films that play in a box (the dimensional portal, planet
@@ -481,7 +517,9 @@ func _on_native_screen(screen: int) -> void:
 				else:
 					v.close()
 	var in_galaxy := screen == Screens.MAIN or (screen != Screens.LEGACY and _galaxy_behind)
-	legacy.visible = not in_galaxy and screen == Screens.LEGACY and not _in_battle()
+	legacy.visible = not in_galaxy and screen == Screens.LEGACY and not _in_battle() and not _net_wait_holding()
+	if legacy.visible:
+		_log_legacy_shown("screen change")
 	galaxy.visible = in_galaxy
 	galaxy.set_process_unhandled_input(screen == Screens.MAIN)
 	var bar := _view("galaxy_bar")
@@ -1319,6 +1357,19 @@ func _on_view_command(dict: Dictionary, view: Control) -> void:
 	# A change to a colony (its jobs, its build list, a purchase): an open Colonies or Planets
 	# panel shows it at once (owner, 2026-11-27: pinned beside the colony's panes, it kept the old
 	# figures until closed and opened again).
+	# Play-test item 31 (owner, 2026-11-30): an audience asked of a human who has already ended
+	# the turn is asked again when the next turn starts (the game's box says so).
+	if String(dict.get("verb", "")) == "audience" and int(dict.get("player", -1)) >= 0:
+		dict["queue_next_turn"] = 1
+		var asked := int(dict.player)
+		var then: Callable = Callable(view, String(dict.get("_reply_to", ""))) if dict.has("_reply_to") else Callable()
+		dict.erase("_reply_to")
+		_send(dict, func(result: Dictionary):
+			if bool(result.get("queued", false)):
+				_queued_audience = asked
+			if then.is_valid():
+				then.call(result))
+		return
 	var colony_change: bool = String(dict.get("verb", "")) in COLONY_CHANGES
 	if dict.has("_reply_to"):
 		var method: String = dict["_reply_to"]
@@ -1938,7 +1989,33 @@ func _on_view_action(action_name: String) -> void:
 						Input.set_default_cursor_shape(Input.CURSOR_CROSS))
 
 
+var _queued_audience := -1
+
+
+## Item 31: the queued audience, once the new turn's galaxy is up and its popups are answered.
+func _ask_queued_audience() -> void:
+	var player := _queued_audience
+	if player < 0:
+		return
+	var quiet := 0.0
+	var waited := 0.0
+	while quiet < 1.5 and waited < 120.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		var busy: bool = native_screen != Screens.MAIN or overlay.visible or _net_view_shown() or \
+			(_scene_window != null and _scene_window.is_open())
+		quiet = 0.0 if busy else quiet + 0.25
+	if _queued_audience != player or quiet < 1.5:
+		return
+	_queued_audience = -1
+	_send({"verb": "audience", "player": player, "queue_next_turn": 1}, func(result: Dictionary):
+		if bool(result.get("queued", false)):
+			_queued_audience = player) # they ended this turn too: the next one
+
+
 func _on_view_closed(scene_name: String) -> void:
+	if scene_name == "net_wait" and _queued_audience >= 0:
+		_ask_queued_audience()
 	# The network waits hid the legacy view (its pointer image): back when a legacy screen is still
 	# up (a fallback screen after them).
 	if scene_name == "net_setup":
@@ -2045,7 +2122,7 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 					_place_scene(result)
 				if _scene_window._id < 0:
 					_scene_window.show_state(result)
-				_scene_window.show_listen(bool(result.get("listen", false)), String(result.get("chat_in", "")))
+				_scene_window.show_listen(bool(result.get("listen", false)), String(result.get("chat_in", "")), result.get("chat", {}))
 		"chat":
 			# The session's chat (net_chat.cpp): the galaxy's drop-down, the bar's unread count.
 			_chat_lines = result.get("lines", [])
@@ -2192,11 +2269,12 @@ func _end_turn_notice() -> void:
 		# hand-back lost the bar and tabs until its first page was clicked); its answer hands back.
 		# Nor under a film's window (owner, 2026-11-19: the Antarans' attack film, from the turn's
 		# reports, took the bar, tabs and frame away when the hand-back ran out); its end hands back.
-		if native_screen == Screens.LEGACY and not _question_over_galaxy and not _film_active:
+		if native_screen == Screens.LEGACY and not _question_over_galaxy and not _film_active and not _net_wait_holding():
 			_frame_view.hide()
 			for chrome in ["galaxy_bar", "side_tabs", "map_controls"]:
 				_view(chrome).hide()
 			_legacy_after_frame = int(game.get_stats().frames)
+			_legacy_armed_polls = int(game.get_stats().get("input_polls", 0))
 			_legacy_waited = 0.0
 
 
@@ -3798,6 +3876,7 @@ func _combat_view() -> Control:
 			var held: Image = game.get_frame_image()
 			_stale_frame = held.get_data() if held != null else PackedByteArray()
 			_legacy_after_frame = int(game.get_stats().frames)
+			_legacy_armed_polls = int(game.get_stats().get("input_polls", 0))
 			_legacy_waited = 0.0)
 		layer.add_child(_combat)
 	return _combat
@@ -4194,6 +4273,7 @@ func _popup_closed() -> void:
 			# screen after a load): it comes back with the game's next frame (owner, 2026-11-12:
 			# the title flashed before a combat).
 			_legacy_after_frame = int(game.get_stats().frames)
+			_legacy_armed_polls = int(game.get_stats().get("input_polls", 0))
 			_legacy_waited = 0.0
 
 
@@ -8609,6 +8689,14 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 				return int(race.get("treaty_id", -1))
 		return -1
 	var before: int = await treaty_of.call()
+	# Play-test item 35: --net-surrender: the host surrenders to the joiner in the audience; after
+	# the next turn the joiner holds the host's colonies (both machines record the surrender).
+	var surrender := "--net-surrender" in OS.get_cmdline_user_args()
+	var colonies_before: int = ((await _query("colonies")).get("colonies", []) as Array).size()
+	var surrendered := false
+	# The one who asks for the audience and talks: the host, or with --net-surrender the joiner (the
+	# host runs the session: a host that surrenders and leaves ends it for everyone).
+	var talker := is_host != surrender
 	mark.call("dip_ready_" + role)
 	var waited := 0.0
 	while not FileAccess.file_exists(sync + "/dip_ready_" + ("join" if is_host else "host")) and waited < 120.0:
@@ -8625,7 +8713,7 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 	var chat_seen := ""
 	var host_chat := false
 	var settled := 0.0
-	if is_host:
+	if talker:
 		_send({"verb": "audience", "player": other}, func(r: Dictionary): box["r"] = r)
 	waited = 0.0
 	while waited < 200.0:
@@ -8637,7 +8725,7 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 			var heard := String(_scene_window._listen_in.text)
 			if heard != "":
 				chat_seen = heard
-			if not is_host and not chat_sent:
+			if not talker and not chat_sent:
 				chat_sent = true
 				_send({"verb": "dip_listen", "action": "chat", "text": "greetings from the joiner"})
 				if shots != "":
@@ -8646,6 +8734,9 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 			settled = 0.0
 			var name := String(dialog.popup_name)
 			if name == "audience_wait":
+				if not saw_wait and shots != "":
+					await get_tree().create_timer(0.6).timeout
+					await host.shot("%s/net-diplomacy-%s-wait.png" % [shots, role]) # item 32: the LEDs
 				saw_wait = true
 				continue
 			if name == "diplomacy_request":
@@ -8662,27 +8753,36 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 					var t := String(texts[i]).to_lower()
 					if not bool(dialog.options[i].get("enabled", true)):
 						continue
-					if not is_host and t.begins_with("accept"):
+					if not talker and t.begins_with("accept"):
 						pick = i
 						treaty_answered = true
 						break
+					if talker and surrender and stage == 0 and t == "surrender":
+						pick = i
+						stage = 5
+						break
+					if talker and stage == 5 and t.begins_with("yes"):
+						pick = i
+						stage = 3
+						surrendered = true
+						break
 					# The main menu: Propose Treaty, or at war (after the battle) Peace Treaty.
-					if is_host and stage == 0 and (t.contains("propose") or t.contains("peace")):
+					if talker and not surrender and stage == 0 and (t.contains("propose") or t.contains("peace")):
 						pick = i
 						stage = 1
 						break
 					# Peace not on offer (just after a battle): the talker's Chat, a native text box.
-					if is_host and stage == 0 and t == "chat":
+					if talker and stage == 0 and t == "chat":
 						pick = i
 						stage = 4
 						break
-					if is_host and stage >= 1 and (t.contains("good") or t.contains("bye")):
+					if talker and stage >= 1 and (t.contains("good") or t.contains("bye")):
 						pick = i
 						stage = 3
 						break
-				if pick < 0 and is_host and stage == 4:
+				if pick < 0 and talker and stage == 4:
 					stage = 2
-				if pick < 0 and is_host and stage == 1:
+				if pick < 0 and talker and stage == 1:
 					for i in texts.size():
 						if bool(dialog.options[i].get("enabled", true)):
 							pick = i
@@ -8696,7 +8796,7 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 					await host.shot("%s/net-diplomacy-%s-%d.png" % [shots, role, steps.size()])
 				dialog._answer(pick)
 				continue
-			if dialog._kind == "text" and is_host:
+			if dialog._kind == "text" and talker:
 				# The talker's Chat: a line for the listener.
 				dialog.get_node("Fit/Box/Entry").text = "greetings from the host"
 				steps.append("chat sent")
@@ -8712,7 +8812,7 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 			_scene_window._frame.gui_input.emit(_smoke_left_click())
 			await get_tree().create_timer(0.5).timeout
 			continue
-		var done := box.has("r") if is_host else accepted
+		var done := box.has("r") if talker else accepted
 		if done and native_screen == Screens.MAIN and (_scene_window == null or not _scene_window.visible):
 			settled += 0.25
 			if settled >= 3.0:
@@ -8727,6 +8827,8 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 		await get_tree().create_timer(0.5).timeout
 		waited += 0.5
 	await get_tree().create_timer(2.0).timeout
+	if surrender:
+		return await _smoke_net_surrender_turn(is_host, surrendered, colonies_before, role)
 	var after: int = await treaty_of.call()
 	print("smoke: net-diplomacy: %s: audience %s, live wait shown %s, listen shown %s, chat heard '%s', treaty answered %s, treaty with %d: %d -> %d" % [role,
 		box.get("r", {}) if is_host else ("accepted" if accepted else "never asked"), saw_wait, saw_listen, chat_seen, treaty_answered, other, before, after])
@@ -8735,6 +8837,34 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 	if is_host:
 		return box.has("r") and bool(box.r.get("ok", false)) and stage == 3 and (after != before or host_chat)
 	return accepted and chat_sent and ((treaty_answered and after != before) or chat_seen.contains("host"))
+
+
+## Item 35's check, after the joiner's surrender: both end the turn; the joiner is eliminated at
+## it (its game leaves, netturn.cpp), and the host then holds the joiner's colonies.
+func _smoke_net_surrender_turn(is_host: bool, surrendered: bool, colonies_before: int, role: String) -> bool:
+	var start := int((await _query("empire")).get("stardate", 0))
+	await get_tree().create_timer(2.0).timeout
+	await _smoke_clear_todo()
+	_send({"verb": "end_turn"}, func(r: Dictionary): print("smoke: net-surrender: %s: end turn %s" % [role, r]))
+	var waited := 0.0
+	var now := start
+	while waited < 150.0:
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+		if overlay.visible:
+			_smoke_answer()
+		now = int((await _query("empire")).get("stardate", start))
+		if now > start and native_screen == Screens.MAIN and not overlay.visible:
+			break
+		if not is_host and native_screen in LOBBY_SCREENS:
+			break # the joiner surrendered: eliminated at the turn, its game leaves
+	await get_tree().create_timer(2.0).timeout
+	var colonies_after: int = ((await _query("colonies")).get("colonies", []) as Array).size()
+	print("smoke: net-surrender: %s: surrendered %s, stardate %d -> %d, screen %d, colonies %d -> %d" % [role, surrendered, start, now,
+		native_screen, colonies_before, colonies_after])
+	if not is_host:
+		return surrendered
+	return now > start and colonies_after > colonies_before
 
 
 ## As _wait_net_galaxy, and a click on a legacy screen that stays (WP6.6 net-battle: after the
@@ -11445,6 +11575,22 @@ func _smoke_answer() -> bool:
 				host.shot(arg.substr(8) + "/native-turn-question.png")
 	_views["dialog"]._answer(-1 if popup_name == "slider" else 1) # a slider: Cancel (nothing scrapped)
 	return true
+
+
+var _audience_chat_asked := false
+
+
+func _poll_audience_chat() -> void:
+	if _scene_window == null or not _scene_window.is_open() or _audience_chat_asked:
+		return
+	_audience_chat_asked = true
+	_send({"verb": "query", "what": "dip_chat"}, func(result: Dictionary):
+		_audience_chat_asked = false
+		if _scene_window == null or not _scene_window.is_open():
+			return
+		var parsed: Variant = JSON.parse_string(String(result.get("json", "")))
+		if parsed is Dictionary and bool(parsed.get("active", false)):
+			_scene_window.show_chat(parsed))
 
 
 func _query(what: String) -> Dictionary:

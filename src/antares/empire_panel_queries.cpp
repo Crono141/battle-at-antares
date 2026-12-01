@@ -402,7 +402,7 @@ namespace antares::commands::internal {
             antares::native::Popup("audience_wait", text.c_str(), "\"title\":\"AUDIENCE\",\"buttons\":[],\"timeout_ms\":1", &answer);
         }
 
-        void Network_Audience(int16_t target, s_out& out) {
+        void Network_Audience(int16_t target, bool queue_next_turn, s_out& out) {
             char message[100];
             if (MOX::player[target].objectives != PLAYER_OBJECTIVE_HUMAN) {
                 // A computer player: the host allows one audience at a time.
@@ -477,7 +477,15 @@ namespace antares::commands::internal {
             }
             if (NETMOX::Human_Hit_Next_Turn(target) != 0) {
                 JIM::Get_Text_Message("billtext.lbx", 55, message, sizeof(message));
-                GENDRAW::Message_Box(message);
+                if (queue_next_turn) {
+                    // Play-test item 31 (owner, 2026-11-30): the frontend asks again when the next
+                    // turn starts; the box says so.
+                    std::string text = std::string(message) + " Your request will be made at the start of the next turn.";
+                    GENDRAW::Message_Box(text.c_str());
+                    out.Bool("queued", true);
+                } else {
+                    GENDRAW::Message_Box(message);
+                }
                 NETMOX::Net_End_Human_Diplomacy();
                 out.Bool("ended_turn", true);
             } else if (rejected) {
@@ -508,7 +516,9 @@ namespace antares::commands::internal {
             }
             MOX::player[MOX::PLAYER_NUM].ignoring &= (uint8_t) ~(1 << p);
             if (MOX::game_type == 2 || MOX::game_type == 3) {
-                Network_Audience((int16_t)p, out); // WP6.7
+                int64_t queue = 0;
+                args.Int("queue_next_turn", &queue); // 1: say the request will be made next turn
+                Network_Audience((int16_t)p, queue != 0, out); // WP6.7; item 31
                 return;
             }
             MOX2::action_func_t saved_auto = nullptr;

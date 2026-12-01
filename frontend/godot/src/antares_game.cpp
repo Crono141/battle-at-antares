@@ -957,6 +957,7 @@ namespace godot {
         d["height"] = height_;
         // How often a legacy screen has polled for input: one that polls waits for the player.
         d["input_polls"] = (int64_t)antares::native::Polls();
+        d["game_screen"] = (int64_t)MOX::current_screen; // items 29-30: which classic screen showed
         d["legacy_combat"] = antares::native::In_Legacy_Combat(); // a tactical combat is on (the smoke)
         d["io_calls"] = (int64_t)antares::stall_trace::g_io_calls_total.load(); // the game's file calls so far (the smoke)
         // The combat's current ship (the smoke: a right click turns it).

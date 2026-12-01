@@ -203,63 +203,120 @@ func show_state(state: Dictionary) -> void:
 
 
 var _listen_box: PanelContainer
-var _listen_in: Label
+var _listen_in: Label # the other human's last line (kept for the smoke's check)
+var _listen_head: Label
+var _listen_log: RichTextLabel
+var _listen_row: HBoxContainer
 var _listen_line: LineEdit
+var _listen_bye: Button
+var _listening := false
+var _chat_seq := -1
+var _chat_lines: Array = []
 
 
-## WP6.7: the listen mode of a network audience (the legacy screen's Chat and Good-bye where its
-## lists go): the other human's last chat line, a line to send, and GOOD-BYE.
-func show_listen(on: bool, chat_in: String) -> void:
-	if not on:
+## WP6.7, play-test items 33-34 (owner, 2026-11-30): the network audience's chat. The session's
+## lines both ways in a log the size of a few lines (it was one short line), shown in every part
+## of the session as they arrive (`show_chat`, from the scene_live snapshot and the dip_chat query);
+## while listening also a line to send and GOOD-BYE (`show_listen`).
+func show_listen(on: bool, chat_in: String, chat: Dictionary = {}) -> void:
+	_listening = on
+	if not chat.is_empty():
+		_chat_from(chat)
+	if _listen_in != null:
+		_listen_in.text = chat_in
+	_place_chat()
+
+
+## The session's chat lines (the dip_chat query): shown when there are any, or while listening.
+func show_chat(chat: Dictionary) -> void:
+	_chat_from(chat)
+	_place_chat()
+
+
+func _chat_from(chat: Dictionary) -> void:
+	var seq := int(chat.get("seq", -1))
+	if seq == _chat_seq:
+		return
+	_chat_seq = seq
+	_chat_lines = chat.get("lines", [])
+	_build_chat()
+	_listen_log.clear()
+	for line: Dictionary in _chat_lines:
+		var color := int(line.get("color", -1))
+		var c: Color = preload("../galaxy.gd").PLAYER_COLORS[color % 8] if color >= 0 else Color(0.85, 0.85, 0.85)
+		_listen_log.append_text("[color=#%s][b]%s:[/b][/color] %s\n" % [c.to_html(false), str(line.get("name", "")).xml_escape(),
+			str(line.get("text", "")).xml_escape()])
+
+
+func _build_chat() -> void:
+	if _listen_box != null:
+		return
+	_listen_box = PanelContainer.new()
+	_listen_box.theme_type_variation = &"Pane"
+	add_child(_listen_box)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_listen_box.add_child(box)
+	_listen_head = Label.new()
+	_listen_head.text = "Chat"
+	_listen_head.theme_type_variation = &"Name"
+	box.add_child(_listen_head)
+	_listen_log = RichTextLabel.new()
+	_listen_log.bbcode_enabled = true
+	_listen_log.scroll_following = true
+	_listen_log.custom_minimum_size = Vector2(0, 150)
+	_listen_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_listen_log)
+	_listen_in = Label.new()
+	_listen_in.visible = false
+	box.add_child(_listen_in)
+	_listen_row = HBoxContainer.new()
+	box.add_child(_listen_row)
+	_listen_line = LineEdit.new()
+	_listen_line.max_length = 80
+	_listen_line.placeholder_text = "Say something"
+	_listen_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_listen_line.text_submitted.connect(func(_t: String): _listen_send())
+	_listen_row.add_child(_listen_line)
+	var send := Button.new()
+	send.text = "SEND"
+	send.focus_mode = Control.FOCUS_NONE
+	send.pressed.connect(_listen_send)
+	_listen_row.add_child(send)
+	_listen_bye = Button.new()
+	_listen_bye.text = "GOOD-BYE"
+	_listen_bye.focus_mode = Control.FOCUS_NONE
+	_listen_bye.pressed.connect(func(): listen_action.emit("goodbye", ""))
+	box.add_child(_listen_bye)
+
+
+## The chat panel down the scene's right side, inside the frame: out of the way of the lists
+## (left) and the statement (bottom).
+func _place_chat() -> void:
+	var shown := _open and (_listening or not _chat_lines.is_empty())
+	if not shown:
 		if _listen_box != null:
 			_listen_box.hide()
 		return
-	if _listen_box == null:
-		_listen_box = PanelContainer.new()
-		_listen_box.theme_type_variation = &"Pane"
-		add_child(_listen_box)
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 6)
-		_listen_box.add_child(box)
-		var waiting := Label.new()
-		waiting.text = "Listening"
-		waiting.theme_type_variation = &"Name"
-		box.add_child(waiting)
-		_listen_in = Label.new()
-		_listen_in.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(_listen_in)
-		var row := HBoxContainer.new()
-		box.add_child(row)
-		_listen_line = LineEdit.new()
-		_listen_line.max_length = 80
-		_listen_line.placeholder_text = "Say something"
-		_listen_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_listen_line.text_submitted.connect(func(_t: String): _listen_send())
-		row.add_child(_listen_line)
-		var send := Button.new()
-		send.text = "SEND"
-		send.focus_mode = Control.FOCUS_NONE
-		send.pressed.connect(_listen_send)
-		row.add_child(send)
-		var bye := Button.new()
-		bye.text = "GOOD-BYE"
-		bye.focus_mode = Control.FOCUS_NONE
-		bye.pressed.connect(func(): listen_action.emit("goodbye", ""))
-		box.add_child(bye)
-	_listen_in.text = chat_in
-	_listen_in.visible = chat_in != ""
-	var at := list_position()
-	if at == Vector2.INF:
-		at = _frame_rect().position + Vector2(16, 16)
-	_listen_box.position = at
-	_listen_box.custom_minimum_size.x = maxf(list_width(), 280.0)
+	_build_chat()
+	_listen_head.text = "Listening" if _listening else "Chat"
+	_listen_row.visible = _listening
+	_listen_bye.visible = _listening
+	var frame := _frame_rect()
+	var m := _margins()
+	var width := clampf(frame.size.x * 0.34, 300.0, 460.0)
+	_listen_box.custom_minimum_size = Vector2(width, 0)
 	_listen_box.reset_size()
+	var right_margin := m.size.x - m.position.x
+	_listen_box.position = Vector2(frame.end.x - right_margin - width - 12.0, frame.position.y + m.position.y + 12.0)
 	_listen_box.show()
 	_listen_box.move_to_front()
+	if _listening and not _listen_line.has_focus():
+		_listen_line.grab_focus()
 
 
 func listen_shown() -> bool:
-	return _listen_box != null and _listen_box.visible
+	return _listen_box != null and _listen_box.visible and _listening
 
 
 func _listen_send() -> void:
@@ -294,6 +351,12 @@ func close(done: Callable) -> void:
 		return
 	_open = false
 	_id = -1
+	# The audience's chat goes with the scene (the next one starts empty).
+	_listening = false
+	_chat_lines = []
+	_chat_seq = -1
+	if _listen_box != null:
+		_listen_box.hide()
 	if _tween:
 		_tween.kill()
 	var full := _frame_rect()

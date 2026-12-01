@@ -311,6 +311,11 @@ namespace antares::commands::internal {
             }});
         table->push_back({"dip_listen", e_kind::command, ANY_SCREEN, 0,
             "action: goodbye | chat; text (chat): while the other human talks in a network audience", Dip_Listen});
+        // Play-test items 33-34 (2026-11-30): the audience's chat both ways, for the native scene
+        // to show in every part of the session ("json": {"seq", "active", "lines"}).
+        table->push_back({"dip_chat", e_kind::query, ANY_SCREEN, 1, "", [](int16_t, const s_args&, s_out& out) {
+                              out.Str("json", DIP_SCRN::Session_Chat_Json());
+                          }});
         table->push_back({"mp_setup", e_kind::query, ANY_SCREEN, 1, "", Query_Mp_Setup});
         table->push_back({"mp_choose", e_kind::command, Screen_Bit(SCREEN_MULTI_PLAYER), 0,
             "connection: lan | online | hotseat (optional); action: select | start | join | cancel", Mp_Choose});

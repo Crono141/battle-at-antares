@@ -55,6 +55,30 @@ func _ready() -> void:
 ## timed step ("step_ms", answering "step_answer") answer without closing it; the game sends the
 ## window again at once.
 var stepping := false
+var _leds: Control
+
+
+## A row of small red lights, lit one after another: a window waiting on something (the original
+## screens' wait lights). Five lights, the lit one moving on four times a second.
+class WaitLeds extends Control:
+	const COUNT := 5
+	const STEP_S := 0.25
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var lit := int(Time.get_ticks_msec() / (STEP_S * 1000.0)) % COUNT
+		var r := minf(size.y * 0.5, 6.0)
+		var gap := r * 3.2
+		var start := size.x * 0.5 - gap * float(COUNT - 1) * 0.5
+		for i in COUNT:
+			var at := Vector2(start + gap * float(i), size.y * 0.5)
+			var on := i == lit
+			if on:
+				draw_circle(at, r * 1.8, Color(1.0, 0.15, 0.1, 0.25))
+			draw_circle(at, r, Color(1.0, 0.22, 0.15) if on else Color(0.35, 0.06, 0.05))
+			draw_arc(at, r, 0.0, TAU, 16, Color(0.1, 0.02, 0.02), 1.0)
 
 
 func ask(id: int, kind: String, request: Dictionary) -> void:
@@ -78,6 +102,14 @@ func ask(id: int, kind: String, request: Dictionary) -> void:
 		popup_name = "colony_bombing"
 		_kind = kind
 		_update_bombing(request)
+		return
+	# A wait that steps (the audience's, owner 2026-11-30: rebuilt each step, its text bobbed a
+	# line up and down): the same window stays, only its text follows; its LEDs show it waiting.
+	if live and request.has("step_ms") and visible and kind == "popup" and popup_name == String(request.get("popup", "")) \
+			and is_instance_valid(_leds):
+		_kind = kind
+		if $Fit/Box/Text.text != String(request.get("text", "")):
+			$Fit/Box/Text.text = request.get("text", "")
 		return
 	_apply_bare()
 	$Fit/Box/Text.text = request.get("text", "")
@@ -109,7 +141,13 @@ func ask(id: int, kind: String, request: Dictionary) -> void:
 	popup_name = String(request.get("popup", "")) if kind == "popup" else ("choose" if choose else "")
 	$Fit/Box/Buttons.visible = not popup
 	_popup_buttons.visible = popup
+	_leds = null
 	if popup:
+		if live and request.has("step_ms"):
+			# The original's wait: small red lights lit one after another (owner, 2026-11-30).
+			_leds = WaitLeds.new()
+			_leds.custom_minimum_size = Vector2(0, 14)
+			_extra.add_child(_leds)
 		if request.has("leader"):
 			_extra.add_child(_leader_card(request.leader))
 		if request.has("items"):

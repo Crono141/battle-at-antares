@@ -1131,7 +1131,7 @@ namespace DIP_SCRN {
         if (!json.empty() && json.back() == '}') {
             json.pop_back();
             json += std::string(",\"active\":true,\"listen\":") + (listen ? "true" : "false") + ",\"chat_in\":" +
-                antares::native::Quote(receive_chat_message) + "}";
+                antares::native::Quote(receive_chat_message) + ",\"chat\":" + Session_Chat_Json() + "}";
         }
         antares::native::Scene_Live_Tick(json);
     }
@@ -1156,7 +1156,41 @@ namespace DIP_SCRN {
     }
 
     namespace {
+        struct s_session_line {
+            int16_t player;
+            std::string text;
+        };
+        std::vector<s_session_line> session_chat;
+        uint32_t session_chat_seq = 0;
+    } // namespace
+
+    void Note_Session_Chat(int16_t player_idx, const char* text) {
+        if (text == nullptr || text[0] == '\0') {
+            return;
+        }
+        session_chat.push_back({player_idx, text});
+        if (session_chat.size() > 50) {
+            session_chat.erase(session_chat.begin());
+        }
+        ++session_chat_seq;
+    }
+
+    std::string Session_Chat_Json() {
+        std::string json = "{\"seq\":" + std::to_string(session_chat_seq) + ",\"active\":" + (native_scene ? "true" : "false") + ",\"lines\":[";
+        for (size_t i = 0; i < session_chat.size(); ++i) {
+            const s_session_line& line = session_chat[i];
+            const bool known = line.player >= 0 && line.player < MAX_PLAYERS;
+            json += std::string(i > 0 ? "," : "") + "{\"player\":" + std::to_string(line.player) + ",\"color\":" +
+                std::to_string(known ? (int)MOX::player[line.player].color : -1) + ",\"name\":" +
+                antares::native::Quote(known ? MOX::player[line.player].name : "") + ",\"text\":" + antares::native::Quote(line.text.c_str()) + "}";
+        }
+        return json + "]}";
+    }
+
+    namespace {
         void Native_Scene_End() {
+            session_chat.clear(); // the next audience starts with an empty chat
+            ++session_chat_seq;
             listen_open = false;
             listen_goodbye = false;
             listen_chat.clear();

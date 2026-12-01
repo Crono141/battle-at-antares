@@ -363,6 +363,7 @@ namespace DIP_SCRN {
 
                 strlcpy(DIP_SCRN::net_diplomacy_chat_message, DIP_SCRN::chat_message, sizeof(DIP_SCRN::net_diplomacy_chat_message));
 
+                Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
                 NETMOX::Mox_Send_Message(
                     MOX::player[player_idx].network_player_id,
                     DIP_NET_PACKET_CHAT,
@@ -388,6 +389,7 @@ namespace DIP_SCRN {
             int8_t accepted = 0;
             if (antares::native::Text_Input(enter_your_message_buffer != nullptr ? enter_your_message_buffer : "", line, sizeof(line), 80, &accepted) && accepted != 0 && line[0] != '\0') {
                 strlcpy(net_diplomacy_chat_message, line, sizeof(net_diplomacy_chat_message));
+                Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
                 NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_CHAT, net_diplomacy_chat_message,
                     sizeof(net_diplomacy_chat_message));
                 RUSS::Mox_Update();
@@ -586,6 +588,7 @@ namespace DIP_SCRN {
             if (Native_Take_Listen(&goodbye, &chat)) {
                 if (!chat.empty()) {
                     strlcpy(net_diplomacy_chat_message, chat.c_str(), sizeof(net_diplomacy_chat_message));
+                    Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
                     NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_CHAT, net_diplomacy_chat_message,
                         sizeof(net_diplomacy_chat_message));
                     RUSS::Mox_Update();
@@ -1842,6 +1845,13 @@ namespace DIP_SCRN {
                             case DIP_NET_MSG_SURRENDER: {
                                 response_message = 0;
                                 old_response_message = 0;
+                                // Play-test item 35 (2026-11-30): the surrender is recorded on this
+                                // machine too, as the sender recorded it (Diplomacy_Surrender), so
+                                // the turn's Do_Surrenders hands the empire over on both; only the
+                                // message was shown here, and the two games went apart.
+                                if (COLCALC::May_Surrender_Empire(talker_ambassador, listen_ambassador)) {
+                                    COLCALC::Surrender_Empire(talker_ambassador, listen_ambassador);
+                                }
                                 Get_Human_Surrender_Message(talker_ambassador);
                                 Diplomacy_Display_Response();
                                 done_flag = 1;
@@ -2613,6 +2623,9 @@ namespace DIP_SCRN {
 
         if (msg_code == DIP_NET_PACKET_CHAT) {
             strlcpy(receive_chat_message, (char*)message, sizeof(receive_chat_message));
+            // The other side of the audience said it (the packet names no sender).
+            const int16_t other = talker_ambassador == MOX::PLAYER_NUM ? (int16_t)listen_ambassador : (int16_t)talker_ambassador;
+            Note_Session_Chat(other, receive_chat_message);
         }
     }
 } // namespace DIP_SCRN

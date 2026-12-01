@@ -108,6 +108,10 @@ namespace DIP_SCRN {
     void Native_Live_Pass(bool listen);
     bool Native_Listen_Request(bool goodbye, const std::string& chat);
     bool Native_Take_Listen(bool* goodbye, std::string* chat);
+    // Play-test items 33-34 (2026-11-30): the session's chat, both ways, for the native audience
+    // to show as lines arrive (in any part of the session, not only while listening).
+    void Note_Session_Chat(int16_t player_idx, const char* text);
+    std::string Session_Chat_Json(); // {"seq":n,"lines":[{"player","name","text"}...]}
 
     void __cdecl Diplomacy_Fade_In();
 
