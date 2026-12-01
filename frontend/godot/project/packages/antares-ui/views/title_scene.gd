@@ -21,6 +21,7 @@ const TURN_PERIOD := 60.0 # seconds for one turn of the ring (1 RPM; the loop is
 const LAYER_STATION := 1
 const LAYER_FIGHTERS := 2
 const LAYER_BAKED := 3 # the static station: its light is baked; only the extra lights reach it
+const LAYER_MASK := 4 # the shadow mask's own scene (only its camera sees this layer, lights included)
 
 var viewport: SubViewport
 var camera: Camera3D
@@ -62,12 +63,12 @@ func setup(dir: String) -> bool:
 	_build_camera()
 	_build_environment(dir)
 	_build_lights()
-	_build_baked(dir, model)
 	_build_pbr(dir, model)
 	_build_beacons(model)
 	_build_flights(model)
 	_build_sound(dir)
 	_build_jets(model)
+	_build_baked(dir, model) # after the flights and jets: the shadow mask copies the moving parts
 	return true
 
 
@@ -208,8 +209,35 @@ func _build_baked(dir: String, model: Node) -> void:
 	if tex == null:
 		return
 	var albedo := _load_texture(dir + "/" + str(info.albedo), true) if info.has("albedo") else null
+	var direct: Dictionary = info.get("direct", {})
+	var direct_tex: Array[Texture2D] = []
+	for light_name: String in direct:
+		var t := _load_texture(dir + "/" + str(direct[light_name]), true)
+		if t != null:
+			direct_tex.append(t)
 	var shader := Shader.new()
-	if albedo == null:
+	if albedo != null and direct_tex.size() == 2 and direct.size() == 2:
+		# The two key suns' direct light is baked apart and added back where the shadow mask says
+		# the sun gets through, so the moving parts' shadows fall on the baked station (owner,
+		# 2026-11-30: the buttresses' baked shadows sat still on the neck while the blades turned).
+		shader.code = "shader_type spatial;\nrender_mode ambient_light_disabled;\n" + INV_DECODE + """
+uniform sampler2D baked : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D albedo : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D direct_r : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D direct_g : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D shadow_mask : filter_nearest, repeat_disable;
+vec3 srgb_eotf(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+void fragment() {
+	ALBEDO = texture(albedo, UV).rgb;
+	ROUGHNESS = 0.55;
+	METALLIC = 0.0;
+	SPECULAR = 0.4;
+	vec3 lit = srgb_eotf(texture(shadow_mask, SCREEN_UV).rgb); // r: the key sun gets through, g: the side
+	EMISSION = inv3(unpack(texture(baked, UV).rgb) + unpack(texture(direct_r, UV).rgb) * lit.r
+		+ unpack(texture(direct_g, UV).rgb) * lit.g);
+}
+"""
+	elif albedo == null:
 		shader.code = "shader_type spatial;\nrender_mode unshaded;\n" + INV_DECODE + """
 uniform sampler2D baked : filter_linear_mipmap_anisotropic, repeat_disable;
 void fragment() {
@@ -234,9 +262,101 @@ void fragment() {
 	material.set_shader_parameter("baked", tex)
 	if albedo != null:
 		material.set_shader_parameter("albedo", albedo)
-	for mi in _materials_named(model, str(info.material)):
+	var statics := _materials_named(model, str(info.material))
+	for mi in statics:
 		mi.material_override = material
 		mi.layers = 1 << (LAYER_BAKED - 1)
+	if direct_tex.size() == 2 and albedo != null:
+		material.set_shader_parameter("direct_r", direct_tex[0])
+		material.set_shader_parameter("direct_g", direct_tex[1])
+		_build_shadow_mask(statics, direct.keys())
+		material.set_shader_parameter("shadow_mask", _mask_viewport.get_texture())
+		_set_atlas(is_visible_in_tree())
+
+
+## The shadow mask: the same view, the static station alone in white, lit by copies of the two key
+## suns in pure red and green with their shadows on. Each pixel says how much of each sun gets
+## through the moving parts (their shadow-only copies ride with them); the station's material adds
+## that much of each sun's baked direct light. A light that casts shadows can't do this itself in
+## Compatibility (its pass is blended in sRGB space and can't take light away; measured 2026-11-30).
+## Only this camera sees LAYER_MASK, so the copies light nothing else, and the static copies cast
+## no shadows (their own shadows are in the bake).
+var _mask_viewport: SubViewport
+
+
+func _build_shadow_mask(statics: Array[MeshInstance3D], light_names: Array) -> void:
+	var bit := 1 << (LAYER_MASK - 1)
+	camera.cull_mask &= ~bit
+	_mask_viewport = SubViewport.new()
+	_mask_viewport.world_3d = viewport.find_world_3d()
+	_mask_viewport.size = viewport.size
+	_mask_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.add_child(_mask_viewport)
+	var cam := Camera3D.new()
+	cam.projection = camera.projection
+	cam.keep_aspect = camera.keep_aspect
+	cam.near = camera.near
+	cam.far = camera.far
+	cam.size = camera.size
+	cam.frustum_offset = camera.frustum_offset
+	cam.transform = camera.transform
+	cam.cull_mask = bit
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(1, 1, 0) # off the station: both suns through (antialiased edges)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.BLACK
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	cam.environment = env
+	_mask_viewport.add_child(cam)
+	cam.current = true
+	var white := ShaderMaterial.new()
+	white.shader = Shader.new()
+	white.shader.code = """shader_type spatial;
+render_mode ambient_light_disabled;
+void fragment() { ALBEDO = vec3(1.0); }
+void light() { DIFFUSE_LIGHT += ATTENUATION * LIGHT_COLOR / PI; }
+"""
+	for mi in statics:
+		var copy := MeshInstance3D.new()
+		copy.mesh = mi.mesh
+		copy.layers = bit
+		copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		copy.material_override = white
+		mi.add_child(copy)
+	# Casters must be seen by the mask's camera: shadow-only copies of the moving parts.
+	var movers: Array = turning.find_children("*", "MeshInstance3D", true, false) if turning != null else []
+	for f in _flights:
+		movers.append_array((f.node as Node).find_children("*", "MeshInstance3D", true, false))
+	var two_sided := StandardMaterial3D.new()
+	two_sided.cull_mode = BaseMaterial3D.CULL_DISABLED # thin blades seen edge-on to the sun
+	for mi: MeshInstance3D in movers:
+		if not mi.visible or (mi.material_override is ShaderMaterial and _jets.has(mi.material_override)):
+			continue
+		var caster := MeshInstance3D.new()
+		caster.mesh = mi.mesh
+		caster.layers = bit
+		caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		caster.material_override = two_sided
+		mi.add_child(caster)
+	var colors := [Color(1, 0, 0), Color(0, 1, 0)]
+	for i in light_names.size():
+		var sun := viewport.find_child(str(light_names[i]), true, false) as DirectionalLight3D
+		if sun == null:
+			continue
+		var copy := sun.duplicate() as DirectionalLight3D
+		copy.name = sun.name + "Mask"
+		copy.light_color = colors[i]
+		copy.light_energy = 1.0
+		copy.layers = bit # a camera draws only the lights on its cull mask's layers
+		copy.light_cull_mask = 0xFFFFF # and a light's shadow casters must be in its cull mask
+		copy.shadow_enabled = true
+		# One cascade over the station only (the camera is about 5 away): the thin blades need
+		# the texels (measured 2026-11-30: PSSM over 30 units left them a blur).
+		copy.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		copy.directional_shadow_max_distance = 8.0
+		viewport.add_child(copy)
+		copy.global_transform = sun.global_transform
 
 
 ## The turning group and the fighters: Godot's own lights on their baked material maps
@@ -615,12 +735,35 @@ func _build_lights() -> void:
 		light.light_specular = 1.0
 
 
+## The shadow mask's four shadowed suns share Godot's one directional shadow atlas: at the
+## project's 4096 the blades' shadows were a blur, so the title raises it to 8192 (16-bit depth,
+## 128 MB) while it shows, and gives the project's size back when hidden or gone.
+const MASK_ATLAS := 8192
+var _atlas_raised := false
+
+
+func _set_atlas(raise: bool) -> void:
+	if raise == _atlas_raised or _mask_viewport == null:
+		return
+	_atlas_raised = raise
+	var size: int = MASK_ATLAS if raise else int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", 4096))
+	RenderingServer.directional_shadow_atlas_set_size(size, bool(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits", true)) or raise)
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree() and _flyby != null:
-		_flyby.stop() # off the title (a game started): no fly-by over it
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		_set_atlas(is_visible_in_tree())
+		if not is_visible_in_tree() and _flyby != null:
+			_flyby.stop() # off the title (a game started): no fly-by over it
+	elif what == NOTIFICATION_EXIT_TREE:
+		_set_atlas(false)
 
 
 func _process(delta: float) -> void:
+	if _mask_viewport != null:
+		_mask_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
+		if _mask_viewport.size != viewport.size:
+			_mask_viewport.size = viewport.size
 	if not is_visible_in_tree():
 		return
 	if not frozen:

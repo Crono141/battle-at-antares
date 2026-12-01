@@ -566,9 +566,13 @@
  },
  "baked": {
   "texture": "static.webp",
-  "atlas": 8192,
+  "atlas": 4096,
   "encoding": "y = (x/(1+x))^(1/2.2), x scene-linear",
   "material": "StaticBaked",
+  "direct": {
+   "FighterKey": "direct0.webp",
+   "Side": "direct1.webp"
+  },
   "albedo": "static_albedo.webp"
  },
  "pbr": {
