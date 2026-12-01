@@ -12,8 +12,12 @@ extends Control
 ## leaving the area sideways pauses, not over the top or bottom (owner, 2026-11-30).
 
 signal pastime_quit # Esc while paused: a host that can close the pastime does (the title's)
+## A high score was saved (the title's Pastimes room refreshes its table).
+signal scores_changed
 
 const Logic := preload("res://pastimes/shmup/shmup_logic.gd")
+const Scores := preload("res://pastimes/scores.gd")
+const GAME_ID := "shmup"
 const FRAME_LBX := "SCORE.LBX"
 const FRAME_SPLIT := 135.0 # the figures' columns end here (and start at 640 - 135)
 const SHIP_LBX := "cmbtshp.lbx"
@@ -29,8 +33,10 @@ const ARMOR_GREY := Color(0.7, 0.72, 0.75)
 
 var art: Node
 var logic := Logic.new()
-## menu, loading, playing, paused, over
+## menu, loading, playing, paused, nameentry (a high score: the name is typed), over
 var state := "menu"
+var _name_edit: LineEdit
+var _placed := "" # the last saved entry's id, "" when the score didn't place
 var _loading_t := 0.0
 var _active := true
 var _left_down := false
@@ -103,6 +109,8 @@ func _layout() -> void:
 	var w := minf(size.x, h * Logic.W / Logic.H)
 	_field.position = Vector2((size.x - w) * 0.5, 0.0)
 	_field.size = Vector2(w, h)
+	if _name_edit != null and _name_edit.visible:
+		_place_name_edit()
 	queue_redraw()
 
 
@@ -185,8 +193,8 @@ func _process(delta: float) -> void:
 		logic.update(delta)
 		_take_events()
 		if logic.over:
-			state = "over"
 			_left_down = false
+			_game_over()
 	for e: Dictionary in _effects:
 		e.t += delta if state == "playing" else 0.0
 	_effects = _effects.filter(func(e): return e.t < 1.2)
@@ -359,14 +367,18 @@ func _draw_overlay(k: float) -> void:
 	var lines: Array = []
 	match state:
 		"menu":
-			lines = [["STAR RAID", 34], ["working title", 12], ["", 12], ["click to start", 16],
+			lines = [["BATTLE AT ORION", 30], ["", 12], ["click to start", 16],
 				["move: the mouse   fire: hold the left button", 11], ["pause: Space", 11]]
 		"paused":
 			lines = [["PAUSED", 30], ["click to resume", 15]]
 		"loading":
 			lines = [["", 30], ["loading", 15]]
+		"nameentry":
+			lines = [["GAME OVER", 30], ["score %d" % logic.score, 16], ["a high score!", 15], ["", 30], ["", 15],
+				["Enter to save   Esc to skip", 11]]
 		"over":
-			lines = [["GAME OVER", 30], ["score %d" % logic.score, 16], ["click to play again", 13]]
+			lines = [["GAME OVER", 30], ["score %d" % logic.score, 16],
+				["high score saved" if _placed != "" else "", 13], ["click to play again", 13]]
 	if lines.is_empty():
 		return
 	var f := _field
@@ -385,7 +397,10 @@ func _gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb:
 		if mb.pressed:
-			grab_focus()
+			if state == "nameentry":
+				_name_edit.grab_focus() # the keys stay with the name
+			else:
+				grab_focus()
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				match state:
@@ -436,6 +451,60 @@ func _art_ready() -> bool:
 		if not art.settled(str(a[0]), int(a[1])):
 			return false
 	return true
+
+
+## The run is over: a score good enough for the table asks for a name first.
+func _game_over() -> void:
+	_placed = ""
+	if not Scores.qualifies(GAME_ID, logic.score):
+		state = "over"
+		return
+	state = "nameentry"
+	if _name_edit == null:
+		_name_edit = LineEdit.new()
+		_name_edit.name = "NameEntry"
+		_name_edit.max_length = 12
+		_name_edit.placeholder_text = "your name"
+		_name_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_name_edit.text_submitted.connect(func(_t: String): _save_score(true))
+		_name_edit.gui_input.connect(func(ev: InputEvent):
+			var k := ev as InputEventKey
+			if k and k.pressed and k.keycode == KEY_ESCAPE:
+				_name_edit.accept_event()
+				_save_score(false))
+		_field.add_child(_name_edit)
+	_name_edit.text = Scores.last_name()
+	_place_name_edit()
+	_name_edit.show()
+	_name_edit.grab_focus.call_deferred()
+	_name_edit.select_all.call_deferred()
+
+
+func _place_name_edit() -> void:
+	if _name_edit == null:
+		return
+	var k := _field_scale()
+	_name_edit.add_theme_font_size_override("font_size", maxi(8, int(15 * k)))
+	_name_edit.size = Vector2(180 * k, 0)
+	_name_edit.reset_size()
+	_name_edit.size.x = 180 * k
+	# Under the "a high score!" line (_draw_overlay's rows from 36% down).
+	_name_edit.position = Vector2((_field.size.x - _name_edit.size.x) * 0.5, _field.size.y * 0.36 + (30 + 16 + 15) * 1.5 * k)
+
+
+## Enter saves the score under the typed name (or "YOU"); Esc skips it.
+func _save_score(keep: bool) -> void:
+	if state != "nameentry":
+		return
+	if keep:
+		var typed := _name_edit.text.strip_edges()
+		if typed != "":
+			Scores.remember_name(typed)
+		_placed = Scores.add(GAME_ID, {"name": typed if typed != "" else "YOU", "score": logic.score, "waves": logic.waves_spawned})
+		scores_changed.emit()
+	_name_edit.hide()
+	state = "over"
+	grab_focus()
 
 
 func _start() -> void:

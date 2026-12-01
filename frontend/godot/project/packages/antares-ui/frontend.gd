@@ -194,26 +194,32 @@ func _ready() -> void:
 	if "--smoke" in args and "--native" in args:
 		_smoke_native()
 	elif "--play-shmup" in args:
-		# WP6.10: the shmup on its own, over the title (its place on the title is the owner's call).
-		get_tree().create_timer(2.0).timeout.connect(func(): open_solo_pastime("shmup"))
+		# WP6.10 (dev): the title's Pastimes room with the shmup picked.
+		get_tree().create_timer(2.0).timeout.connect(func(): open_pastime_room("shmup"))
 
 
-## WP6.10: a pastime full screen on its own (the title's way in), closed by Esc from its pause.
-## Nothing of a game crosses over here: the pastime's own defaults (colour, picture).
-func open_solo_pastime(id: String) -> Control:
-	for p: Dictionary in preload("res://pastimes/pastimes.gd").LIST:
-		if p.id == id:
-			# Its own canvas layer: above the title's scene and panel.
-			var layer := CanvasLayer.new()
-			layer.name = "SoloPastime"
-			layer.layer = 50
-			add_child(layer)
-			var solo: Control = preload("res://pastimes/solo_host.gd").new()
-			layer.add_child(solo)
-			solo.closed.connect(layer.queue_free)
-			solo.open(str(p.script), art, {})
-			return solo
-	return null
+## WP6.10 (owner, 2026-12-01): the title's PASTIMES button opens the pastimes room over it, in the
+## game theme as the wait screen it copies. The title is hidden meanwhile, so its buttons' keys
+## (P, Q, N, L...) can't fire under a game, and comes back as it was when the room closes.
+## `pick`: a pastime to start in (the smoke's and --play-shmup's).
+func open_pastime_room(pick := "") -> Control:
+	var room: Control = native_layer.get_node_or_null("PastimeRoom")
+	if room == null:
+		room = preload("res://pastimes/pastime_room.gd").new()
+		room.name = "PastimeRoom"
+		room.art = art
+		native_layer.add_child(room)
+		var lobby: Control = _views.get("lobby")
+		if lobby != null:
+			lobby.hide()
+		room.closed.connect(func():
+			var title: Control = _views.get("lobby")
+			if title != null and native_screen in LOBBY_SCREENS:
+				title.show())
+	room.move_to_front()
+	if pick != "":
+		room.pick_pastime(pick)
+	return room
 
 
 func _add_click(node: Node) -> void:
@@ -267,13 +273,6 @@ func _net_view_shown() -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	# WP6.10 (dev, until the owner places it on the title): F7 on the title opens the shmup.
-	var f7 := event as InputEventKey
-	if f7 and f7.pressed and not f7.echo and f7.keycode == KEY_F7 and native_screen == Screens.MAIN_MENU \
-			and get_node_or_null("SoloPastime") == null:
-		open_solo_pastime("shmup")
-		get_viewport().set_input_as_handled()
-		return
 	# Picking a relocation target: Esc goes back to the system.
 	if not galaxy.relocation_pick.is_empty():
 		var pick_key := event as InputEventKey
@@ -719,6 +718,7 @@ func _show_lobby(screen: int) -> void:
 	lobby = _view("lobby")
 	if not lobby.options_requested.is_connected(_open_title_options):
 		lobby.options_requested.connect(_open_title_options)
+		lobby.pastimes_requested.connect(func(): open_pastime_room())
 		lobby.resized.connect(_refit_title_options) # a new window size or interface scale
 		# the game's sound volume for the animated title's fly-by
 		_send({"verb": "query", "what": "options"}, func(result: Dictionary):
@@ -12882,6 +12882,8 @@ func _smoke_pastime(shots: String) -> bool:
 ## die; Space pauses; the pointer leaving over the top doesn't pause, leaving sideways does; the
 ## click that resumes doesn't fire; lives and game over; then the title's way in (the solo host).
 func _smoke_shmup(shots: String) -> bool:
+	const Scores := preload("res://pastimes/scores.gd")
+	DirAccess.remove_absolute(Scores.path("shmup")) # the smoke's own folder (--smoke), not the player's
 	await get_tree().create_timer(12.0).timeout # the title settled (its screen changes close the view)
 	var wait: Control = _view("net_wait")
 	wait.show_state({"active": true, "stardate": 35012, "me": 0, "chat": [],
@@ -12984,8 +12986,15 @@ func _smoke_shmup(shots: String) -> bool:
 	await _smoke_move_to(wait._panel.get_global_rect().get_center())
 	await get_tree().create_timer(0.3).timeout
 	var sideways: String = g.state
-	print("smoke: shmup: pointer over the top -> %s, sideways -> %s" % [over_top, sideways])
-	if over_top != "playing" or sideways != "paused":
+	# Out of the window (owner, 2026-12-01): over the top or bottom, level with the area, doesn't
+	# pause; out through a side does.
+	const Pastimes := preload("res://pastimes/pastimes.gd")
+	var view := get_viewport().get_visible_rect().size
+	var top_exit: bool = Pastimes.window_exit_pauses(g, Vector2(field.get_center().x, 2.0), view)
+	var bottom_exit: bool = Pastimes.window_exit_pauses(g, Vector2(field.get_center().x, view.y - 2.0), view)
+	var side_exit: bool = Pastimes.window_exit_pauses(g, Vector2(view.x - 2.0, view.y * 0.5), view)
+	print("smoke: shmup: pointer over the top -> %s, sideways -> %s; window exits pause: top %s, bottom %s, side %s" % [over_top, sideways, top_exit, bottom_exit, side_exit])
+	if over_top != "playing" or sideways != "paused" or top_exit or bottom_exit or not side_exit:
 		return false
 	# The click that resumes doesn't fire (the button is still down after it).
 	await _smoke_move_to(field.get_center())
@@ -13024,38 +13033,67 @@ func _smoke_shmup(shots: String) -> bool:
 	await get_tree().create_timer(0.3).timeout
 	print("smoke: shmup: a 15 hit leaves shield %.0f, armour full %s; lives %d -> %d, state %s" % [shield_left, armor_full, lives_before, g.logic.lives, g.state])
 	if shots != "":
+		await host.shot(shots + "/shmup-name.png")
+	# A first score always places: the name is asked for, Enter saves it.
+	if not armor_full or shield_left > 26.0 or g.logic.lives != 0 or g.state != "nameentry":
+		return false
+	await get_tree().process_frame
+	g._name_edit.text = "SMOKE"
+	await _smoke_key(KEY_ENTER, 0)
+	await get_tree().create_timer(0.2).timeout
+	var saved: Array = Scores.load_list("shmup")
+	print("smoke: shmup: after Enter: state %s, scores %s" % [g.state, saved])
+	if shots != "":
 		await host.shot(shots + "/shmup-over.png")
-	if not armor_full or shield_left > 26.0 or g.logic.lives != 0 or g.state != "over":
+	if g.state != "over" or saved.size() != 1 or saved[0].get("name") != "SMOKE" or int(saved[0].score) != g.logic.score:
 		return false
 	wait.show_state({"active": false})
 	await get_tree().create_timer(0.5).timeout
-	# The title's way in: on its own, full screen; Esc pauses, Esc again closes it.
-	var solo: Control = open_solo_pastime("shmup")
-	await get_tree().create_timer(0.5).timeout
-	var sg: Control = solo.pastime
-	var sfield: Rect2 = sg._field.get_global_rect()
-	print("smoke: shmup: solo host in tree %s, visible %s, rect %s, field %s, state %s" % [solo.is_inside_tree(), solo.is_visible_in_tree(), solo.get_global_rect(), sfield, sg.state])
-	await _smoke_pastime_click(sfield.get_center())
-	await get_tree().create_timer(1.0).timeout
-	if shots != "":
-		await host.shot(shots + "/shmup-solo.png")
-	var solo_state: String = sg.state
-	await _smoke_key(KEY_ESCAPE, 0)
-	var solo_paused: String = sg.state
-	await _smoke_key(KEY_ESCAPE, 0)
-	await get_tree().create_timer(0.3).timeout
-	print("smoke: shmup: solo %s, Esc -> %s, Esc again closes %s" % [solo_state, solo_paused, not is_instance_valid(solo)])
-	if not (solo_state == "playing" and solo_paused == "paused" and not is_instance_valid(solo)):
+	# The title's way in (owner, 2026-12-01): PASTIMES, above QUIT GAME, opens the room; the title
+	# is hidden under it; the shmup's card shows its table; P and Q go to the game, not the title.
+	var lobby: Control = _views.get("lobby")
+	var button: Button = lobby._buttons.get("pastimes")
+	var order: Array = lobby.MENU_ITEMS.map(func(it: Array): return it[0])
+	if button == null or order.find("pastimes") != order.find("quit") - 1:
+		print("smoke: shmup: no PASTIMES button above QUIT GAME (%s)" % [order])
 		return false
-	# F7 on the title opens it too (dev, until the owner places it); Esc from its menu closes it.
-	await get_tree().create_timer(0.3).timeout
-	await _smoke_key(KEY_F7, 0)
+	if shots != "":
+		await host.shot(shots + "/shmup-title.png")
+	await _smoke_pastime_click(button.get_global_rect().get_center())
 	await get_tree().create_timer(0.5).timeout
-	var by_key := get_node_or_null("SoloPastime") != null
+	var room: Control = native_layer.get_node_or_null("PastimeRoom")
+	print("smoke: shmup: PASTIMES opens the room %s, title hidden %s" % [room != null, not lobby.visible])
+	if room == null or lobby.visible:
+		return false
+	if shots != "":
+		await host.shot(shots + "/shmup-room.png")
+	var room_card: Button = room._cards.get_node_or_null("Card_shmup")
+	await _smoke_pastime_click(room_card.get_global_rect().get_center())
+	await get_tree().create_timer(0.5).timeout
+	var rg: Control = room.current_pastime()
+	var rows: Array = room.score_rows()
+	print("smoke: shmup: room picked %s, table %s ('%s')" % [rg.name if rg else "nothing", rows, room._scores_title.text])
+	if rg == null or rows.is_empty() or not str(rows[0]).begins_with("1 SMOKE") or room._scores_title.text != "Battle at Orion":
+		return false
+	var rfield: Rect2 = rg._field.get_global_rect()
+	await _smoke_pastime_click(rfield.get_center())
+	await get_tree().create_timer(1.0).timeout
+	var room_state: String = rg.state
+	await _smoke_key(KEY_P, 0)
+	var after_p: String = rg.state
+	await _smoke_key(KEY_Q, 0)
+	await get_tree().create_timer(0.5).timeout
+	print("smoke: shmup: room game %s, P -> %s, Q leaves the screen at %d, the room open %s" % [room_state, after_p, native_screen, is_instance_valid(room)])
+	if shots != "":
+		await host.shot(shots + "/shmup-room-play.png")
+	if room_state != "playing" or after_p != "paused" or native_screen != Screens.MAIN_MENU or not is_instance_valid(room):
+		return false
+	# Esc from the game's pause leaves the room; the title comes back as it was.
 	await _smoke_key(KEY_ESCAPE, 0)
 	await get_tree().create_timer(0.5).timeout
-	print("smoke: shmup: F7 on the title opens it %s; Esc closes it %s; screen %d" % [by_key, get_node_or_null("SoloPastime") == null, native_screen])
-	return by_key and get_node_or_null("SoloPastime") == null and native_screen == Screens.MAIN_MENU
+	var gone := native_layer.get_node_or_null("PastimeRoom") == null
+	print("smoke: shmup: Esc from the pause closes the room %s; title shown %s, screen %d" % [gone, lobby.visible, native_screen])
+	return gone and lobby.visible and native_screen == Screens.MAIN_MENU
 
 
 func _smoke_pastime_click(at: Vector2) -> void:

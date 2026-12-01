@@ -93,7 +93,9 @@ func _ready() -> void:
 		_cards.add_child(_card(p))
 	# The owner's rule (2026-11-30): a pastime runs while it has the keys and pauses when the
 	# pointer leaves its area or the window.
-	get_window().mouse_exited.connect(_pause_pastime)
+	# Owner, 2026-12-01: the shmup pauses only when the pointer goes out sideways, at any height,
+	# so leaving the window over the top or bottom doesn't pause it (Pastimes.window_exit_pauses).
+	get_window().mouse_exited.connect(_on_window_exit)
 	get_window().focus_exited.connect(_pause_pastime)
 	# However the view goes (the turn, a screen change, a lost session), the pastime stops with it.
 	visibility_changed.connect(func():
@@ -220,6 +222,12 @@ func current_pastime() -> Control:
 func _pause_pastime() -> void:
 	var game := current_pastime()
 	if game != null:
+		_call(game, "pastime_pause", [])
+
+
+func _on_window_exit() -> void:
+	var game := current_pastime()
+	if game != null and Pastimes.window_exit_pauses(game, get_global_mouse_position(), get_viewport_rect().size):
 		_call(game, "pastime_pause", [])
 
 
