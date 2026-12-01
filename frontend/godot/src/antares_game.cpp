@@ -772,6 +772,12 @@ namespace godot {
         DisplayServer* display = DisplayServer::get_singleton();
         Window* window = get_tree()->get_root();
         window->set_title("Battle at Antares");
+        // Play-test item 20 (owner, 2026-11-30): the settings arrive once the game runs, after the
+        // intro; a window the player maximised (or made fullscreen) meanwhile stays as they left it.
+        const Window::Mode mode = window->get_mode();
+        if (mode == Window::MODE_MAXIMIZED || mode == Window::MODE_FULLSCREEN || mode == Window::MODE_EXCLUSIVE_FULLSCREEN) {
+            return;
+        }
         if (fullscreen) {
             window->set_mode(Window::MODE_FULLSCREEN);
         } else if (width > 0 && height > 0) {

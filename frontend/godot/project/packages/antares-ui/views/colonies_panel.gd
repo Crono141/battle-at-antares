@@ -1,4 +1,5 @@
 extends "side_panel.gd"
+
 ## Colonies (WP3.5a, the owner's empire panels in notes/antares/ui-concepts.md): the legacy
 ## Colonies screen as a panel that flies out from the right, against the side tabs, from under the
 ## bar to above the map controls, with the native galaxy zoomed out beside it in place of the
@@ -18,6 +19,7 @@ extends "side_panel.gd"
 ## asks the frontend for that colony's build pane (`build_chosen`), one on its name for its system
 ## and colony pane (`colony_opened`); a click elsewhere on a row selects it, and the galaxy marks
 ## its star (`star_marked`).
+const PointerCarry := preload("pointer_carry.gd")
 
 signal command(dict: Dictionary)
 ## The Building slot: the frontend opens that colony's system, colony pane and build pane.
@@ -730,7 +732,7 @@ func _pick_up(c: Dictionary, cluster: Array, job: int) -> void:
 func _follow_pointer() -> void:
 	var view: Control = _carry.get("view")
 	if is_instance_valid(view):
-		view.global_position = get_global_mouse_position() + Vector2(10, 6)
+		view.global_position = get_global_mouse_position() + PointerCarry.offset(self)
 
 
 func _drop_carry() -> void:

@@ -31,12 +31,20 @@ var _cards: HFlowContainer
 var _pastimes := {} # id -> the pastime's root Control, kept so a game resumes at the next wait
 var _pastime_id := ""
 var _pointer_in := false
-# Play-test 2026-11-30 (owner): "Starting Next Round" over the dimmed screen for 2 s when the turn
-# comes, input held, before the galaxy shows; and the players' pips as on the galaxy bar.
-const ROUND_BANNER_S := 2.0
+# Play-test 2026-11-30 (owner, items 17 and 24): the step from the wait to the next turn. No
+# blocking banner (the turn's popups came up over it): the view closes as before and a picture of
+# it fades out on top, letting input through; a small stardate toast fades on the galaxy under any
+# popup; the last player to end the turn never sees the wait. The players' pips are the galaxy bar's.
+const FADE_S := 0.4
+const TOAST_S := 1.8
+## How long a wait with everyone done is held back (the last player's turn is about to come).
+const ALL_DONE_GRACE_S := 0.6
 const TurnPips := preload("galaxy_bar.gd").TurnPips
-var _banner: Label
-var _banner_gen := 0
+var _pending_open := false
+var _hold_over := false # the hold has run out: show the wait even with everyone done
+var _toast: Label
+## The fading picture while it fades (the smoke checks it).
+var fade_picture: TextureRect
 
 
 func _ready() -> void:
@@ -136,17 +144,6 @@ func _ready() -> void:
 	send.pressed.connect(_send)
 	row.add_child(send)
 	resized.connect(_fit)
-	_banner = Label.new()
-	_banner.name = "RoundBanner"
-	_banner.text = "Starting Next Round"
-	_banner.theme_type_variation = &"Heading"
-	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_banner.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_banner.add_theme_font_size_override("font_size", 48)
-	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner.hide()
-	add_child(_banner)
 
 
 ## A pastime's title card as a thumbnail (owner, 2026-11-30); its name in the tooltip (the card
@@ -229,16 +226,32 @@ func _process(_delta: float) -> void:
 
 func show_state(st: Dictionary) -> void:
 	if not bool(st.get("active", false)):
+		var ended := state
 		state = {}
 		_chat_key = ""
-		if visible and not round_banner_shown():
-			start_round_banner()
-		elif not visible:
+		if visible:
+			turn_arrived(ended)
+		else:
+			if _pending_open:
+				_show_toast(ended) # the last player: straight on to the turn, with the toast
+			_pending_open = false
 			closed.emit()
 		return
-	var opening := not visible or round_banner_shown()
-	_end_banner_early()
 	state = st
+	if not visible and _all_done(st) and not _hold_over:
+		# Everyone has ended the turn, so it is about to come: hold the wait back for a moment and
+		# the last player stays on the galaxy (item 23). A long turn change shows it after all.
+		if not _pending_open:
+			_pending_open = true
+			get_tree().create_timer(ALL_DONE_GRACE_S).timeout.connect(func():
+				if _pending_open and not state.is_empty():
+					_pending_open = false
+					_hold_over = true
+					show_state(state))
+		return
+	_pending_open = false
+	_hold_over = false
+	var opening := not visible
 	show()
 	move_to_front()
 	if opening and current_pastime() != null:
@@ -322,46 +335,83 @@ func layout_edges() -> Dictionary:
 
 
 func close() -> void:
-	_end_banner_early()
+	_pending_open = false
 	_suspend_pastime()
 	hide()
 	closed.emit()
 
 
-## The turn has come: the panes go, "Starting Next Round" shows over the shade for ROUND_BANNER_S
-## with input held (the view still covers the screen), then the view closes onto the galaxy.
-func start_round_banner() -> void:
-	_suspend_pastime()
-	for pane: Control in [_game_area, _top_panel, _panel]:
-		pane.hide()
-	_banner.show()
-	move_to_front()
-	_banner_gen += 1
-	var gen := _banner_gen
-	await get_tree().create_timer(ROUND_BANNER_S).timeout
-	if gen != _banner_gen or not _banner.visible:
+static func _all_done(st: Dictionary) -> bool:
+	var players: Array = st.get("players", [])
+	if players.is_empty():
+		return false
+	for p: Dictionary in players:
+		if not bool(p.get("done", false)):
+			return false
+	return true
+
+
+## The turn has come (item 24): the view closes at once, as it did before item 17, so the turn's
+## own screens and popups open as usual; a picture of it fades out on top, letting input through.
+func turn_arrived(ended: Dictionary = {}) -> void:
+	if visible:
+		_fade_out_picture()
+	_show_toast(ended if not ended.is_empty() else state)
+	close()
+
+
+func _fade_out_picture() -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
 		return
-	_end_banner_early()
-	hide()
-	closed.emit()
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	var pic := TextureRect.new()
+	pic.name = "WaitFade"
+	pic.texture = ImageTexture.create_from_image(img)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(pic)
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_tree().root.add_child(layer)
+	fade_picture = pic
+	var tween := pic.create_tween()
+	tween.tween_property(pic, "modulate:a", 0.0, FADE_S).set_trans(Tween.TRANS_SINE)
+	tween.finished.connect(layer.queue_free)
 
 
-func round_banner_shown() -> bool:
-	return visible and _banner.visible
+## "Stardate N.N" (the new turn's) at the top of the screen, under every view and popup, fading.
+func _show_toast(ended: Dictionary) -> void:
+	var stardate := int(ended.get("stardate", 0)) + 1
+	var host_layer := get_parent() as Control
+	if stardate <= 1 or host_layer == null:
+		return
+	if _toast == null or not is_instance_valid(_toast):
+		_toast = Label.new()
+		_toast.name = "TurnToast"
+		_toast.theme_type_variation = &"Heading"
+		_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		_toast.add_theme_constant_override("outline_size", 8)
+		host_layer.add_child(_toast)
+	host_layer.move_child(_toast, 0) # under the views and popups
+	_toast.text = "Stardate %d.%d" % [stardate / 10, stardate % 10]
+	_toast.reset_size()
+	_toast.position = Vector2((host_layer.size.x - _toast.size.x) * 0.5, 56.0)
+	_toast.modulate.a = 0.0
+	_toast.show()
+	var tween := _toast.create_tween()
+	tween.tween_property(_toast, "modulate:a", 1.0, 0.2)
+	tween.tween_interval(TOAST_S - 0.8)
+	tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
+	tween.finished.connect(_toast.hide)
 
 
-func _end_banner_early() -> void:
-	_banner_gen += 1
-	_banner.hide()
-	for pane: Control in [_game_area, _top_panel, _panel]:
-		pane.show()
-	_fit()
-
-
-## While the banner shows, keys don't reach the galaxy behind (its bar's shortcuts, the turn key).
-func _input(event: InputEvent) -> void:
-	if round_banner_shown() and event is InputEventKey:
-		get_viewport().set_input_as_handled()
+## The toast's text while it shows ("" otherwise; the smoke checks it).
+func toast_text() -> String:
+	return _toast.text if _toast != null and is_instance_valid(_toast) and _toast.visible else ""
 
 
 ## The wait is over: the pastime pauses, its sound stops and nothing of it runs.

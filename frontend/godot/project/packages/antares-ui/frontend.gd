@@ -474,11 +474,10 @@ func _on_native_screen(screen: int) -> void:
 		for net_view: String in ["net_wait", "net_setup"]:
 			var v: Control = _views.get(net_view)
 			if v != null and v.visible:
-				# Play-test 2026-11-30 (owner): the turn's arrival on the galaxy shows "Starting Next
-				# Round" for a moment first; a title or lobby (a lost session) closes at once.
+				# Play-test 2026-11-30 (owner, item 24): the turn's arrival on the galaxy fades the
+				# wait out, with the new stardate's toast; a title or lobby (a lost session) just closes.
 				if net_view == "net_wait" and screen == Screens.MAIN:
-					if not v.round_banner_shown():
-						v.start_round_banner()
+					v.turn_arrived()
 				else:
 					v.close()
 	var in_galaxy := screen == Screens.MAIN or (screen != Screens.LEGACY and _galaxy_behind)
@@ -12583,24 +12582,40 @@ func _smoke_pastime(shots: String) -> bool:
 	wait.show_state({"active": true, "stardate": 35013, "me": 0, "chat": [], "players": []})
 	await get_tree().create_timer(0.3).timeout
 	print("smoke: pastime: wait closed -> %s; reopened, the same game %s, %s" % [after_close, wait.current_pastime() == snake, snake.state])
-	# Play-test 2026-11-30: the players' pips, and "Starting Next Round" for 2 s when the turn comes.
+	# Play-test 2026-11-30 (items 18, 23, 24): the players' pips; the turn's arrival fades the wait
+	# out at once with the new stardate's toast; with everyone done the wait is held back.
 	var pips_ok := true
-	wait.show_state({"active": true, "stardate": 35014, "me": 0, "chat": [],
-		"players": [{"player": 0, "name": "Smurch", "race": "Bulrathi", "color": 2, "done": true}, {"player": 1, "name": "Ariel", "race": "Alkari", "color": 0, "done": false}]})
+	var players := [{"player": 0, "name": "Smurch", "race": "Bulrathi", "color": 2, "done": true}, {"player": 1, "name": "Ariel", "race": "Alkari", "color": 0, "done": false}]
+	wait.show_state({"active": true, "stardate": 35014, "me": 0, "chat": [], "players": players})
 	await get_tree().process_frame
 	for row: Node in wait._players.get_children():
 		var pip: Control = row.get_child(0)
 		pips_ok = pips_ok and "pips" in pip and (pip.get("pips") as Array).size() == 1
 	wait.show_state({"active": false})
-	await get_tree().create_timer(0.5).timeout
-	var banner_early: bool = wait.round_banner_shown() and not wait._panel.visible
+	await get_tree().process_frame
+	var fading: bool = not wait.visible and wait.fade_picture != null and is_instance_valid(wait.fade_picture)
+	var toast: String = wait.toast_text()
 	if shots != "":
-		await host.shot(shots + "/pastime-round-banner.png")
-	await get_tree().create_timer(2.0).timeout
-	var banner_gone: bool = not wait.visible
-	print("smoke: pastime: pips %s; round banner at 0.5 s %s, closed by 2.5 s %s, the game %s" % [pips_ok, banner_early, banner_gone, snake.state])
+		await host.shot(shots + "/pastime-turn-fade.png")
+	await get_tree().create_timer(0.6).timeout
+	var faded: bool = wait.fade_picture == null or not is_instance_valid(wait.fade_picture)
+	# The last player: everyone done, the turn comes within the grace: the wait never shows.
+	var all_done := players.map(func(p: Dictionary) -> Dictionary: var q := p.duplicate(); q["done"] = true; return q)
+	wait.show_state({"active": true, "stardate": 35015, "me": 0, "chat": [], "players": all_done})
+	await get_tree().create_timer(0.2).timeout
+	var held: bool = not wait.visible
+	wait.show_state({"active": false})
+	await get_tree().process_frame
+	var last_toast: String = wait.toast_text()
+	# A long turn change: the held wait shows after the grace.
+	wait.show_state({"active": true, "stardate": 35016, "me": 0, "chat": [], "players": all_done})
+	await get_tree().create_timer(1.0).timeout
+	var shown_late: bool = wait.visible
+	print("smoke: pastime: pips %s; turn: fading %s, toast '%s', faded by 0.6 s %s; last player held %s, toast '%s'; long change shown %s; the game %s" % [
+		pips_ok, fading, toast, faded, held, last_toast, shown_late, snake.state])
 	wait.close()
-	return after_close == "paused" and wait.current_pastime() == snake and pips_ok and banner_early and banner_gone and snake.state == "paused"
+	return after_close == "paused" and wait.current_pastime() == snake and pips_ok and fading and toast == "Stardate 3501.5" and faded \
+		and held and last_toast == "Stardate 3501.6" and shown_late and snake.state == "paused"
 
 
 func _smoke_pastime_click(at: Vector2) -> void:

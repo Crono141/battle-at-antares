@@ -1,4 +1,5 @@
 extends PanelContainer
+
 ## The colony pane (WP3.4, the owner's design 2A in notes/antares/ui-concepts.md): beside the
 ## system pane when one of the player's colonies is picked. From the `colony` query: the colony's
 ## name and population (morale and government are in the system pane's row), the income row, the build (its
@@ -18,6 +19,7 @@ extends PanelContainer
 ## beside the pane (colony_landscape.gd); before, it opened the original screen's landscape alone
 ## (`open_colony` with `landscape`). A building is sold with a click (`sell_building`, the game's
 ## question) and explained with a right click (the original's help text).
+const PointerCarry := preload("pointer_carry.gd")
 
 signal command(dict: Dictionary)
 signal closed
@@ -617,7 +619,7 @@ func _pick_up(cluster: Array, job: int) -> void:
 func _follow_pointer() -> void:
 	var view: Control = _carry.get("view")
 	if is_instance_valid(view):
-		view.global_position = get_global_mouse_position() + Vector2(10, 6)
+		view.global_position = get_global_mouse_position() + PointerCarry.offset(self)
 
 
 ## Puts carried colonists back where they were (nothing was sent).

@@ -1184,6 +1184,7 @@ namespace platform {
         video::s_palette_color g_pointer_palette[256];
         uint8_t g_pointer_images[k_pointer_entry_bytes - 1024];
         bool g_pointer_palette_set = false;
+        constexpr int32_t k_drawn_pointer_image = 0x13; // Clear_Mouse_Image / Draw_Bitmap_To_Mouse
 
         // Antares (WP3.1a): a hosting frontend draws the cursor itself; it gets the current image
         // (HD art when there is some) with each presented frame.
@@ -1219,7 +1220,12 @@ namespace platform {
                     {
                         std::lock_guard<std::mutex> lock(g_pointer_palette_mutex);
                         const size_t at = ((size_t)cursor_state.shape - 1) * k_cursor_pixel_count;
-                        if (g_pointer_palette_set && at + k_cursor_pixel_count <= sizeof(g_pointer_images)) {
+                        // Play-test item 25 (owner, 2026-11-30): image 0x13 is the game's scratch
+                        // pointer, drawn at run time (the colony screen's dragged colonists,
+                        // COLONY::Picture_To_Mouse), not a stock one: the stock image in its place
+                        // hid the colonists from the pointer. It keeps its own pixels and colours.
+                        const bool drawn = cursor_state.shape == k_drawn_pointer_image + 1;
+                        if (!drawn && g_pointer_palette_set && at + k_cursor_pixel_count <= sizeof(g_pointer_images)) {
                             memcpy(palette, g_pointer_palette, sizeof(palette));
                             memcpy(pixels, g_pointer_images + at, sizeof(pixels));
                         }

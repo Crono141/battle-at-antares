@@ -1,4 +1,5 @@
 extends "side_panel.gd"
+
 ## Race Relations (WP3.7, the owner's mockup "Native Races.png"): the legacy Races screen as a
 ## panel that flies out from the right, against the side tabs. The galaxy is not moved (owner).
 ## The other empires (up to 7) as one scrolling column of slots: the ruler's portrait in the
@@ -12,6 +13,7 @@ extends "side_panel.gd"
 ## armed and then done on the empire clicked: AUDIENCE (the native diplomacy window), REPORT
 ## (its report beside the panel), DECLARE WAR (carried out next turn, the game's question) and
 ## IGNORE / LISTEN.
+const PointerCarry := preload("pointer_carry.gd")
 
 signal command(dict: Dictionary)
 signal width_changed
@@ -460,7 +462,7 @@ func _pick_up(from: int, n: int) -> void:
 func _follow_pointer() -> void:
 	var view: Control = _carry.get("view")
 	if is_instance_valid(view):
-		view.global_position = get_global_mouse_position() + Vector2(10, 6)
+		view.global_position = get_global_mouse_position() + PointerCarry.offset(self)
 	var at := get_global_mouse_position()
 	for strip: Control in _strips:
 		if is_instance_valid(strip):
