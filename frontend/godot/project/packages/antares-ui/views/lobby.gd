@@ -810,6 +810,18 @@ func _draw() -> void:
 	_draw_frame(shown)
 
 
+## How far the metal border reaches into the picture at its right and bottom edges (zero without
+## the frame art).
+func frame_insets() -> Vector2:
+	if not _frame.has("corner_tl"):
+		return Vector2.ZERO
+	var info: Dictionary = _frame.get("info", {})
+	var s := picture_rect().size.y / float(info.get("source_height", 1920))
+	var right: Texture2D = _frame.get("edge_right")
+	var bottom: Texture2D = _frame.get("edge_bottom")
+	return Vector2(right.get_width() * s if right else 0.0, bottom.get_height() * s if bottom else 0.0)
+
+
 ## The metal border round the picture, from its pieces: corners as they are, edges stretched
 ## along their length, the bottom console unstretched in the middle.
 func _draw_frame(rect: Rect2) -> void:
@@ -900,9 +912,10 @@ func _layout() -> void:
 		_logo.size = Vector2(logo_w, logo_h)
 		_logo.position = Vector2(shown.position.x + shown.size.y * 0.09, shown.position.y + shown.size.y * 0.07)
 	_version.reset_size()
-	# The window's bottom right corner, a margin in (owner, 2026-11-27: it followed the panel).
-	var margin := maxf(10.0, size.y * 0.015)
-	_version.position = size - _version.size - Vector2(margin, margin)
+	# The picture's bottom right, just inside the metal border (owner, 2026-11-30: in the window's
+	# corner it sat on the border; 2026-11-27: it had followed the panel).
+	var margin := maxf(8.0, size.y * 0.01)
+	_version.position = shown.end - frame_insets() - _version.size - Vector2(margin, margin)
 	_credits.reset_size()
 	_credits.position = Vector2(shown.position.x + shown.size.y * 0.09, shown.end.y - shown.size.y * 0.12 - _credits.size.y)
 	_mods.reset_size()
