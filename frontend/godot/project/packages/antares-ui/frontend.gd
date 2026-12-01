@@ -9217,18 +9217,66 @@ func _smoke_combat_auto(shots: String) -> bool:
 	var waited := 0.0
 	var auto_on := false
 	var seen_battle := false
+	var battle_seen_at := 0.0
+	var early := "--auto-early" in OS.get_cmdline_user_args()
+	var early_delay := randf_range(0.0, 4.0)
+	var last_mark := ""
+	var last_change := 0.0
+	var in_battle := false
+	var battles := 0
+	var stale_end := "--stale-end" in OS.get_cmdline_user_args()
+	var injected := false
+	if OS.get_environment("ANTARES_SMOKE_AUTO_DELAY") != "":
+		early_delay = float(OS.get_environment("ANTARES_SMOKE_AUTO_DELAY"))
 	while waited < 880.0:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
 		var view: Control = _combat
+		if view != null and not view.visible and in_battle:
+			in_battle = false # a battle ended: the next one starts with AUTO off, as in the original
+			auto_on = false
 		if view != null and view.visible:
+			if not in_battle:
+				in_battle = true
+				battles += 1
+				battle_seen_at = waited
+				print("smoke: combat-auto: battle %d shown after %.1f s" % [battles, waited])
 			seen_battle = true
-			if not auto_on and view._my_turn():
+			# --auto-early (Reddit report 2026-12-01: Auto pressed as the battle opens, then nothing
+			# happened): pressed at a random moment in the first seconds, whoever's turn it is, as a
+			# player would; ANTARES_SMOKE_AUTO_DELAY fixes the moment (seconds after the battle shows).
+			# --stale-end (Reddit report 2026-12-01): the previous battle's last snapshot ("active":
+			# false) delivered after the new battle's first request, as the host's poll order allows
+			# (requests are handed over before snapshots in the same frame).
+			if stale_end and not injected and view._my_turn():
+				injected = true
+				var live: Dictionary = view.state.duplicate(true)
+				var request_before: int = view._request_id
+				_on_snapshot("combat", {"active": false})
+				_on_snapshot("combat", live)
+				print("smoke: combat-auto: stale end injected: request %d before, %d after, shown %s" % [request_before, view._request_id, view.visible])
+			var early_ok: bool = early and waited - battle_seen_at >= early_delay
+			if not auto_on and (early_ok or (not early and view._my_turn())):
+				print("smoke: combat-auto: pressing AUTO %.2f s into the battle, my turn %s, request %d" % [waited - battle_seen_at, view._my_turn(), view._request_id])
 				view._toggle_auto()
+				last_change = waited
 				view._move_speed = view.MOVE_SPEEDS.size() - 1 # the fastest, and x2: the test display is slow
 				view._set_speed_x2(true)
 				auto_on = true
 				print("smoke: combat-auto: AUTO on after %.1f s" % waited)
+			# Stuck: nothing changes for 30 s once AUTO is on (the report's hang).
+			var mark := "%d|%s|%s" % [view._request_id, str(view.state.get("ship", -1)), str(view.state).hash()]
+			if mark != last_mark:
+				last_mark = mark
+				last_change = waited
+			elif auto_on and waited - last_change > 30.0:
+				print("smoke: combat-auto: STUCK %.1f s after the last change: request %d, my turn %s, pending %s, override %d, auto %s, auto_mine %s, acting ship %s, animating %s, art hold %.1f, cam hold %.1f, waits capture %d" % [
+					waited - last_change, view._request_id, view._my_turn(), view._auto_pending_on, view._auto_override,
+					str(view.state.get("auto", "?")), str(view.state.get("auto_mine", "?")), str(view.state.get("ship", "?")),
+					str(view._animating), view._art_hold, view._cam_hold, view._animating_waits_capture])
+				if shots != "":
+					await host.shot(shots + "/combat-auto-stuck.png")
+				return false
 			continue
 		if seen_battle and native_screen == Screens.MAIN and not overlay.visible:
 			print("smoke: combat-auto: back on the galaxy after %.1f s" % waited)

@@ -281,6 +281,14 @@ func is_open() -> bool:
 ## The "combat" snapshot (and each request's scene_state): the battle after a step.
 func show_state(st: Dictionary) -> void:
 	if not bool(st.get("active", false)):
+		# A battle that still waits on this view (an order asked for, an effect playing) is running:
+		# this is the previous battle's last snapshot, handed over after the new battle's first
+		# request (the host passes requests before snapshots in a frame). Closing dropped the request,
+		# and the battle froze with every button dead (Reddit report 2026-12-01). The rules end a
+		# battle only once its requests are answered, so a real end never comes while one waits.
+		if _request_id >= 0 or not _animating.is_empty():
+			print("combat: ignored a stale battle end (request %d waiting, animating %s)" % [_request_id, not _animating.is_empty()])
+			return
 		close()
 		return
 	if not state.is_empty():
