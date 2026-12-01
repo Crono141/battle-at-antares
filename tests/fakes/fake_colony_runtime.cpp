@@ -167,7 +167,11 @@ namespace COLCALC {
 
     s_food_farmer_bonus food_farmer_bonus;
 
-    void __cdecl Pre_Import_Computing(s_colony*) {
+    // A Hydroponic Farm adds 2 food, so building_effects has a change to show.
+    void __cdecl Pre_Import_Computing(s_colony* colony) {
+        if (colony->buildings[BUILDING_HYDROPONIC_FARM] != 0) {
+            colony->production[ECON_FOOD] += 2;
+        }
     }
 
     void __cdecl Colony_Pop_Grows(s_colony*) {

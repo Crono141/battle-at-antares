@@ -891,13 +891,35 @@ func _show_turns(result: Dictionary) -> void:
 	_cost_label.set_meta("industry", int(result.get("industry", -1)))
 	if is_instance_valid(_turns_label):
 		_turns_label.text = str(int(result.turns))
+		var row := _turns_label.get_parent() as Control
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.tooltip_text = _turns_text(result)
 	if _names.has(_cost_item):
 		_names[_cost_item]["turns"] = int(result.turns)
+
+
+## The build time's tooltip: what the turns come from, as Turns_If_Built_Next works them out.
+func _turns_text(result: Dictionary) -> String:
+	if result.get("bought", false):
+		return "Bought: done next turn"
+	var cost := int(result.cost)
+	var put_in := mini(int(result.get("put_in", 0)), cost)
+	var net := int(result.get("net_industry", 0))
+	var turns := int(result.turns)
+	var title := "Never if built next: the colony makes no net industry" if net <= 0 and cost > put_in \
+			else "%d turn%s if built next" % [turns, "" if turns == 1 else "s"]
+	var rows: Array = [{"value": _thousands(cost), "label": "Cost"}]
+	if put_in > 0:
+		rows.append({"value": "-" + _thousands(put_in), "label": "Production already put in"})
+	rows.append({"total": true, "value": _thousands(cost - put_in), "label": "Still to go"})
+	rows.append({"value": str(net), "label": "Net industry a turn"})
+	return preload("colony_pane.gd").breakdown_text({"title": title, "rows": rows})
 
 
 ## The detail box's effect rows, and their item.
 var _effects_box: VBoxContainer
 var _effects_item := -1
+var _effects_name := ""
 
 const EFFECT_GOOD := Color(0.45, 0.9, 0.45)
 const EFFECT_BAD := Color(1.0, 0.4, 0.35)
@@ -935,12 +957,15 @@ func _show_effects(result: Dictionary) -> void:
 		if outcome.has("climate"):
 			var prefix := "Climate" if outcomes.size() == 1 else ("One of:  " if i == 0 else "Or:  ")
 			rows.add_child(_effect_text("%s  %s → %s" % [prefix, outcome.climate_before_name, outcome.climate_name], null))
+		var with_item := _effects_name
+		if outcomes.size() > 1 and outcome.has("climate"):
+			with_item += " (%s)" % outcome.climate_name
 		for e in outcome.get("effects", []):
-			rows.add_child(_effect_row(e))
+			rows.add_child(_effect_row(e, with_item))
 	_effects_box.visible = true
 
 
-func _effect_row(e: Dictionary) -> HBoxContainer:
+func _effect_row(e: Dictionary, with_item: String) -> HBoxContainer:
 	var key := String(e.key)
 	var before := int(e.before)
 	var after := int(e.after)
@@ -956,6 +981,13 @@ func _effect_row(e: Dictionary) -> HBoxContainer:
 	span.theme_type_variation = &"Dim"
 	row.add_child(span)
 	_scroll_gap(row)
+	# The tooltip: the colony's breakdown with the item, down to the figure shown, and the figure now.
+	var rows: Array = e.get("breakdown", {}).get("rows", []).duplicate(true)
+	if not rows.is_empty():
+		rows[-1]["label"] = "%s  (now %s%s)" % [rows[-1]["label"], fmt % before, pct]
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.tooltip_text = preload("colony_pane.gd").breakdown_text(
+			{"title": "%s with %s" % [EFFECT_NAMES.get(key, key.capitalize()), with_item], "rows": rows})
 	return row
 
 
@@ -1012,6 +1044,7 @@ func _show_detail(item: Dictionary) -> void:
 	_cost_item = -1
 	_effects_box = null
 	_effects_item = -1
+	_effects_name = String(item.get("name", ""))
 	for child in detail.get_children():
 		detail.remove_child(child)
 		child.queue_free()

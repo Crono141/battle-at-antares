@@ -1227,6 +1227,11 @@ namespace antares::commands::internal {
             out.Int("cost", COLCALC::Colony_Product_Cost(&MOX::colony[c], (int16_t)id));
             out.Int("turns", Turns_If_Built_Next(c, (int16_t)id));
             out.Int("industry", MOX::colony[c].production[ECON_INDUSTRY]);
+            // What the turns come from, for the build time's tooltip.
+            const s_colony& colony = MOX::colony[c];
+            out.Bool("bought", id == colony.producing[0] && colony.bought_outright != 0);
+            out.Int("put_in", colony.production_spent);
+            out.Int("net_industry", (int32_t)colony.production[ECON_INDUSTRY] - (int32_t)(uint8_t)colony.maintenance[ECON_INDUSTRY]);
         }
 
         // A colony's numbers that a building can change, as the colony calculation gives them.
@@ -1238,6 +1243,9 @@ namespace antares::commands::internal {
             int64_t research;
             int64_t morale; // percent
             int64_t income; // after building upkeep
+            int64_t eaten; // food the colonists eat
+            int64_t industry_used; // industry Cybernetic and Android colonists use
+            int64_t upkeep; // BC the buildings cost
         };
 
         s_colony_numbers Colony_Numbers(int16_t c) {
@@ -1254,6 +1262,9 @@ namespace antares::commands::internal {
             n.research = colony->production[ECON_RESEARCH];
             n.income = (int64_t)colony->production[ECON_BC] - (uint8_t)colony->maintenance[ECON_BC];
             n.morale = (int64_t)(int8_t)colony->morale * 5;
+            n.eaten = (uint8_t)colony->maintenance[ECON_FOOD];
+            n.industry_used = (uint8_t)colony->maintenance[ECON_INDUSTRY];
+            n.upkeep = (uint8_t)colony->maintenance[ECON_BC];
             return n;
         }
 
@@ -1284,7 +1295,28 @@ namespace antares::commands::internal {
             }
         }
 
-        void Add_Effect(s_out& list, const char* key, int64_t before, int64_t after) {
+        // An effect's breakdown with the item: the legacy right-click text, then what the colony
+        // takes off its total (when anything) and the net figure left.
+        struct s_effect_breakdown {
+            std::string text;
+            const char* less_label = nullptr;
+            int64_t less = 0;
+            const char* net_label = nullptr;
+            int64_t net = 0;
+        };
+
+        // The legacy breakdowns of the colony as it is now (the calculators rewrite it; it is put
+        // back after each).
+        std::string Breakdown_Text(int16_t c, void (*calculate)(s_colony*, STRBUILD::s_builder*)) {
+            const s_colony computed = MOX::colony[c];
+            char buffer[3000] = {};
+            STRBUILD::s_builder builder = STRBUILD::Init(buffer, sizeof(buffer));
+            calculate(&MOX::colony[c], &builder);
+            MOX::colony[c] = computed;
+            return buffer;
+        }
+
+        void Add_Effect(s_out& list, const char* key, int64_t before, int64_t after, const s_effect_breakdown* breakdown = nullptr) {
             if (before == after) {
                 return;
             }
@@ -1292,6 +1324,24 @@ namespace antares::commands::internal {
             e.Str("key", key);
             e.Int("before", before);
             e.Int("after", after);
+            if (breakdown == nullptr || breakdown->text.empty()) {
+                return;
+            }
+            s_out rows = e.Add_Object("breakdown").Add_List("rows");
+            Breakdown_Rows(breakdown->text.c_str(), rows);
+            if (breakdown->less != 0) {
+                char value[32];
+                s_out less = rows.Append_Object();
+                less.Bool("total", false);
+                snprintf(value, sizeof(value), "%+lld", (long long)-breakdown->less);
+                less.Str("value", value);
+                less.Str("label", breakdown->less_label);
+                s_out net = rows.Append_Object();
+                net.Bool("total", true);
+                snprintf(value, sizeof(value), "%+lld", (long long)breakdown->net);
+                net.Str("value", value);
+                net.Str("label", breakdown->net_label);
+            }
         }
 
         // What a building, or Trade Goods or Housing in place of what's building now, would change at a colony, worked out by the colony calculation on the
@@ -1347,6 +1397,12 @@ namespace antares::commands::internal {
                     MOX::colony[c].buildings[id] = 1;
                 }
                 const s_colony_numbers after = Colony_Numbers(c);
+                const s_effect_breakdown food{Breakdown_Text(c, COLCALC::Colony_Food_Production), "Eaten by colonists", after.eaten, "Net food", after.food};
+                const s_effect_breakdown industry{Breakdown_Text(c, COLCALC::Colony_Industry_Production),
+                    "Used by Cybernetic and Android colonists", after.industry_used, "Net industry", after.industry};
+                const s_effect_breakdown research{Breakdown_Text(c, COLCALC::Colony_Research_Production)};
+                const s_effect_breakdown income{Breakdown_Text(c, COLCALC::Colony_BC_Production), "Building upkeep", after.upkeep, "Net income", after.income};
+                const s_effect_breakdown morale{Breakdown_Text(c, COLCALC::Colony_Morale)};
                 MOX::colony[c] = saved_colony;
                 MOX::planet[p] = saved_planet;
 
@@ -1358,13 +1414,13 @@ namespace antares::commands::internal {
                     outcome.Str("climate_name", Utf8(MOX::planet_climate_string[climate], 40));
                 }
                 s_out effects = outcome.Add_List("effects");
-                Add_Effect(effects, "morale", before.morale, after.morale);
+                Add_Effect(effects, "morale", before.morale, after.morale, &morale);
                 Add_Effect(effects, "max_population", before.max_population, after.max_population);
                 Add_Effect(effects, "growth", before.growth, after.growth);
-                Add_Effect(effects, "food", before.food, after.food);
-                Add_Effect(effects, "industry", before.industry, after.industry);
-                Add_Effect(effects, "research", before.research, after.research);
-                Add_Effect(effects, "income", before.income, after.income);
+                Add_Effect(effects, "food", before.food, after.food, &food);
+                Add_Effect(effects, "industry", before.industry, after.industry, &industry);
+                Add_Effect(effects, "research", before.research, after.research, &research);
+                Add_Effect(effects, "income", before.income, after.income, &income);
             }
             // The "before" pass recomputed the colony in place too.
             MOX::colony[c] = saved_colony;
