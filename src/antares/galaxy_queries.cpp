@@ -868,6 +868,9 @@ namespace antares::commands::internal {
             out.Int("app", (uint8_t)player.current_research_application); // stored in a signed byte
             out.Int("accumulated", player.research_accumulated);
             out.Bool("creative", player.traits[TRAIT_CREATIVE] == 1);
+            // v2 (mod audit 0.9): the areas' fields ahead can be browsed (research_area), as the
+            // change-research screen's area buttons do; a mod's rule can hide them (treeless).
+            out.Bool("browse", TECH::allow_future_technology_browsing);
             char none[80] = {};
             JIM::Get_Text_Message("billtext.lbx", 62, none, sizeof(none)); // "no applications left"
             s_out areas = out.Add_List("areas");
@@ -892,6 +895,63 @@ namespace antares::commands::internal {
                 }
                 if (choice.apps.empty()) {
                     item.Str("none", Utf8(none, sizeof(none)));
+                }
+            }
+        }
+
+        // One area's fields still to come, as the change-research screen's area button lists them
+        // (TECH::Get_Group_List): the field being researched, those on offer and those further on,
+        // each with the applications the player can get from it. Researched fields aren't listed.
+        // Refused when the rules hide the tree (interface allow_future_technology_browsing).
+        void Query_Research_Area(int16_t, const s_args& args, s_out& out) {
+            if (!Have_Game(out)) {
+                return;
+            }
+            if (!TECH::allow_future_technology_browsing) {
+                out.Fail("refused", "the rules hide the technology tree");
+                return;
+            }
+            int64_t group = 0;
+            if (!args.Int("group", &group) || group < 1 || group > 8) {
+                out.Fail("bad_args", "group: 1-8, a research area's group");
+                return;
+            }
+            const s_player& player = MOX::player[MOX::PLAYER_NUM];
+            s_out fields = out.Add_List("fields");
+            for (int16_t field = (int8_t)MOX::first_field_in_group[group]; field != 0; field = TECHDATA::technology_fields[field].next_field_id) {
+                uint8_t status = player.tech_fields[field];
+                if ((uint8_t)player.current_research_field == field) {
+                    status = 4;
+                } else if (field >= TECH_FIELD_BIOLOGY && player.hyper_advanced_tech[field - TECH_FIELD_BIOLOGY] > 20) {
+                    status = 3;
+                }
+                if (status == 3) {
+                    continue;
+                }
+                std::vector<std::pair<int16_t, uint8_t>> apps;
+                for (const int16_t app : TECHDATA::technology_fields[field].tech) {
+                    if (app > 0 && app < TECH_APP_COUNT && player.tech_applications[app] >= 1) {
+                        apps.emplace_back(app, player.tech_applications[app]);
+                        if (status == 0 && player.tech_applications[app] == TECH_RESEARCH_STATUS_RESEARCHED) {
+                            status = 1;
+                        }
+                    }
+                }
+                if (status == 0 || apps.empty()) {
+                    continue;
+                }
+                s_out item = fields.Append_Object();
+                item.Int("field", field);
+                item.Str("name", Utf8(TECH::Technology_Fields_Name(field), 62));
+                item.Str("state", status == 4 ? "researching" : status == 2 ? "available" : "later");
+                item.Int("cost", COLCALC::Player_Research_Cost(const_cast<s_player*>(&player), field));
+                s_out list = item.Add_List("apps");
+                for (const auto& [app, app_status] : apps) {
+                    s_out a = list.Append_Object();
+                    a.Int("app", app);
+                    a.Str("name", Utf8(TECH::Technology_Applications_Name(app, MOX::PLAYER_NUM), 64));
+                    a.Bool("known", app_status == TECH_RESEARCH_STATUS_RESEARCHED);
+                    a.Str("description", Application_Help(app));
                 }
             }
         }
@@ -1405,7 +1465,8 @@ namespace antares::commands::internal {
         table->push_back({"potential_colony", e_kind::query, ANY_SCREEN, 2, "planet: planet id", Query_Potential_Colony});
         table->push_back({"options", e_kind::query, ANY_SCREEN, 2, "", Query_Options});
         table->push_back({"set_volume", e_kind::command, ANY_SCREEN, 0, "music, sound: 0-100", Set_Volume});
-        table->push_back({"research", e_kind::query, ANY_SCREEN, 1, "", Query_Research});
+        table->push_back({"research", e_kind::query, ANY_SCREEN, 2, "", Query_Research});
+        table->push_back({"research_area", e_kind::query, ANY_SCREEN, 1, "group: a research area's group (1-8)", Query_Research_Area});
         table->push_back({"choose_research", e_kind::command, galaxy, 0, "field, app: a research choice", Choose_Research});
         table->push_back({"view", e_kind::query, ANY_SCREEN, 1, "", Query_View});
     }

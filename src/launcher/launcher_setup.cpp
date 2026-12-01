@@ -725,6 +725,11 @@ namespace launcher {
                     } else {
                         const bool room = setup_.free_bytes == 0 || setup_.free_bytes >= check.bytes;
                         Check_Row_(room, false, "Room on disk", "Copying needs " + Megabytes_(check.bytes) + (setup_.free_bytes != 0 ? "; " + Megabytes_(setup_.free_bytes) + " free." : "."));
+                        if (Folder_Available_()) {
+                            // Owner 2026-12-01 (a Reddit request): choose where before anything lands there.
+                            Check_Row_(true, false, "Kept in", Folder_Current_() + " (with your saves, settings and HD art)");
+                            if (Link_("Keep them somewhere else...")) Open_Folder_Window();
+                        }
                     }
                 }
                 left_label = "Back";

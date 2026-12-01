@@ -198,6 +198,9 @@ namespace launcher {
                         if (ids.empty()) {
                             ImGui::TextColored(COLOUR_DIM, "none");
                         } else {
+                            // Saves list highest priority first; shown in load order, as the
+                            // Packages tab (the last one wins).
+                            std::reverse(ids.begin(), ids.end());
                             ImGui::TextUnformatted(Join_(ids).c_str());
                         }
                     }
@@ -328,6 +331,7 @@ namespace launcher {
         } else if (needs.empty()) {
             ImGui::TextColored(COLOUR_DIM, "It needs no packages: the original rules.");
         } else {
+            std::reverse(needs.begin(), needs.end()); // load order, as the Packages tab
             Draw_Save_Needs_(needs, problem.empty());
             for (const config::s_mod_requirement& required : needs) recorded.push_back(required.id);
         }

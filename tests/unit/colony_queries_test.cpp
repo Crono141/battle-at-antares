@@ -275,6 +275,26 @@ DOCTEST_TEST_CASE("build_options lists what CHANGE offers; build_commit replays 
     DOCTEST_CHECK(COLONY::colony_handle == -7);
 }
 
+DOCTEST_TEST_CASE("build_commit keeps a bought front item first, as the popup does") {
+    Set_Up_();
+    c_colonies_[0].producing[0] = BUILDING_STAR_BASE;
+    c_colonies_[0].producing[1] = COLONY_PRODUCTION_REPEAT;
+    c_colonies_[0].producing[2] = 22;
+    c_colonies_[0].producing[3] = 23;
+    c_colonies_[0].bought_outright = 100;
+    TEST_COLONY::build_calls.clear();
+    const std::string commit = Run_("{\"verb\":\"build_commit\",\"colony\":0,\"edits\":["
+                                    "{\"move\":[2,0]},{\"move\":[0,3]},{\"move\":[2,1]},{\"move\":[3,2]}]}");
+    DOCTEST_CHECK(Has_(commit, "\"applied\":1"));
+    DOCTEST_CHECK(TEST_COLONY::build_calls == std::vector<std::string>{"move 3 2", "commit quiet"});
+    DOCTEST_CHECK(+c_colonies_[0].producing[0] == BUILDING_STAR_BASE);
+    // Not bought: the same move to the front goes through.
+    c_colonies_[0].bought_outright = 0;
+    TEST_COLONY::build_calls.clear();
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"build_commit\",\"colony\":0,\"edits\":[{\"move\":[2,0]}]}"), "\"applied\":1"));
+    DOCTEST_CHECK(TEST_COLONY::build_calls == std::vector<std::string>{"move 2 0", "commit quiet"});
+}
+
 DOCTEST_TEST_CASE("REFIT lists the warships in orbit and their designs; a refit edit queues the ship (WP3.4b)") {
     Set_Up_();
     s_ship_data* ships = c_ships_;
@@ -312,6 +332,13 @@ DOCTEST_TEST_CASE("REFIT lists the warships in orbit and their designs; a refit 
     DOCTEST_CHECK(+c_colonies_[0].producing[1] == COLBLDG::Colony_Production_From_Ship_Index(3));
     DOCTEST_CHECK(ships[3].status == 4);
     DOCTEST_CHECK(std::string(ships[3].d.name) == "New Guard");
+    // The queued ship is described from its own record: no option has its id.
+    options = Run_("{\"verb\":\"query\",\"what\":\"build_options\",\"colony\":0}");
+    const std::string queue = options.substr(options.find("\"queue\":["));
+    DOCTEST_CHECK(Has_(queue, "New Guard"));
+    // (The part names come from a table an earlier test case loads: not checked, so the case
+    // also passes on its own.)
+    DOCTEST_CHECK(Has_(queue, "\"cost\":250,\"turns\":11,\"hull\":\"Cruiser\""));
     // A refit taken off again in the same commit puts the ship back (the popup would scrap it).
     ships[3].status = 0;
     snprintf(ships[3].d.name, sizeof(ships[3].d.name), "Old Guard");

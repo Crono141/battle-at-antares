@@ -235,6 +235,10 @@ namespace antares::commands::internal {
                 return;
             }
             const int16_t owner = (int16_t)who;
+            if (owner != MOX::PLAYER_NUM && DIP_SCRN::noreport != 0) {
+                out.Fail("refused", "the rules hide other empires' reports (diplomacy noreport)");
+                return;
+            }
             out.Int("player", owner);
             const s_player& player = MOX::player[owner];
             out.Str("title", Billtext("billtext.lbx", 6));
@@ -293,6 +297,10 @@ namespace antares::commands::internal {
             int64_t who = -1;
             if (!args.Int("player", &who) || who < 0 || who >= MOX::NUM_PLAYERS || who == MOX::PLAYER_NUM) {
                 out.Fail("bad_args", "player: another player's id");
+                return;
+            }
+            if (DIP_SCRN::noreport != 0) { // the Races screen has no REPORT then (racescrn.cpp)
+                out.Fail("refused", "the rules hide other empires' reports (diplomacy noreport)");
                 return;
             }
             const int16_t p = (int16_t)who;

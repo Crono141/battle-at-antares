@@ -184,7 +184,8 @@ namespace antares::native {
     bool Warning(const char* text);
     // fields::Get_List_Field: `list` holds items of `item_size` bytes up to an empty one; `flags`
     // (may be null) marks enabled items. *answer is the item, or -1; *selected follows it.
-    bool Choose(const char* title, const char* list, int32_t item_size, const uint8_t* flags, int8_t* selected, int16_t* answer);
+    // `helps` (may be null): each item's tech application, whose help text a right click shows.
+    bool Choose(const char* title, const char* list, int32_t item_size, const uint8_t* flags, int8_t* selected, int16_t* answer, const int16_t* helps = nullptr);
 
     // The legacy popups that draw their own window (WP3.4, owner 2026-11-13: leader level, leader
     // for hire, turn summary, bombing...): a "popup" request whose "popup" field names it and whose

@@ -8,9 +8,10 @@
 // Launcher profiles (WP5.1, D23) are ordinary config files, data/profiles/<name>.cfg, that the
 // game reads with -config. The launcher manages only the `enable <id>;` lines; every other line
 // (includes, settings, comments) is kept as written. A managed line holds one enable statement,
-// optionally followed by a comment; the first enable is the highest priority.
+// optionally followed by a comment; packages load in file order and the last enable has the
+// highest priority (Redone 845cf6a5).
 namespace antares::profile {
-    /** The packages enabled by managed lines, in file order (highest priority first). */
+    /** The packages enabled by managed lines, in file order (load order: the last has the highest priority). */
     std::vector<std::string> Enabled_Packages(const std::string& text);
 
     /** `text` with its managed enable lines replaced by one line per id, in order. The new lines go

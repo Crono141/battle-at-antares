@@ -29,6 +29,8 @@ signal transported(count: int)
 signal change_build(colony_id: int, bought: bool)
 ## VIEW COLONY (owner, 2026-11-20): the frontend shows or hides the colony's landscape beside it.
 signal landscape_toggled(colony_id: int)
+## A building was sold: the build list offers it again.
+signal building_sold(colony_id: int)
 ## A colony shown (opened, or another one): the landscape follows, or opens by itself on wide screens.
 signal colony_shown(colony_id: int)
 
@@ -60,6 +62,12 @@ const HELP_BUY := 498
 var art: Node
 var colony := {}
 var colony_id := -1
+## The colony whose BUY waits for its open build list's OK (-1: none; set_buy_locked).
+var buy_locked := -1
+var _buy_button: Button
+var _buy_tip := ""
+var _buy_off := false
+const BUY_WAITS := "Press OK on the build list first: its first item has changed"
 var _tween: Tween
 ## The output rows (bc, food, industry, research) and their legacy right-click breakdowns
 ## (`colony_breakdowns`), shown as the rows' tooltips.
@@ -347,6 +355,21 @@ func _short_icon(sprite: int) -> Control:
 	return holder
 
 
+## BUY pays for the colony's first item in the game: while its open build list shows another first,
+## BUY waits for the list's OK.
+func set_buy_locked(colony: int) -> void:
+	buy_locked = colony
+	_apply_buy_lock()
+
+
+func _apply_buy_lock() -> void:
+	if not is_instance_valid(_buy_button):
+		return
+	var locked := buy_locked >= 0 and buy_locked == colony_id
+	_buy_button.disabled = _buy_off or locked
+	_buy_button.tooltip_text = BUY_WAITS if locked else _buy_tip
+
+
 func _build_box(build: Dictionary) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -410,6 +433,10 @@ func _build_box(build: Dictionary) -> Control:
 			buy.disabled = true
 			buy.tooltip_text = "Not enough BC: %s in the treasury" % _thousands(int(build.treasury))
 	buy.pressed.connect(func(): command.emit({"verb": "buy", "colony": colony_id, "_reply_to": "_after_command"}))
+	_buy_button = buy
+	_buy_tip = buy.tooltip_text
+	_buy_off = buy.disabled
+	_apply_buy_lock()
 	buttons.add_child(buy)
 	_help_on(buy, HELP_BUY)
 	var change := Button.new()
@@ -537,7 +564,7 @@ func _buildings_list() -> Control:
 				accept_event()
 			elif mb.button_index == MOUSE_BUTTON_LEFT and sellable:
 				# Sold for half its cost: the game asks first (and keeps its once-a-turn rule).
-				command.emit({"verb": "sell_building", "colony": colony_id, "building": building, "_reply_to": "_after_command"})
+				command.emit({"verb": "sell_building", "colony": colony_id, "building": building, "_reply_to": "_after_sale"})
 				accept_event())
 		v.add_child(row)
 	if colony.buildings.is_empty():
@@ -849,6 +876,12 @@ func _after_transport(result: Dictionary) -> void:
 ## After a move or a purchase: the colony again (the game recalculated it).
 func _after_command(_result: Dictionary) -> void:
 	refresh()
+
+
+func _after_sale(result: Dictionary) -> void:
+	refresh()
+	if result.get("sold", false):
+		building_sold.emit(colony_id)
 
 
 func _sprite(lbx: String, entry: int, min_size: Vector2, tip: String) -> TextureRect:

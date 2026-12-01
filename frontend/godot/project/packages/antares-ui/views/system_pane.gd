@@ -16,6 +16,8 @@ signal planet_selected(planet_id: int)
 signal colony_chosen(colony_id: int)
 ## The menu's RELOCATE NEW SHIPS: the frontend picks the target on the whole map.
 signal relocate_requested(star_id: int)
+## A governor hired, assigned or released here (an open Leaders panel shows it).
+signal leaders_changed
 
 const SLIDE_TIME := 0.3
 ## COLSYSDI.LBX: the colony screen's planet pictures (COLSYSDI::Planet_Anims).
@@ -271,6 +273,7 @@ func _leader_row(leader: Dictionary, is_governor: bool) -> Control:
 ## A governor assigned or released: the flyout closes and the pane shows the system again.
 func governor_changed(_result: Dictionary) -> void:
 	close_leaders()
+	leaders_changed.emit()
 	command.emit({"verb": "query", "what": "system", "star": star, "_reply_to": "refresh_system"})
 
 

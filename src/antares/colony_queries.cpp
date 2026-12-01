@@ -1120,6 +1120,11 @@ namespace antares::commands::internal {
             if (COLBLDG::Colony_Production_Is_Building(id)) {
                 item.Int("upkeep", TECHDATA::buildings[id].maintenance);
             }
+            if (COLBLDG::Colony_Production_Is_Queued_Ship(id)) {
+                // A ship in the queue is a ship record of its own, its design copied into it.
+                Design_Parts(MOX::ship[COLBLDG::Colony_Production_Ship_Index(id)].d, item);
+                return;
+            }
             if (!COLBLDG::Colony_Production_Is_Ship_Design(id)) {
                 return;
             }
@@ -1284,6 +1289,11 @@ namespace antares::commands::internal {
                     break;
                 }
                 s_out q = queue.Append_Object();
+                if (COLBLDG::Colony_Production_Is_Queued_Ship(id)) {
+                    // No option has its id (the options offer the design): its own details.
+                    Build_Item(c, id, q);
+                    continue;
+                }
                 q.Int("id", id);
                 q.Str("name", Item_Name(MOX::colony[c], id));
                 if (id != COLONY_PRODUCTION_REPEAT) {
@@ -1361,10 +1371,17 @@ namespace antares::commands::internal {
                     } else if (yyjson_is_arr(move) && yyjson_arr_size(move) == 2) {
                         const int64_t from = yyjson_get_int(yyjson_arr_get(move, 0));
                         const int64_t to = yyjson_get_int(yyjson_arr_get(move, 1));
-                        if (from >= 0 && from < 7 && to >= 0 && to < 7 && from != to) {
-                            COLBLDG::Insert_Before_Queue_Slot((int16_t)from, (int16_t)to);
-                            COLBLDG::Defragment_Queue();
+                        if (from < 0 || from >= 7 || to < 0 || to >= 7 || from == to) {
+                            continue;
                         }
+                        // A bought front item stays first, as the popup keeps it: nothing moves
+                        // from or ahead of it, nor between it and its repeat.
+                        if (MOX::colony[c].bought_outright != 0 &&
+                            (from == 0 || to == 0 || (to == 1 && COLBLDG::current_item[1] == COLONY_PRODUCTION_REPEAT))) {
+                            continue;
+                        }
+                        COLBLDG::Insert_Before_Queue_Slot((int16_t)from, (int16_t)to);
+                        COLBLDG::Defragment_Queue();
                     } else {
                         continue;
                     }

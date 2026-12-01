@@ -1490,7 +1490,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         config::Initialize_Effective_Config(&effective);
         DOCTEST_CHECK_FALSE(config::Load_Config_File("late.cfg", "base_game", &effective, &diagnostic));
         DOCTEST_CHECK(diagnostic.message ==
-            "package requires Battle at Antares '>=9.0.0' but this is 0.9.0");
+            "package requires Battle at Antares '>=9.0.0' but this is 0.9.2");
 
         config::Initialize_Effective_Config(&effective);
         DOCTEST_CHECK_FALSE(config::Load_Config_File("other.cfg", "base_game", &effective, &diagnostic));
@@ -3029,6 +3029,38 @@ DOCTEST_TEST_SUITE("configuration include loader") {
             saved_with_art, &config::saved_config_snapshot, &snapshot_state, &diagnostic));
         DOCTEST_CHECK(vfs::File_Exists("hd/sprite.txt") == 0);
         DOCTEST_CHECK(Read_Vfs_Text_("stream.txt") == "music");
+    }
+
+    DOCTEST_TEST_CASE("antares: a loaded save keeps the configuration's load order for art-only packages") {
+        // Owner 2026-11-30: the launcher's list is the load order and a later package wins, pictures
+        // included; a save records only the rules package, and the art pack must not fall to the
+        // lowest priority when it is restored.
+        for (const bool art_last : {true, false}) {
+            s_config_test_directory files;
+            files.Write("antares.cfg", art_last ? "enable rules;\nenable art;\n" : "enable art;\nenable rules;\n");
+            files.Write(fs::path("data") / "mods" / "art" / "mod.json5", Manifest_("art"));
+            files.Write(fs::path("data") / "mods" / "art" / "config" / "main.cfg", "");
+            files.Write(fs::path("data") / "mods" / "art" / "data" / "art" / "shared.txt", "art");
+            files.Write(fs::path("data") / "mods" / "rules" / "mod.json5", Manifest_("rules"));
+            files.Write(fs::path("data") / "mods" / "rules" / "config" / "main.cfg", "");
+            files.Write(fs::path("data") / "mods" / "rules" / "data" / "art" / "shared.txt", "rules");
+            files.Write(fs::path("data") / "mods" / "rules" / "data" / "rules.txt", "rules"); // not art-only
+            files.Initialize_Vfs();
+            Set_Native_Defaults_();
+            config::s_effective_config effective;
+            config::s_cfg_diagnostic diagnostic;
+            bool loaded = false;
+            DOCTEST_REQUIRE(config::Load_Startup_Config("antares.cfg", "base_game", &effective, &loaded, &diagnostic));
+            DOCTEST_CHECK(Read_Vfs_Text_("art/shared.txt") == (art_last ? "art" : "rules"));
+
+            config::s_config_state snapshot_state;
+            DOCTEST_REQUIRE(config::Initialize_Defaults(&snapshot_state));
+            const std::vector<config::s_mod_requirement> saved_mods = {{"rules", "1.0.0"}};
+            DOCTEST_REQUIRE(config::Reapply_Config_Snapshot(saved_mods, &config::saved_config_snapshot, &snapshot_state, &diagnostic));
+            const std::string order = art_last ? "art enabled last" : "art enabled first";
+            DOCTEST_INFO(order);
+            DOCTEST_CHECK(Read_Vfs_Text_("art/shared.txt") == (art_last ? "art" : "rules"));
+        }
     }
 
     DOCTEST_TEST_CASE("antares: saves listing the retired hd_textures pack load without it") {

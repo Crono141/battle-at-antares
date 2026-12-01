@@ -60,6 +60,10 @@ const BAD_COLOR := Color(1.0, 0.4, 0.35)
 
 var art: Node
 var colonies: Array = [] # the `colonies` query's rows, in the shown order
+## The colony whose BUY waits for its open build list's OK (-1: none; set_buy_locked).
+var buy_locked := -1
+var _buy_buttons := {} # colony -> its row's BUY
+const BUY_WAITS := "Press OK on the build list first: its first item has changed"
 var empire := {}
 var sort_key := "name"
 var sort_descending := false
@@ -331,6 +335,7 @@ func _show_rows() -> void:
 	_rows.clear()
 	_job_cells.clear()
 	_name_cells.clear()
+	_buy_buttons.clear()
 	for c: Dictionary in colonies:
 		rows_box.add_child(_row(c))
 	if colonies.is_empty():
@@ -539,7 +544,26 @@ func _buy_button(c: Dictionary) -> Control:
 	b.pressed.connect(func():
 		if _carry.is_empty():
 			command.emit({"verb": "buy", "colony": int(c.colony), "_reply_to": "_after_command"}))
+	b.set_meta("tip", b.tooltip_text)
+	b.set_meta("off", b.disabled)
+	_buy_buttons[int(c.colony)] = b
+	_apply_buy_lock(int(c.colony), b)
 	return b
+
+
+## BUY pays for the colony's first item in the game: while its open build list shows another first,
+## that colony's BUY waits for the list's OK.
+func set_buy_locked(colony: int) -> void:
+	buy_locked = colony
+	for id: int in _buy_buttons:
+		if is_instance_valid(_buy_buttons[id]):
+			_apply_buy_lock(id, _buy_buttons[id])
+
+
+func _apply_buy_lock(colony: int, b: Button) -> void:
+	var locked := buy_locked >= 0 and buy_locked == colony
+	b.disabled = bool(b.get_meta("off", false)) or locked
+	b.tooltip_text = BUY_WAITS if locked else String(b.get_meta("tip", ""))
 
 
 # ---- The info column ----

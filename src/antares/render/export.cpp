@@ -26,6 +26,12 @@ namespace render {
         if (!asset->loaded) {
             Load_Asset(asset, reinterpret_cast<const uint8_t*>(loaded_entry));
         }
+        // The same rule as the original screens' draws (stamps.cpp): a mod's own picture loaded
+        // after the art wins over it (mod audit 0.9: Basic's planet icons under the HD pack).
+        const auto registered = registrations.find(loaded_entry);
+        if (registered != registrations.end() && registered->second.asset == index && !registered->second.art_applies) {
+            return false;
+        }
         const int32_t count = loaded_entry->frame_count > 0 ? loaded_entry->frame_count : 1;
         if (asset->frames == nullptr || asset->frame_count <= 0) {
             return false;

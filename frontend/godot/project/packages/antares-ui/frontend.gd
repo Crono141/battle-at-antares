@@ -1294,8 +1294,17 @@ func _view(scene_name: String) -> Control:
 			view.change_build.connect(_open_build_pane)
 		if view.has_signal("landscape_toggled"):
 			view.landscape_toggled.connect(_toggle_landscape)
+			view.building_sold.connect(func(id: int):
+				var build: Control = _views.get("build_pane")
+				if build != null and build.colony_id == id:
+					build.refresh_choices())
 		if view.has_signal("colony_shown"):
 			view.colony_shown.connect(_on_colony_shown)
+		if view.has_signal("designs_changed"):
+			view.designs_changed.connect(func():
+				var build: Control = _views.get("build_pane")
+				if build != null:
+					build.refresh_choices()) # an open build list shows the new designs
 		if view.has_signal("committed"):
 			view.committed.connect(func(): _view("colony_pane").refresh())
 		if view.has_signal("colony_chosen"):
@@ -1325,6 +1334,11 @@ func _view(scene_name: String) -> Control:
 			view.settle_requested.connect(func(star_id: int): _open_system(star_id))
 		if view.has_signal("relocate_requested"):
 			view.relocate_requested.connect(_start_relocation_pick)
+		if view.has_signal("leaders_changed"):
+			view.leaders_changed.connect(func():
+				var leaders_view: Control = _views.get("leaders_panel")
+				if leaders_view != null and leaders_view.visible:
+					leaders_view.refresh()) # an open Leaders panel shows the new governor
 		native_layer.add_child(view)
 		_raise_chrome() # the bar, the pockets, the tabs and the frame stay over every view
 		_views[scene_name] = view
@@ -1338,6 +1352,8 @@ func _view(scene_name: String) -> Control:
 			view.show_scale(ui_scale, max_ui_scale(), MIN_UI_SCALE, is_ui_scale_automatic())
 		if scene_name == "build_pane": # the colony's landscape moves aside for it, and back
 			view.visibility_changed.connect(func(): _place_landscape.call_deferred())
+			view.visibility_changed.connect(_update_buy_lock)
+			view.list_changed.connect(_update_buy_lock)
 		if scene_name in ["galaxy_bar", "map_controls"]: # the frame's joints follow their pockets
 			view.item_rect_changed.connect(_frame_view.queue_redraw)
 			view.visibility_changed.connect(_frame_view.queue_redraw)
@@ -1388,6 +1404,11 @@ func _on_view_command(dict: Dictionary, view: Control) -> void:
 				then.call(result))
 		return
 	var colony_change: bool = String(dict.get("verb", "")) in COLONY_CHANGES
+	var bought_colony := int(dict.get("colony", -1)) if String(dict.get("verb", "")) == "buy" else -1
+	var after_change := func(result: Dictionary):
+		_refresh_open_side_panels(result)
+		if bought_colony >= 0:
+			_build_list_follows_buy(bought_colony, result)
 	if dict.has("_reply_to"):
 		var method: String = dict["_reply_to"]
 		dict.erase("_reply_to")
@@ -1395,14 +1416,35 @@ func _on_view_command(dict: Dictionary, view: Control) -> void:
 		_send(dict, (func(result: Dictionary):
 			reply.call(result)
 			if colony_change:
-				_refresh_open_side_panels(result)) if colony_change else reply)
+				after_change.call(result)) if colony_change else reply)
 	elif colony_change:
-		_send(dict, _refresh_open_side_panels)
+		_send(dict, after_change)
 	else:
 		_send(dict)
 
 
 const COLONY_CHANGES := ["move_colonist", "set_occupation", "build_commit", "buy", "sell_building", "send_colonists"]
+
+
+## A purchase, or its taking back, for the colony whose build list is open: the list keeps a bought
+## first item first, as the game does.
+func _build_list_follows_buy(colony_id: int, result: Dictionary) -> void:
+	var build: Control = _views.get("build_pane")
+	if build != null and build.visible and int(build.colony_id) == colony_id and result.get("ok", false) and result.has("bought"):
+		build.set_bought(bool(result.bought))
+
+
+## BUY pays for a colony's first item in the game: while the open build list shows another first
+## (its edits not sent yet), that colony's BUY waits for the list's OK.
+func _update_buy_lock() -> void:
+	var build: Control = _views.get("build_pane")
+	var locked := -1
+	if build != null and build.visible and build.front_changed():
+		locked = int(build.colony_id)
+	for view_name: String in ["colony_pane", "colonies_panel"]:
+		var shown: Control = _views.get(view_name)
+		if shown != null:
+			shown.set_buy_locked(locked)
 
 
 ## The Colonies and Planets panels, when open, ask for their figures again.
@@ -2178,6 +2220,10 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 			if result.get("ok", false) and galaxy.system_star >= 0 and int(result.get("star", -1)) == galaxy.system_star:
 				galaxy.show_system(galaxy.system_star, result)
 				galaxy.redraw()
+				# Its pane too: changes made elsewhere while it stays open.
+				var system_view: Control = _views.get("system_pane")
+				if system_view != null and system_view.visible and int(system_view.star) == galaxy.system_star:
+					system_view.refresh_system(result)
 		"empire":
 			_view("galaxy_bar").show_empire(result)
 			var colony_view: Control = _views.get("colony_pane")
@@ -5336,6 +5382,17 @@ func _smoke_native() -> void:
 		await host.smoke_fail("never reached the native galaxy")
 		return
 	print("smoke: native galaxy after %.1f s, frontend %s, packs %s" % [(Time.get_ticks_msec() - t0) / 1000.0, host.frontend_id, host.loaded_packs])
+	if "--art-probe" in OS.get_cmdline_user_args():
+		# A loaded save's art order (mod audit 0.9): the same probe as the new-game smoke's.
+		for pic in [["COLSYSDI.LBX", 11], ["NEWGAME.LBX", 18]]:
+			art.sprite(pic[0], pic[1])
+		await get_tree().create_timer(3.0).timeout
+		for pic in [["COLSYSDI.LBX", 11], ["NEWGAME.LBX", 18]]:
+			var pic_tex: Texture2D = art.texture(pic[0], pic[1])
+			print("smoke: art %s#%d: %s" % [pic[0], pic[1], pic_tex.get_size() if pic_tex else "none"])
+		game.request_game_quit()
+		print("smoke: asked the game to quit")
+		return
 	# The loaded save's message comes over the native galaxy a moment after it opens.
 	for i in 30:
 		await get_tree().create_timer(0.1).timeout
@@ -9736,10 +9793,19 @@ func _smoke_title_cold(shots: String) -> bool:
 ## clicks), then the first turn's home star naming must come as a native "text" question over the
 ## native galaxy, not the legacy one (owner, 2026-11-12); the typed name lands on the star.
 func _smoke_new_game(shots: String) -> void:
-	await get_tree().create_timer(12.0).timeout # the main menu after -skip-intro
-	for step in [[Vector2(527, 229), 4.0], [Vector2(470, 400), 6.0], [Vector2(410, 352), 4.0]]:
-		await host.click_game(step[0])
-		await get_tree().create_timer(step[1]).timeout
+	# The native title menu and New Game (0.9): the clicks on the legacy menu no longer apply.
+	if not await _wait_screen(Screens.MAIN_MENU, 60.0):
+		await host.smoke_fail("new game: no title menu")
+		return
+	await get_tree().create_timer(1.0).timeout
+	_send({"verb": "menu_choose", "item": "new"}, func(_r: Dictionary): pass)
+	if not await _wait_screen(Screens.NEW_GAME, 30.0):
+		await host.smoke_fail("new game: no New Game screen")
+		return
+	await get_tree().create_timer(1.0).timeout
+	var created := {}
+	_send({"verb": "create_game", "race": 0, "color": 0, "leader": "Smoke"}, func(r: Dictionary): created["r"] = r)
+	print("smoke: new game created through create_game (the profile's packages)")
 	# The ruler's name (a native "text" question over the new game screen: accepted as offered),
 	# the banner (Return), then the home star's name over the native galaxy.
 	var dialog: Control = null
@@ -9801,6 +9867,27 @@ func _smoke_new_game(shots: String) -> void:
 	await get_tree().create_timer(0.3).timeout
 	if shots != "":
 		await host.shot(shots + "/native-research-hover.png")
+	# Browsing an area's fields ahead (mod audit 0.9): the area's name opens them, unless the
+	# rules hide the tree (Hidden Tech Tree: interface allow_future_technology_browsing false).
+	var area_name: Label = null
+	for l in research.areas_box.find_children("*", "Label", true, false):
+		if (l as Label).theme_type_variation == &"Section":
+			area_name = l
+			break
+	var browse_text := ""
+	if research._browse and area_name:
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		area_name.gui_input.emit(press)
+		await get_tree().create_timer(1.0).timeout
+		if is_instance_valid(research._info_popup):
+			for l in research._info_popup.find_children("*", "Label", true, false):
+				browse_text += (l as Label).text + " | "
+		if shots != "":
+			await host.shot(shots + "/native-research-browse.png")
+		preload("views/info_popup.gd").close_current()
+	print("smoke: research browse offered %s, %s: %s" % [research._browse, area_name.text if area_name else "-", browse_text.replace("\n", " / ").left(300)])
 	# A real click on a give-all field's second application (owner, 2026-11-13: while the button
 	# was held the arrow fell back to one, and picking left the drop-down open).
 	for branch in research.areas_box.find_children("*", "Control", true, false):
@@ -9823,6 +9910,32 @@ func _smoke_new_game(shots: String) -> void:
 		print("smoke: research picked: drop-down still shown %s" % (research.visible and not research._closing))
 		break
 	research.close()
+	var races_answer: Dictionary = await _query("races")
+	var report_answer: Dictionary = await _query_args({"what": "race_report", "player": 1 if int(races_answer.get("player", 0)) != 1 else 2})
+	print("smoke: races report offered %s, race_report answer: %s" % [races_answer.get("report", "-"), JSON.stringify(report_answer).left(120)])
+	# The home system's planet icons (mod audit 0.9): a rules mod's own pictures (Basic's tiny
+	# planets) win over the HD pack's when the mod loads after it.
+	var colony_rows: Array = (await _query("colonies")).get("colonies", [])
+	if not colony_rows.is_empty():
+		_open_system(int(colony_rows[0].get("star", -1)), false)
+		await get_tree().create_timer(2.5).timeout
+		print("smoke: home system pane opened (star %d)" % int(colony_rows[0].get("star", -1)))
+		if shots != "":
+			await host.shot(shots + "/native-home-system.png")
+	# A rules mod's replaced pictures (Basic: the tiny Toxic planet, the 6-players picture) against
+	# the HD pack's (mod audit 0.9): the later-loaded package's version shows; 1x is the mod's.
+	for pic in [["COLSYSDI.LBX", 11], ["NEWGAME.LBX", 18]]:
+		art.sprite(pic[0], pic[1])
+	await get_tree().create_timer(3.0).timeout
+	for pic in [["COLSYSDI.LBX", 11], ["NEWGAME.LBX", 18]]:
+		var pic_tex: Texture2D = art.texture(pic[0], pic[1])
+		print("smoke: art %s#%d: %s" % [pic[0], pic[1], pic_tex.get_size() if pic_tex else "none"])
+		if pic_tex and shots != "":
+			pic_tex.get_image().save_png("%s/art-%s-%d.png" % [shots, pic[0], pic[1]])
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--save-slot="):
+			var saved: Dictionary = await _command({"verb": "save_game", "slot": int(arg.substr(12)), "description": "art order"})
+			print("smoke: saved the new game in slot %s: %s" % [arg.substr(12), saved.get("ok", false)])
 	# Ship designs pre-warp (owner, 2026-11-13): the flyout shows none until the build list
 	# would; their art in the player's colour, not red.
 	var designs: Dictionary = await _query("designs")
@@ -10956,18 +11069,66 @@ func _smoke_combat_auto(shots: String) -> bool:
 	var waited := 0.0
 	var auto_on := false
 	var seen_battle := false
+	var battle_seen_at := 0.0
+	var early := "--auto-early" in OS.get_cmdline_user_args()
+	var early_delay := randf_range(0.0, 4.0)
+	var last_mark := ""
+	var last_change := 0.0
+	var in_battle := false
+	var battles := 0
+	var stale_end := "--stale-end" in OS.get_cmdline_user_args()
+	var injected := false
+	if OS.get_environment("ANTARES_SMOKE_AUTO_DELAY") != "":
+		early_delay = float(OS.get_environment("ANTARES_SMOKE_AUTO_DELAY"))
 	while waited < 880.0:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
 		var view: Control = _combat
+		if view != null and not view.visible and in_battle:
+			in_battle = false # a battle ended: the next one starts with AUTO off, as in the original
+			auto_on = false
 		if view != null and view.visible:
+			if not in_battle:
+				in_battle = true
+				battles += 1
+				battle_seen_at = waited
+				print("smoke: combat-auto: battle %d shown after %.1f s" % [battles, waited])
 			seen_battle = true
-			if not auto_on and view._my_turn():
+			# --auto-early (Reddit report 2026-12-01: Auto pressed as the battle opens, then nothing
+			# happened): pressed at a random moment in the first seconds, whoever's turn it is, as a
+			# player would; ANTARES_SMOKE_AUTO_DELAY fixes the moment (seconds after the battle shows).
+			# --stale-end (Reddit report 2026-12-01): the previous battle's last snapshot ("active":
+			# false) delivered after the new battle's first request, as the host's poll order allows
+			# (requests are handed over before snapshots in the same frame).
+			if stale_end and not injected and view._my_turn():
+				injected = true
+				var live: Dictionary = view.state.duplicate(true)
+				var request_before: int = view._request_id
+				_on_snapshot("combat", {"active": false})
+				_on_snapshot("combat", live)
+				print("smoke: combat-auto: stale end injected: request %d before, %d after, shown %s" % [request_before, view._request_id, view.visible])
+			var early_ok: bool = early and waited - battle_seen_at >= early_delay
+			if not auto_on and (early_ok or (not early and view._my_turn())):
+				print("smoke: combat-auto: pressing AUTO %.2f s into the battle, my turn %s, request %d" % [waited - battle_seen_at, view._my_turn(), view._request_id])
 				view._toggle_auto()
+				last_change = waited
 				view._move_speed = view.MOVE_SPEEDS.size() - 1 # the fastest, and x2: the test display is slow
 				view._set_speed_x2(true)
 				auto_on = true
 				print("smoke: combat-auto: AUTO on after %.1f s" % waited)
+			# Stuck: nothing changes for 30 s once AUTO is on (the report's hang).
+			var mark := "%d|%s|%s" % [view._request_id, str(view.state.get("ship", -1)), str(view.state).hash()]
+			if mark != last_mark:
+				last_mark = mark
+				last_change = waited
+			elif auto_on and waited - last_change > 30.0:
+				print("smoke: combat-auto: STUCK %.1f s after the last change: request %d, my turn %s, pending %s, override %d, auto %s, auto_mine %s, acting ship %s, animating %s, art hold %.1f, cam hold %.1f, waits capture %d" % [
+					waited - last_change, view._request_id, view._my_turn(), view._auto_pending_on, view._auto_override,
+					str(view.state.get("auto", "?")), str(view.state.get("auto_mine", "?")), str(view.state.get("ship", "?")),
+					str(view._animating), view._art_hold, view._cam_hold, view._animating_waits_capture])
+				if shots != "":
+					await host.shot(shots + "/combat-auto-stuck.png")
+				return false
 			continue
 		if seen_battle and native_screen == Screens.MAIN and not overlay.visible:
 			print("smoke: combat-auto: back on the galaxy after %.1f s" % waited)
@@ -11130,6 +11291,18 @@ func _smoke_combat(shots: String) -> bool:
 		print("smoke: no native battle (combat view %s)" % [view != null and view.visible])
 		return false
 	await get_tree().create_timer(1.5).timeout # art arrives, ships ease in
+	# Scanning under the rules (mod audit 0.9: combat disable_scan, ICE and VDC-GM3): SCAN greyed
+	# and other empires' ships without scan data.
+	var with_scan := 0
+	var ship_count := 0
+	for ship: Dictionary in view.state.get("ships", []):
+		ship_count += 1
+		with_scan += 1 if ship.has("scan") else 0
+	print("smoke: combat scan: can_scan %s, menu '%s', %d of %d ships with scan data" % [view.state.get("can_scan", "-"), view._menu_reason("scan"), with_scan, ship_count])
+	var scan_was = view.state.get("can_scan", true)
+	view.state["can_scan"] = false
+	print("smoke: combat scan off (state flipped): menu '%s'" % view._menu_reason("scan"))
+	view.state["can_scan"] = scan_was
 	# The colony's structure through the battle (owner 2026-11-24: its bar filled again each time it
 	# reached zero, even with every defence gone): it only goes down, and is empty with none left.
 	var planet_trace: Array = []

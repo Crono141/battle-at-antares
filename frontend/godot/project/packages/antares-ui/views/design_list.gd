@@ -6,6 +6,8 @@ extends PanelContainer
 
 signal command(dict: Dictionary)
 signal closed
+## AUTO DESIGN changed the designs (an open build list asks for its choices again).
+signal designs_changed
 
 const SLIDE_TIME := 0.25
 const PICTURE_SIZE := Vector2(96, 64)
@@ -54,7 +56,9 @@ func auto_design() -> void:
 	command.emit({"verb": "auto_design", "_reply_to": "_after_auto_design"})
 
 
-func _after_auto_design(_result: Dictionary) -> void:
+func _after_auto_design(result: Dictionary) -> void:
+	if result.get("ok", false):
+		designs_changed.emit()
 	open()
 
 

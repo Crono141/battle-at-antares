@@ -14,6 +14,10 @@ namespace MOX {
     char* treaty_labels[7] = {};
 } // namespace MOX
 
+namespace DIP_SCRN {
+    uint8_t noreport = 0; // diplomacy noreport: the races query's REPORT flag
+} // namespace DIP_SCRN
+
 namespace BILL {
     int16_t __cdecl Get_My_Spy_Number(int16_t p) {
         return (int16_t)(MOX::player[MOX::PLAYER_NUM].spies[p] & 0x3F);

@@ -12,6 +12,8 @@ namespace vfs_detail {
 }
 
 namespace {
+    uint32_t g_mount_generation = 0; // changes whenever the mounted packages do (Mount_Generation)
+
     s_vfs_file* With_Source_(s_vfs_file* file, vfs_detail::e_vfs_source_kind kind, size_t layer = 0) {
         if (file != nullptr) {
             file->source_kind = kind;
@@ -50,6 +52,38 @@ namespace vfs {
         return sources;
     }
 
+    int32_t File_Load_Position(const s_vfs_file* file) {
+        if (file == nullptr) return -1;
+        switch (file->source_kind) {
+        case vfs_detail::VFS_SOURCE_PACKAGE:
+            return (int32_t)(vfs_detail::g_vfs_state.package_layers.size() - file->source_layer);
+        case vfs_detail::VFS_SOURCE_OVERRIDE:
+        case vfs_detail::VFS_SOURCE_USER_CONFIG:
+            return INT32_MAX;
+        default:
+            return 0;
+        }
+    }
+
+    int32_t Load_Position(const char* path) {
+        s_vfs_file* file = vfs::fopen(path, "rb");
+        const int32_t position = File_Load_Position(file);
+        if (file != nullptr) vfs::fclose(file);
+        return position;
+    }
+
+    uint32_t Mount_Generation() {
+        return g_mount_generation;
+    }
+
+    int32_t Package_Load_Position(const std::string& package_id) {
+        const auto& layers = vfs_detail::g_vfs_state.package_layers;
+        for (size_t layer = 0; layer < layers.size(); ++layer) {
+            if (layers[layer].package_id == package_id) return (int32_t)(layers.size() - layer);
+        }
+        return -1;
+    }
+
     int8_t Init(const char* base_path) {
         char clean_base_path[vfs_detail::VFS_MAX_PATH];
 
@@ -75,6 +109,7 @@ namespace vfs {
             Discard_Mount_Transaction(vfs_detail::g_vfs_staged_transaction);
         }
         vfs_detail::Close_Package_Layers_(&vfs_detail::g_vfs_state.package_layers);
+        ++g_mount_generation;
         vfs_detail::Close_Zip_Archives_();
         vfs_detail::g_vfs_state.initialized = false;
         vfs_detail::g_vfs_state.base_path[0] = '\0';
@@ -333,6 +368,7 @@ namespace vfs {
             return false;
         }
         transaction->layers.swap(vfs_detail::g_vfs_state.package_layers);
+        ++g_mount_generation;
         transaction->commit_in_progress = true;
         return true;
     }
@@ -341,6 +377,7 @@ namespace vfs {
         s_vfs_mount_transaction* transaction) {
         if (Can_Commit_Mount_Transaction(transaction)) {
             transaction->layers.swap(vfs_detail::g_vfs_state.package_layers);
+            ++g_mount_generation;
             transaction->commit_in_progress = false;
         }
     }

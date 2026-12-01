@@ -121,6 +121,7 @@ namespace launcher {
         Update_Stop_();
         News_Stop_();
         Gog_Stop_();
+        if (folder_.worker.joinable()) folder_.worker.join(); // a folder move finishes (stopping half way would leave two copies)
         Save_Settings_();
         if (game_ != nullptr) {
             SDL_DestroyProcess(game_); // the game keeps running
@@ -580,6 +581,7 @@ namespace launcher {
         ImGui::Begin("Launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
         if (setup_.active) { // the setup wizard has the whole window (WP5.11)
             Draw_Setup_();
+            Draw_Folder_Window_();
             ImGui::End();
             return !quit_;
         }
@@ -670,6 +672,7 @@ namespace launcher {
         Draw_Toggle_Popup_();
         Draw_Exit_Popup_();
         Draw_Hd_Window_();
+        Draw_Folder_Window_();
         Draw_News_();
         ImGui::End();
         return !quit_;
@@ -711,6 +714,11 @@ namespace launcher {
         if (ImGui::Button("Game files")) Open_Setup();
         ImGui::SameLine();
         if (ImGui::Button("HD art")) hd_.window = true;
+        if (Folder_Available_()) {
+            ImGui::SameLine();
+            if (ImGui::Button("Folder")) Open_Folder_Window();
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Where your saves, settings, HD art and game files are kept: %s", Folder_Current_().c_str());
+        }
         ImGui::SameLine();
         if (ImGui::Button("Rescan")) {
             const std::string current = profiles_[profile_index_].vfs_path;
@@ -815,7 +823,8 @@ namespace launcher {
     }
 
     void c_launcher::Draw_Mods_Table_(float height) {
-        // Rows: the profile's packages in priority order, then the rest by id.
+        // Rows: the profile's packages in load order (file order: the last loaded wins, Redone
+        // 845cf6a5), then the rest by id.
         std::vector<std::string> rows = enabled_;
         for (const antares::s_package_info& package : packages_) {
             if (std::find(enabled_.begin(), enabled_.end(), package.id) == enabled_.end()) {
@@ -941,9 +950,10 @@ namespace launcher {
             ImGui::Spacing();
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextColored(COLOUR_DIM,
-                "Tick a package to enable it in this profile. Packages higher in the list have "
-                "priority: their files and settings win over those below. Drag a name or use the "
-                "arrows to change the order.");
+                "Tick a package to enable it in this profile. Packages load from the top of the "
+                "list down, and a later package wins over an earlier one: where two change the "
+                "same file, setting or picture, the lower one's version is used. Drag a name or "
+                "use the arrows to change the order.");
             ImGui::PopTextWrapPos();
             return;
         }
@@ -1035,7 +1045,9 @@ namespace launcher {
             if (check_.package_order.empty()) {
                 ImGui::TextUnformatted("The game will start with no packages: the original 1.31 rules (with bug fixes) and art.");
             } else {
-                ImGui::Text("The game will load, highest priority first: %s", Join_(check_.package_order).c_str());
+                // package_order is highest priority first, so the last loaded comes first.
+                const std::vector<std::string> load_order(check_.package_order.rbegin(), check_.package_order.rend());
+                ImGui::Text("The game will load, in order (later ones win): %s", Join_(load_order).c_str());
                 std::vector<std::string> added;
                 for (const std::string& id : check_.package_order) {
                     if (std::find(enabled_.begin(), enabled_.end(), id) == enabled_.end()) added.push_back(id);
