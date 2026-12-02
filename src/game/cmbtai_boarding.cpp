@@ -124,11 +124,13 @@ namespace CMBTAI {
                 }
             }
 
-            if (MOX::net_flag != 0) {
-                if ((action_type == 1 || action_type == 2) && (MOX::PLAYER_NUM != MOX::net_destination)) {
-                    COMBAT1::Send_Tactical_Combat_Message(MOX::net_destination, TACTICAL_NET_MSG_BOARDING_ACTION, target_idx, marines_to_send, action_type);
-                }
-            }
+            // Play-test item 47 (2026-12-01, a network battle stuck after two boardings on Auto): this
+            // runs inside an auto ship turn, which the opponent replays in full from its
+            // TACTICAL_NET_MSG_AUTO_TURN (combat1.cpp: Do_Auto_Ship_Turn on both sides, this boarding
+            // included). The BOARDING_ACTION the original also sent here was never awaited: it waited
+            // in the opponent's one-message slot and was taken as the next ship's action, a second
+            // boarding and a reseeded generator, and the two sides parted at the next barrier. A
+            // boarding ordered by hand still sends it (combat1_boarding.cpp): there it is the action.
 
             if (action_type == 1 /* RAID */) {
                 CMBTFIR2::Set_Boarded_Flag(attacker_idx);

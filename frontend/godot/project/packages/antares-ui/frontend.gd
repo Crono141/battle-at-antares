@@ -328,6 +328,16 @@ func _net_wait_holding() -> bool:
 
 ## Each time the classic view comes up, which screen it is, in the log: the play-tests list what is
 ## still classic (item 30).
+## The classic view on its way (item 38): shown by _process once the classic screen polls for input
+## or keeps drawing for LEGACY_GRACE, never for frames passing on to a native view.
+func _arm_legacy() -> void:
+	_legacy_after_frame = int(game.get_stats().frames)
+	_legacy_armed_polls = int(game.get_stats().get("input_polls", 0))
+	_legacy_waited = 0.0
+	var held_frame: Image = game.get_frame_image()
+	_stale_frame = held_frame.get_data() if held_frame != null else PackedByteArray()
+
+
 func _log_legacy_shown(why: String) -> void:
 	# In the game log too (item 38: the owner's play-tests list what is still classic).
 	var line := "classic view shown (%s): game screen %d" % [why, int(game.get_stats().get("game_screen", -1))]
@@ -521,6 +531,14 @@ func _on_native_screen(screen: int) -> void:
 					v.turn_arrived()
 				else:
 					v.close()
+	# Play-test item 48 (owner, 2026-12-01): a session lost mid-battle (a disconnect answered No)
+	# leaves the battle by an exception, so its end never comes; the battle view stayed over the
+	# title. A title or lobby screen ends whatever battle is still shown.
+	if screen in LOBBY_SCREENS:
+		if _combat != null and _combat.visible:
+			print("frontend: a battle still shown at screen %d: closed (the session ended)" % screen)
+			_combat.close()
+		_hide_battle_loading()
 	var in_galaxy := screen == Screens.MAIN or (screen != Screens.LEGACY and _galaxy_behind)
 	# Play-test item 38 (owner, 2026-11-30: one frame of the classic screen on a run turn): a
 	# change to a classic screen no longer shows the classic view at once. One already up stays;
@@ -530,11 +548,7 @@ func _on_native_screen(screen: int) -> void:
 	var keep_galaxy := false
 	if want_legacy and not legacy.visible:
 		keep_galaxy = galaxy.visible
-		_legacy_after_frame = int(game.get_stats().frames)
-		_legacy_armed_polls = int(game.get_stats().get("input_polls", 0))
-		_legacy_waited = 0.0
-		var held_frame: Image = game.get_frame_image()
-		_stale_frame = held_frame.get_data() if held_frame != null else PackedByteArray()
+		_arm_legacy()
 	elif not want_legacy:
 		legacy.visible = false
 	galaxy.visible = in_galaxy or keep_galaxy
@@ -2081,8 +2095,11 @@ func _on_view_closed(scene_name: String) -> void:
 		_net_setup_backdrop(false)
 	if scene_name == "chat_panel":
 		_update_chat_button()
-	if scene_name in ["net_wait", "net_setup"] and native_screen == Screens.LEGACY and not _in_battle():
-		legacy.show()
+	if scene_name in ["net_wait", "net_setup"] and native_screen == Screens.LEGACY and not _in_battle() and not legacy.visible:
+		# Play-test item 43 (owner, 2026-12-01: the classic galaxy for a moment as first contact
+		# appeared): not at once, but as item 38 has it, once the classic screen waits for the player;
+		# a scene or question that follows (the first-contact greeting) takes over first.
+		_arm_legacy()
 	if scene_name == "system_pane":
 		galaxy._log("system pane closed: keep camera %s, colonies return %s" % [_keep_camera, _colonies_return])
 		_panel_star = -1 # first: the colony pane's closing doesn't re-frame a closing system
