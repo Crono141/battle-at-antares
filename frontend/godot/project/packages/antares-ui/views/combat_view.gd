@@ -2581,6 +2581,71 @@ func _arc_name(arc: int) -> String:
 ## The acting ship's weapons as chips: lit while they can still fire this turn, dim once fired or
 ## switched off; with an enemy under the pointer, the ones that can hit it light up in fire colour
 ## (the legacy weapon list's lit lines). A click cycles ready, held, off.
+## A weapon's modifications (WEAPON_MOD_* ids, the state's "mods"): Heavy Mount and Point Defense
+## as a prefix on its name, the others as short tags after it, as the 1.50 community patch shows
+## them (owner 2026-12-02); the Scan lists them in full, as the original's.
+const MOD_TAGS := {3: "AP", 4: "CO", 5: "NR", 6: "SP", 7: "AF", 8: "EN", 9: "MV", 10: "EC", 11: "HA", 12: "FS",
+	13: "EG", 14: "OV"}
+const MOD_HEAVY := 1
+const MOD_POINT_DEFENSE := 2
+
+
+func _mod_ids(weapon: Dictionary) -> Array:
+	return (weapon.get("mods", []) as Array).map(func(m: Dictionary) -> int: return int(m.get("id", 0)))
+
+
+## The name with its mount: "Heavy Fusion Beam", "PD Mass Driver".
+func _weapon_title(weapon: Dictionary) -> String:
+	var ids := _mod_ids(weapon)
+	var prefix := "Heavy " if ids.has(MOD_HEAVY) else ("PD " if ids.has(MOD_POINT_DEFENSE) else "")
+	return prefix + String(weapon.get("name", ""))
+
+
+## The other modifications as tags: "AP SP".
+func _weapon_tags(weapon: Dictionary) -> String:
+	var tags: Array = []
+	for id: int in _mod_ids(weapon):
+		if MOD_TAGS.has(id):
+			tags.append(MOD_TAGS[id])
+	return " ".join(tags)
+
+
+## Every modification by name, as the original's Scan column: "Heavy Mount, Armor Piercing", or "None".
+func _weapon_mods_text(weapon: Dictionary) -> String:
+	var names: Array = (weapon.get("mods", []) as Array).map(func(m: Dictionary) -> String: return String(m.get("name", "")))
+	return ", ".join(names) if not names.is_empty() else "None"
+
+
+## The hover text for a weapon: its full name, damage and modifications.
+func _weapon_tip(weapon: Dictionary) -> String:
+	var lines := [_weapon_title(weapon)]
+	var low := int(weapon.get("damage_min", 0))
+	var high := int(weapon.get("damage_max", 0))
+	if high > 0:
+		lines.append("Damage %d–%d" % [low, high] if high != low else "Damage %d" % high)
+	lines.append("Modifications: " + _weapon_mods_text(weapon))
+	return "\n".join(lines)
+
+
+## A weapon's name with its tags after it, dimmer, for the compact weapon tables.
+func _weapon_name_row(weapon: Dictionary, count: int, font_size: int, color: Color) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var name := _label("%d × %s" % [count, _weapon_title(weapon)], font_size, color)
+	name.clip_text = true
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.size_flags_stretch_ratio = 3.0
+	box.add_child(name)
+	var tags := _weapon_tags(weapon)
+	if tags != "":
+		var t := _label(tags, maxi(font_size - 2, 9), DIM)
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		box.add_child(t)
+	return box
+
+
 func _refresh_strip() -> void:
 	_refresh_bridge()
 	_refresh_console()
@@ -2617,7 +2682,8 @@ func _refresh_strip() -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		chip.add_child(v)
-		v.add_child(_label("%d × %s" % [count, String(weapon.get("name", ""))], 11))
+		v.add_child(_weapon_name_row(weapon, count, 11, TEXT))
+		chip.tooltip_text = _weapon_tip(weapon) + "\n\nClick: ready, held (skips the next volley), off"
 		var info := _weapon_status(weapon, targeted, lit)
 		var status := String(info[0])
 		var line := _arc_name(int(weapon.get("arc", 0))) + " · " + status
@@ -3198,9 +3264,16 @@ func _show_scan(index: int) -> void:
 		var n := _label("%d×" % count, 0, AMBER)
 		n.custom_minimum_size.x = 34
 		line.add_child(n)
-		var name := _label(String(weapon.get("name", "")), 0, SYSTEMS_COLOR if count == 0 else TEXT)
+		var name := _label(_weapon_title(weapon), 0, SYSTEMS_COLOR if count == 0 else TEXT)
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(name)
+		# The original's modifications column, every one by name.
+		var mods := _label(_weapon_mods_text(weapon), 12, DIM)
+		mods.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		mods.custom_minimum_size.x = 200
+		mods.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		line.add_child(mods)
+		row.tooltip_text = _weapon_tip(weapon)
 		var ammo := int(weapon.get("ammo", 0))
 		var detail := "" # the arc is the glyph's (owner 2026-11-22)
 		if ammo > 0 and ammo < 99:
@@ -4547,10 +4620,8 @@ func _refresh_bridge() -> void:
 		glyph.custom_minimum_size = Vector2(20, 20)
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(glyph)
-		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 12, SYSTEMS_COLOR if count == 0 else TEXT)
-		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name.clip_text = true
-		line.add_child(name)
+		line.add_child(_weapon_name_row(weapon, count, 12, SYSTEMS_COLOR if count == 0 else TEXT))
+		row.tooltip_text = _weapon_tip(weapon) + "\n\nClick: ready, held (skips the next volley), off"
 		line.add_child(_label(String(info[0]), 11, FIRE if lit else (SYSTEMS_COLOR if count == 0 else DIM)))
 		if bool(info[1]):
 			row.modulate = Color(1, 1, 1, 0.5)
@@ -4934,10 +5005,10 @@ func _refresh_console() -> void:
 		fire.mouse_filter = Control.MOUSE_FILTER_PASS # the wheel still scrolls the table
 		Themes.glowing(fire)
 		line.add_child(fire)
-		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
-		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name.clip_text = true
-		line.add_child(name)
+		var name_row := _weapon_name_row(weapon, count, 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
+		name_row.tooltip_text = _weapon_tip(weapon)
+		name_row.mouse_filter = Control.MOUSE_FILTER_PASS
+		line.add_child(name_row)
 		var glyph := preload("arc_glyph.gd").new()
 		glyph.arc = _arc_glyph_index(int(weapon.get("arc", 0)))
 		glyph.custom_minimum_size = Vector2(28, 20)
