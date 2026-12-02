@@ -193,6 +193,9 @@ var _frame_overlay: Control
 var _wait_button: Button
 var _done_button: Button
 var _end_button: Button
+var _retreat_button: Button
+var _board_button: Button
+var _scan_button: Button
 var _card: PanelContainer
 var _card_title: Label
 var _card_box: VBoxContainer
@@ -1253,7 +1256,12 @@ func _fraction(pool: Dictionary) -> float:
 # ---- The order ring ----
 
 func _menu_reason(item: String) -> String:
-	var ship := _ship(_menu_ship)
+	return _order_reason(item, _menu_ship)
+
+
+## Why a ship can't take this order now ("" when it can): the ring's greyed items and the buttons'.
+func _order_reason(item: String, index: int) -> String:
+	var ship := _ship(index)
 	match item:
 		"wait":
 			return "" if bool(state.get("can_wait", true)) else "Not in this wait stage"
@@ -1379,6 +1387,42 @@ func _close_menu() -> void:
 	_menu_ship = -1
 	_menu_hover = -1
 	_menu_confirm = ""
+
+
+const ORDER_TIPS := {"retreat": "This ship leaves the battle", "board": "Marines board an enemy ship: then click the ship",
+	"scan": "Look at a ship's systems and weapons: then click the ship"}
+const ORDER_KEYS := {"retreat": "R", "board": "B", "scan": "S"}
+
+
+## Retreat, Board and Scan from their buttons and keys, for the acting ship. Board and Scan wait for
+## the ship to be clicked; pressed again, they cancel.
+func _give_order(item: String) -> void:
+	if item == "scan":
+		if _scan_mode:
+			_scan_mode = false
+			_show_toast("Scan cancelled")
+		else:
+			_board_mode = false
+			_arm_scan()
+		return
+	var acting := int(state.get("ship", -1))
+	if not _my_turn() or not _mine(_ship(acting)):
+		return
+	var reason := _order_reason(item, acting)
+	if reason != "":
+		_show_toast(reason)
+		return
+	_close_menu()
+	if item == "board":
+		if _board_mode:
+			_board_mode = false
+			_show_toast("Boarding cancelled")
+		else:
+			_scan_mode = false
+			_board_mode = true
+			_show_toast("Click the enemy ship to board")
+		return
+	_act({"action": item})
 
 
 func _menu_pick(i: int) -> void:
@@ -1690,11 +1734,9 @@ func _input(event: InputEvent) -> void:
 			_scan_mode = false
 			_hide_scan()
 		KEY_S:
-			if _scan_mode:
-				_scan_mode = false
-				_show_toast("Scan cancelled")
-			else:
-				_arm_scan()
+			_give_order("scan")
+		KEY_B:
+			_give_order("board")
 		KEY_W:
 			_act({"action": "wait"})
 		KEY_H:
@@ -1706,7 +1748,7 @@ func _input(event: InputEvent) -> void:
 		KEY_A:
 			_toggle_auto()
 		KEY_R:
-			_act({"action": "retreat"})
+			_give_order("retreat")
 		KEY_SPACE, KEY_C:
 			var ship := _ship(int(state.get("ship", -1)))
 			if _alive(ship):
@@ -1829,12 +1871,18 @@ func _label(text: String, font_size := 0, color := TEXT) -> Label:
 	return l
 
 
-## The theme's button, its key after the name; `primary` (End turn) is armed in the theme's way.
-func _flat_button(text: String, key: String, pressed: Callable, primary := false) -> Button:
+## The theme's button; `primary` (End turn) is armed in the theme's way. Its tooltip is `tip`
+## with the keyboard shortcut after it.
+func _with_key(tip: String, key: String) -> String:
+	if key == "":
+		return tip
+	return "Key: " + key if tip == "" else "%s (key: %s)" % [tip, key]
+
+
+func _flat_button(text: String, key: String, pressed: Callable, primary := false, tip := "") -> Button:
 	var b := Button.new()
 	b.text = text # the key goes in the tooltip (owner, 2026-11-22: "Just Wait is fine")
-	if key != "":
-		b.tooltip_text = "Key: " + key
+	b.tooltip_text = _with_key(tip, key)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(pressed)
 	return b
@@ -1944,19 +1992,24 @@ func _build_hud() -> void:
 	_actions.add_theme_constant_override("separation", 6)
 	actions_pad.add_child(_actions)
 	# Auto, Wait, Done, End turn (owner 2026-11-24), in every layout.
-	_auto_button = _flat_button("Auto", "A", _toggle_auto)
-	_auto_button.tooltip_text = "The computer fights the rest of this battle for you (key: A)"
+	_auto_button = _flat_button("Auto", "A", _toggle_auto, false, "The computer fights the rest of this battle for you")
 	_auto_button.theme_type_variation = &"Toggle"
 	_auto_button.toggle_mode = true
 	_auto_button.button_pressed = false
 	_actions.add_child(_auto_button)
-	_wait_button = _flat_button("Wait", "W", func(): _act({"action": "wait"}))
+	_wait_button = _flat_button("Wait", "W", func(): _act({"action": "wait"}), false, "This ship acts later in the turn")
 	_actions.add_child(_wait_button)
-	_done_button = _flat_button("Done", "D", func(): _act({"action": "done"}))
+	_done_button = _flat_button("Done", "D", func(): _act({"action": "done"}), false, "This ship's orders are finished for this turn")
 	_actions.add_child(_done_button)
-	_end_button = _flat_button("End turn", "T", func(): _act({"action": "end_turn"}), true)
+	_retreat_button = _flat_button("Retreat", "R", func(): _give_order("retreat"), false, ORDER_TIPS.retreat)
+	_actions.add_child(_retreat_button)
+	_board_button = _flat_button("Board", "B", func(): _give_order("board"), false, ORDER_TIPS.board)
+	_actions.add_child(_board_button)
+	_scan_button = _flat_button("Scan", "S", func(): _give_order("scan"), false, ORDER_TIPS.scan)
+	_actions.add_child(_scan_button)
+	_end_button = _flat_button("End turn", "T", func(): _act({"action": "end_turn"}), true, "Your ships that haven't acted finish for this turn")
 	_actions.add_child(_end_button)
-	for b: Button in [_wait_button, _done_button, _end_button, _auto_button]:
+	for b: Button in _action_buttons():
 		b.custom_minimum_size = Vector2(96, 0)
 	# Bridge: the same buttons two by two over the minimap (owner 2026-11-24).
 	_actions_grid = GridContainer.new()
@@ -2555,6 +2608,12 @@ func _refresh_hud() -> void:
 	_wait_button.disabled = not my_turn or not bool(state.get("can_wait", true))
 	_done_button.disabled = not my_turn
 	_end_button.disabled = not my_turn
+	var acting := int(state.get("ship", -1))
+	for pair: Array in [[_retreat_button, "retreat"], [_board_button, "board"], [_scan_button, "scan"]]:
+		var b: Button = pair[0]
+		var reason := _order_reason(pair[1], acting)
+		b.disabled = reason != "" or (pair[1] != "scan" and not (my_turn and _mine(_ship(acting))))
+		b.tooltip_text = _with_key(reason if reason != "" else String(ORDER_TIPS[pair[1]]), String(ORDER_KEYS[pair[1]]))
 	_auto_button.disabled = false # always reachable (owner 2026-11-22), whoever's turn it is
 	_update_warning()
 	if _auto_pending_on and _my_turn() and not _auto_mine():
@@ -4450,11 +4509,15 @@ var _minimap_pad: MarginContainer
 var _fleets_pad: MarginContainer
 
 
+func _action_buttons() -> Array[Button]:
+	return [_auto_button, _wait_button, _done_button, _retreat_button, _board_button, _scan_button, _end_button]
+
+
 ## The action buttons in a row (Clear Field), two by two (Bridge) or a column (Command Console).
 func _arrange_actions(into: Container) -> void:
 	if _wait_button.get_parent() == into:
 		return
-	for b: Button in [_auto_button, _wait_button, _done_button, _end_button]:
+	for b: Button in _action_buttons():
 		b.get_parent().remove_child(b)
 		into.add_child(b)
 		b.size_flags_horizontal = Control.SIZE_FILL if into == _actions else Control.SIZE_EXPAND_FILL
@@ -4724,7 +4787,7 @@ var _console_bars: Control
 var _console_weapons: VBoxContainer
 var _console_scroll: ScrollContainer
 var _console_systems: Label
-var _console_buttons: VBoxContainer
+var _console_buttons: GridContainer
 var _console_target: MarginContainer
 var _console_rule: Control
 var _console_rule_thin: VSeparator
@@ -4785,10 +4848,13 @@ func _build_console() -> void:
 	row.add_child(VSeparator.new())
 	# The buttons beside the ship and its weapons: every clickable action together (owner
 	# 2026-11-24, CommandConsolMarkup.png).
-	_console_buttons = VBoxContainer.new()
-	_console_buttons.add_theme_constant_override("separation", 6)
-	_console_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	_console_buttons.custom_minimum_size = Vector2(110, 0)
+	# Two by two, as the Bridge's: seven buttons in one column are taller than the console.
+	_console_buttons = GridContainer.new()
+	_console_buttons.columns = 2
+	_console_buttons.add_theme_constant_override("h_separation", 6)
+	_console_buttons.add_theme_constant_override("v_separation", 6)
+	_console_buttons.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_console_buttons.custom_minimum_size = Vector2(200, 0)
 	row.add_child(_console_buttons)
 	row.add_child(VSeparator.new())
 	# The weapon table: each weapon's fire setting in front of its name.
