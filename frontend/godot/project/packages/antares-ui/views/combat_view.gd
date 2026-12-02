@@ -2627,14 +2627,16 @@ func _weapon_tip(weapon: Dictionary) -> String:
 	return "\n".join(lines)
 
 
-## A weapon's name with its tags after it, dimmer, for the compact weapon tables.
-func _weapon_name_row(weapon: Dictionary, count: int, font_size: int, color: Color) -> HBoxContainer:
+## A weapon's name with its tags after it, dimmer, for the compact weapon tables. `clip`: the name
+## gives way in a fixed-width row (the Bridge card); without it the row is as wide as both (the
+## strip's chips, owner 2026-12-02: "2 × Merc" was all that showed of a missile with every tag).
+func _weapon_name_row(weapon: Dictionary, count: int, font_size: int, color: Color, clip := true) -> HBoxContainer:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 5)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var name := _label("%d × %s" % [count, _weapon_title(weapon)], font_size, color)
-	name.clip_text = true
+	name.clip_text = clip
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.size_flags_stretch_ratio = 3.0
 	box.add_child(name)
@@ -2682,7 +2684,7 @@ func _refresh_strip() -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		chip.add_child(v)
-		v.add_child(_weapon_name_row(weapon, count, 11, TEXT))
+		v.add_child(_weapon_name_row(weapon, count, 11, TEXT, false))
 		chip.tooltip_text = _weapon_tip(weapon) + "\n\nClick: ready, held (skips the next volley), off"
 		var info := _weapon_status(weapon, targeted, lit)
 		var status := String(info[0])
