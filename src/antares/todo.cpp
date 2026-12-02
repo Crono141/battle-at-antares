@@ -534,6 +534,7 @@ namespace antares::todo {
                     founded = c;
                 }
             }
+            MAINSCR::Update_Star_Owners(); // the star's name in the player's colour on the map
             MOX::FULL_DRAW_SCREEN_FLAG = 1;
             out.Int("status", status);
             out.Int("colony", founded); // a colony founded here, or -1

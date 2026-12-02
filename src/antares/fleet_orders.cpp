@@ -98,7 +98,10 @@ namespace antares::commands::internal {
             return -1;
         }
 
+        // The map's star owners and fleet icons, as the legacy galaxy rebuilds them on its return
+        // (Main_Screen): an order can found or take a colony (a star's name in its owner's colour).
         void Rebuild_Icons() {
+            MAINSCR::Update_Star_Owners();
             SHIPS::Build_Ship_Icons();
             SHIPS::Set_Ship_Icon_XYs();
         }
