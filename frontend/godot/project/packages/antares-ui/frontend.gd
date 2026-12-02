@@ -3802,6 +3802,7 @@ func _research_picker() -> Control:
 		_picker.name = "ResearchPicker"
 		_picker.theme = native_layer.theme
 		_picker.pick_mode = true
+		_picker.command.connect(_on_view_command.bind(_picker)) # an area's fields to come (research_area)
 		_picker.hide()
 		$Overlay.add_child(_picker)
 	return _picker
