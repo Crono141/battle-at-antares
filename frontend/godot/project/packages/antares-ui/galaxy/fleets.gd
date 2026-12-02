@@ -88,18 +88,23 @@ func _draw() -> void:
 
 ## An empire's fleet as its lead ship's picture (SHIPS.LBX, the `fleets` query's `picture`), fitted
 ## into the icon's rectangle, with its ship count on a badge in the owner's colour and a star when
-## one of the player's leaders is aboard. False while the picture isn't loaded (the empire's icon
-## stands in).
+## one of the player's leaders is aboard. False for fleets without a picture (monsters, Antarans);
+## while the picture loads, nothing is drawn.
 func _draw_lead_ship(fleet: Dictionary, rect: Rect2, alpha: float, px: float, font: Font, eta_size: int) -> bool:
 	var entry := int(fleet.get("picture", -1))
 	if entry < 0:
 		return false
 	var sprite: Dictionary = galaxy.art.sprite("SHIPS.LBX", entry)
 	if sprite.is_empty():
-		return false
-	var size: Vector2 = sprite.size
+		return true
+	# Every picture shares one frame (52 x 48) with the hull drawn at its size inside, so the ship's
+	# own bounds (the frame's drawn part) are fitted, making every fleet's icon the same size.
+	var tex: Texture2D = sprite.frames[0]
+	var origin: Vector2 = sprite.origins[0]
+	var size := Vector2(tex.get_width(), tex.get_height()) / float(sprite.scale)
 	var fit := minf(rect.size.x / size.x, rect.size.y / size.y)
-	galaxy.art.draw(self, "SHIPS.LBX", entry, 0, rect.get_center() - size * fit * 0.5, fit, Color(1, 1, 1, alpha))
+	var top_left := rect.get_center() - (origin + size * 0.5) * fit
+	galaxy.art.draw(self, "SHIPS.LBX", entry, 0, top_left, fit, Color(1, 1, 1, alpha))
 	var colour: Color = galaxy.player_color(int(fleet.color))
 	var badge_font := maxi(eta_size, 9)
 	draw_set_transform(rect.end, 0.0, Vector2(px, px))

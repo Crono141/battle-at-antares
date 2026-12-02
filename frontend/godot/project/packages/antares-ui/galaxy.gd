@@ -164,6 +164,8 @@ func set_galaxy(result: Dictionary) -> void:
 func set_fleets(result: Dictionary) -> void:
 	if result.get("ok", false):
 		fleets = result.fleets
+		for fleet: Dictionary in fleets if art != null else []:
+			art.sprite("SHIPS.LBX", int(fleet.get("picture", -1))) # asked now, ready by the draw
 		redraw()
 
 
