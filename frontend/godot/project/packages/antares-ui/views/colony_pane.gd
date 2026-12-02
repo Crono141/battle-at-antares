@@ -516,7 +516,10 @@ func _defences_row() -> Control:
 			continue # only built defences show, centred together (owner)
 		var cell := VBoxContainer.new()
 		cell.alignment = BoxContainer.ALIGNMENT_CENTER
-		cell.add_child(_sprite("COLONY.LBX", int(d.sprite), Vector2(48, 48), String(d.name)))
+		# Satellites carry a COLONY.LBX sprite; the ground defences (item 45) their building art.
+		var lbx := String(d.get("lbx", "COLONY.LBX"))
+		var entry := int(d.get("entry", d.get("sprite", -1)))
+		cell.add_child(_sprite(lbx, entry, Vector2(48, 48), String(d.name)))
 		var label := Label.new()
 		label.text = String(d.name)
 		label.add_theme_font_size_override("font_size", 12)

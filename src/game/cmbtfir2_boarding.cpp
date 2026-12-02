@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/native.h"
 
 namespace CMBTFIR2 {
     void __cdecl Set_Boarded_Flag(int16_t ship_idx) {
@@ -542,7 +543,22 @@ namespace CMBTFIR2 {
 
         int32_t sound_handle = ERICNET::Mox_Play_Sound(0x43);
 
+        // Play-test item 46 (owner, 2026-12-01: "I can't parse it"): the columns above are the classic
+        // box's cursor codes, which a native message drops; natively, the same numbers as lines that
+        // read on their own when centred: each side's marines and bonus, losses and survivors.
+        bool shown_natively = false;
         if (MOX::super_fast_flag == 0) {
+            char plain[400];
+            snprintf(plain, sizeof(plain),
+                "Attackers: %d marines (bonus %d)\n%d killed, %d left\n\n"
+                "Defenders: %d marines (bonus %d)\n%d killed, %d left\n\n%s",
+                (int)attacker_marines_start, (int)side1.unit_strengths[1], (int)attacker_marines_lost, (int)attacker_marines,
+                (int)defender_marines_start, (int)side2.unit_strengths[1], (int)defender_marines_lost,
+                (int)defender_marines_current, tmp_buf);
+            shown_natively = antares::native::Message(header_buf, plain, is_timed ? 54 : 0);
+        }
+
+        if (MOX::super_fast_flag == 0 && !shown_natively) {
             if (!is_timed) {
                 TEXTBOX::Text_Box(header_buf, msg_buf);
             } else {

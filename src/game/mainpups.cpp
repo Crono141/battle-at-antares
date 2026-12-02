@@ -814,7 +814,7 @@ namespace MAINPUPS {
                 for (const std::string& name : antares::native::Colony_Defences(colony_idx)) {
                     defences += (defences.empty() ? "" : ", ") + name;
                 }
-                o.details.push_back(defences.empty() ? std::string("No defences") : defences);
+                o.details.push_back(defences.empty() ? std::string("No defenses") : defences);
                 options.push_back(o);
             }
             for (int16_t i = 0; i < COMBFIND::target.num_player_targets && i < 15; ++i) {
@@ -3222,7 +3222,11 @@ namespace MAINPUPS {
 
         // Antares (owner, 2026-11-13): natively, the question with the planet's potential as icons
         // (the lines below are the box's, with font codes a native box showed as zeros).
-        if (const int8_t native_answer = Native_Colony_Confirm(planet_idx, msg_buffer); native_answer >= 0) {
+        // Play-test item 42 (owner, 2026-12-01): string 209 ("Build colony on %s with") leads into the
+        // potential lines below, which the native box shows as icons, so it asks a whole question.
+        char native_question[200];
+        snprintf(native_question, sizeof(native_question), "Build a colony on %s?", planet_name);
+        if (const int8_t native_answer = Native_Colony_Confirm(planet_idx, native_question); native_answer >= 0) {
             fields::Deactivate_Help_List();
             return native_answer;
         }

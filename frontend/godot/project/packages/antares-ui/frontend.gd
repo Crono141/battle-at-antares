@@ -11413,7 +11413,7 @@ func _smoke_combat(shots: String) -> bool:
 			await host.shot(shots + "/combat-planet-card.png")
 		view._hover_ship = -1
 		view._place_card()
-		if not card_text.contains("Defences:"):
+		if not card_text.contains("Defenses:"):
 			print("smoke: FAILED: the planet's card has no defences line")
 			return false
 	else:
@@ -11580,6 +11580,20 @@ func _smoke_combat(shots: String) -> bool:
 			print("smoke: camera framed an enemy beam: held %s, both on screen %s, hold released %s (zoom %.2f)" % [held, both, view._cam_hold == 0.0, view._zoom])
 			if shots != "":
 				await host.shot(shots + "/combat-framed.png")
+				# Play-test item 49: with no ship of the player's acting (an opponent's turn), the empty
+				# weapons pocket hides and the buttons' tab stands on the bottom bar.
+				view._strip_row.hide()
+				await get_tree().process_frame
+				await get_tree().process_frame
+				var tab_bottom: float = view._bottom.position.y + view._bottom.size.y
+				var bar_ok: bool = not view._strip.visible and absf(view.size.y - view._edge() - tab_bottom) < 1.0
+				print("smoke: combat: empty weapons pocket hidden %s, tab on the bottom bar %s" % [not view._strip.visible, bar_ok])
+				await host.shot(shots + "/combat-no-acting-ship.png")
+				view._strip_row.show()
+				await get_tree().process_frame
+				if not bar_ok:
+					print("smoke: FAILED: the empty weapons pocket stayed, or the tab didn't stand on the bottom bar")
+					return false
 			view._zoom = keep_zoom
 			view._cam = keep_cam
 			view._cam_goal = Vector2.INF

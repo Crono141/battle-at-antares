@@ -91,7 +91,7 @@ func _fill_colonies() -> void:
 		return
 	var heading := Label.new()
 	heading.theme_type_variation = &"Heading"
-	heading.text = "Your Defences"
+	heading.text = "Your Defenses"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_colonies.add_child(heading)
 	for colony: Dictionary in colonies:

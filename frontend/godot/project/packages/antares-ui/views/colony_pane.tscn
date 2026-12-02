@@ -76,7 +76,7 @@ text = "TRANSPORT COLONISTS"
 [node name="DefencesTitle" type="Label" parent="Scroll/Box"]
 layout_mode = 2
 theme_type_variation = &"Section"
-text = "DEFENCES"
+text = "DEFENSES"
 
 [node name="Defences" type="PanelContainer" parent="Scroll/Box"]
 layout_mode = 2

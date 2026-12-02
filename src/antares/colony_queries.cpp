@@ -511,6 +511,19 @@ namespace antares::commands::internal {
                 d.Bool("built", has(id));
                 d.Int("sprite", k_satellite_pictures + COLONY::Satellite_Anim_Pic(id));
             }
+            // Play-test item 45 (owner, 2026-12-01): the ground defences too, when built, with their
+            // building art (lbx and entry, as the build pane's pictures).
+            for (const int16_t id : {(int16_t)BUILDING_MISSILE_BASE, (int16_t)BUILDING_GROUND_BATTERIES,
+                     (int16_t)BUILDING_FIGHTER_GARRISON, (int16_t)BUILDING_STELLAR_CONVERTER}) {
+                if (!has(id)) {
+                    continue;
+                }
+                s_out d = defences.Append_Object();
+                d.Int("building", id);
+                d.Str("name", Utf8(TECHDATA::buildings[id].name, 64));
+                d.Bool("built", true);
+                Item_Picture(colony, id, d);
+            }
             // The garrison (Do_Colony_Info_Military_Stuff_For, Military_Anim with the owner's techs).
             const int32_t race = Race_Of(colony.owner);
             s_out garrison = out.Add_Object("garrison");

@@ -2174,9 +2174,14 @@ func _layout() -> void:
 	_wp_scroll.custom_minimum_size = Vector2(minf(wp_content.x, wp_room), wp_content.y)
 	_strip.reset_size()
 	_strip.position = Vector2(roundf((size.x - _strip.size.x) / 2.0), size.y - edge - _strip.size.y)
-	# The buttons' tab steps up from it (drawn under it).
+	# Play-test item 49 (owner, 2026-12-01, clearviewborderbroke.png): with no ship of the player's
+	# acting (the opponent's turn) the pocket had nothing in it, shrank to a sliver with its two joints
+	# mid-bar, and the tab stood on nothing; then the pocket hides and the tab stands on the bottom bar.
+	_strip.visible = not _bridge() and not _console_mode() and _strip_row.visible
+	# The buttons' tab steps up from it (drawn under it), or from the bottom bar.
 	_bottom.reset_size()
-	_bottom.position = Vector2(roundf((size.x - _bottom.size.x) / 2.0), _strip.position.y - _grow(_strip, 1) - _bottom.size.y + 4.0)
+	var tab_y := _strip.position.y - _grow(_strip, 1) - _bottom.size.y + 4.0 if _strip.visible else size.y - edge - _bottom.size.y
+	_bottom.position = Vector2(roundf((size.x - _bottom.size.x) / 2.0), tab_y)
 	# The missile warning slides up from behind the buttons' tab.
 	if _warn_panel.visible:
 		_warn_panel.reset_size()
@@ -2291,6 +2296,11 @@ func _draw_frame() -> void:
 		var bar_y := _strip.get_rect().position.y - _grow(_strip, 1) + c
 		for x in [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]:
 			_draw_tee(Vector2(x, bar_y), false)
+	elif _bottom.visible and _bottom.theme_type_variation == &"BottomPocket":
+		# The tab on the bottom bar (item 49): its joints where its sides meet the bar.
+		var r := _bottom.get_rect()
+		for x in [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]:
+			_draw_tee(Vector2(x, _frame_overlay.size.y - c), false)
 
 
 ## A pocket in a corner of the screen frame: one joint on the top or bottom bar (its inner side), one
@@ -2971,7 +2981,7 @@ func _colony_lines(colony: Dictionary) -> Array:
 		people += "   %s %d" % [String(colony.get("troops_label", "Troops:")).strip_edges(), int(colony.troops)]
 	if int(colony.get("tanks", 0)) > 0:
 		people += "   %s %d" % [String(colony.get("tanks_label", "Tanks:")).strip_edges(), int(colony.tanks)]
-	return ["Defences: " + (", ".join(names) if not names.is_empty() else "none left"), people]
+	return ["Defenses: " + (", ".join(names) if not names.is_empty() else "none left"), people]
 
 
 ## The boarding popup (CMBTDRW1::Board_Popup): marines to send, 0 to half the ship's (rounded up),
@@ -3522,7 +3532,11 @@ func _play_special(event: Dictionary) -> float:
 			var attacker := int(_ship(index).get("owner", -1)) == int(state.get("attacker", -2))
 			var ahead := Vector2(-1.0 if attacker else 1.0, 0.0) * (_radius(index) + 40.0)
 			parts.append({"type": "anim", "name": SFX, "entry": 42, "at": at + ahead, "start": 0.0, "frame_time": TICK_S, "frames": 20})
-			parts.append({"type": "fade", "ship": index, "start": 0.0, "dur": 20 * TICK_S, "slide": ahead})
+			# Play-test item 50 (owner, 2026-12-01: "instead of moving through it like a portal, they just
+			# fade out as they approach it"): solid while it slides into the portal's centre, then gone
+			# inside it quickly; the portal plays on and closes.
+			parts.append({"type": "slide", "ship": index, "start": 0.0, "dur": 12 * TICK_S, "slide": ahead})
+			parts.append({"type": "fade", "ship": index, "start": 12 * TICK_S, "dur": 4 * TICK_S})
 			life = 20 * TICK_S
 			parts.append({"type": "sound", "id": 52, "start": 0.0})
 		"teleport": # the ship dissolves at its old place and forms at the new (10 steps each way)
@@ -3775,13 +3789,14 @@ func _spin_facing(index: int) -> int:
 
 
 ## A retreating ship's way into its portal (owner 2026-11-23: the portal opened and the ship just
-## vanished): it slides the part's `slide` ahead as it fades, speeding up (CMBTDRW1's warp-out).
+## vanished): it slides the part's `slide` ahead, speeding up (CMBTDRW1's warp-out), and stays there
+## while the next part fades it inside the portal (item 50).
 func _ship_slide(index: int) -> Vector2:
 	for effect: Dictionary in _effects:
 		if String(effect.kind) != "sfx" or float(effect.t) <= 0.0:
 			continue
 		for part: Dictionary in effect.parts:
-			if int(part.get("ship", -999)) != index or String(part.type) != "fade" or not part.has("slide"):
+			if int(part.get("ship", -999)) != index or not part.has("slide"):
 				continue
 			var k := clampf((float(effect.t) - float(part.get("start", 0.0))) / maxf(float(part.get("dur", 1.0)), 0.001), 0.0, 1.0)
 			return (part.slide as Vector2) * k * k
