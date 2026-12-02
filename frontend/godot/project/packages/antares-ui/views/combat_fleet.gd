@@ -106,7 +106,7 @@ func _fill_colonies() -> void:
 		line.theme_type_variation = &"Dim"
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.custom_minimum_size.x = TEXT_WIDTH
-		line.text = ", ".join(names) if not names.is_empty() else "No defences"
+		line.text = ", ".join(names) if not names.is_empty() else "No defenses"
 		_colonies.add_child(line)
 	_colonies.add_child(HSeparator.new())
 

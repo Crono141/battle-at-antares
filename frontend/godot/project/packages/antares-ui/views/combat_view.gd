@@ -3329,7 +3329,7 @@ func _show_scan(index: int) -> void:
 			line.add_child(name)
 			_scan_body.add_child(_with_help(row, int(defence.get("help", -1))))
 		if (colony.get("defences", []) as Array).is_empty():
-			_scan_body.add_child(_label("No defences left", 0, DIM))
+			_scan_body.add_child(_label("No defenses left", 0, DIM))
 		_scan_body.add_child(_label(_colony_lines(colony)[1], 13, DIM))
 	for special: Dictionary in scan.get("specials", []):
 		var row := _panel(&"Row")
