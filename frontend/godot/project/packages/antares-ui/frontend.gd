@@ -4648,6 +4648,11 @@ func _place_build_pane() -> void:
 func _on_pane_planet(planet_id: int) -> void:
 	galaxy.selected_planet = planet_id
 	galaxy.redraw()
+	# An open Colonies or Planets panel follows the planet picked in the system pane.
+	for panel_name: String in ["colonies_panel", "planets_panel"]:
+		var panel: Control = _views.get(panel_name)
+		if panel != null and panel.visible:
+			panel.select_planet(planet_id)
 
 
 ## A fleet from the system pane: the game closes the system box for the fleet box, and the map
