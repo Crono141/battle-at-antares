@@ -4811,6 +4811,9 @@ var _log_panel: PanelContainer
 var _log_text: RichTextLabel
 var _log_lines: Array = []
 const CONSOLE_HEIGHT := 150.0
+## The Command Console's MODS column: room for the tags of a weapon with every modification its kind
+## takes (a missile's six: "MV EC HA FS EG OV").
+const CONSOLE_MODS_WIDTH := 112.0
 const LOG_SHOWN := 6
 
 
@@ -4865,12 +4868,12 @@ func _build_console() -> void:
 	# The weapon table: each weapon's fire setting in front of its name.
 	var table := VBoxContainer.new()
 	table.add_theme_constant_override("separation", 2)
-	table.custom_minimum_size.x = 320
+	table.custom_minimum_size.x = 320 + CONSOLE_MODS_WIDTH + 6
 	row.add_child(table)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	table.add_child(head)
-	for col: Array in [["FIRE", 64.0], ["WEAPON", 0.0], ["ARC", 28.0], ["STATUS", 100.0]]:
+	for col: Array in [["FIRE", 64.0], ["WEAPON", 0.0], ["MODS", CONSOLE_MODS_WIDTH], ["ARC", 28.0], ["STATUS", 100.0]]:
 		var l := _label(String(col[0]), 11, DIM)
 		if float(col[1]) > 0.0:
 			l.custom_minimum_size.x = float(col[1])
@@ -5005,10 +5008,21 @@ func _refresh_console() -> void:
 		fire.mouse_filter = Control.MOUSE_FILTER_PASS # the wheel still scrolls the table
 		Themes.glowing(fire)
 		line.add_child(fire)
-		var name_row := _weapon_name_row(weapon, count, 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
-		name_row.tooltip_text = _weapon_tip(weapon)
-		name_row.mouse_filter = Control.MOUSE_FILTER_PASS
-		line.add_child(name_row)
+		# The name, then its tags in a column of their own (owner 2026-12-02: a missile with every
+		# modification left only "2 × Merc" of its name when they shared the cell).
+		var name := _label("%d × %s" % [count, _weapon_title(weapon)], 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name.clip_text = true
+		name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name.tooltip_text = _weapon_tip(weapon)
+		name.mouse_filter = Control.MOUSE_FILTER_PASS
+		line.add_child(name)
+		var tags := _label(_weapon_tags(weapon), 11, DIM)
+		tags.custom_minimum_size.x = CONSOLE_MODS_WIDTH
+		tags.clip_text = true
+		tags.tooltip_text = _weapon_tip(weapon)
+		tags.mouse_filter = Control.MOUSE_FILTER_PASS
+		line.add_child(tags)
 		var glyph := preload("arc_glyph.gd").new()
 		glyph.arc = _arc_glyph_index(int(weapon.get("arc", 0)))
 		glyph.custom_minimum_size = Vector2(28, 20)
