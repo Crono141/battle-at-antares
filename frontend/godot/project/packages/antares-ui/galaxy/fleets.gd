@@ -105,20 +105,25 @@ func _draw_lead_ship(fleet: Dictionary, rect: Rect2, alpha: float, px: float, fo
 	var fit := minf(rect.size.x / size.x, rect.size.y / size.y)
 	var top_left := rect.get_center() - (origin + size * 0.5) * fit
 	galaxy.art.draw(self, "SHIPS.LBX", entry, 0, top_left, fit, Color(1, 1, 1, alpha))
-	var colour: Color = galaxy.player_color(int(fleet.color))
 	var badge_font := maxi(eta_size, 9)
+	var h := badge_font + 4.0
+	# The badge and star keep their screen size, so they show only once the icon is big enough on
+	# screen not to be covered by them, fading in as it grows from twice to three times their height.
+	var shown := clampf((rect.size.y / px / h - 2.0), 0.0, 1.0) * alpha
+	if shown <= 0.01:
+		return true
+	var colour: Color = galaxy.player_color(int(fleet.color))
 	draw_set_transform(rect.end, 0.0, Vector2(px, px))
 	var text := str(int(fleet.ships))
 	var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, badge_font).x
-	var h := badge_font + 4.0
 	var badge := Rect2(Vector2(-maxf(text_w + 8.0, h) * 0.5, -h), Vector2(maxf(text_w + 8.0, h), h))
-	_draw_pill(badge, Color(colour, alpha))
-	_draw_pill(badge.grow(-2.0), Color(0.04, 0.05, 0.08, 0.9 * alpha))
+	_draw_pill(badge, Color(colour, shown))
+	_draw_pill(badge.grow(-2.0), Color(0.04, 0.05, 0.08, 0.9 * shown))
 	draw_string(font, Vector2(badge.position.x, badge.position.y + (h + font.get_ascent(badge_font) - font.get_descent(badge_font)) * 0.5),
-		text, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, badge_font, Color(1, 1, 1, alpha))
+		text, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, badge_font, Color(1, 1, 1, shown))
 	if fleet.get("leader", false):
 		draw_set_transform(rect.position, 0.0, Vector2(px, px))
-		_draw_star(Vector2(0.0, 0.0), h * 0.55, alpha)
+		_draw_star(Vector2(0.0, 0.0), h * 0.55, shown)
 	draw_set_transform(Vector2.ZERO)
 	return true
 
