@@ -58,6 +58,7 @@ const BAD_COLOR := Color(1.0, 0.4, 0.35)
 
 var art: Node
 var colonies: Array = [] # the `colonies` query's rows, in the shown order
+var want_star := -1 # a system to select once the rows come (the one whose pane was open), or -1
 ## The colony whose BUY waits for its open build list's OK (-1: none; set_buy_locked).
 var buy_locked := -1
 var _buy_buttons := {} # colony -> its row's BUY
@@ -211,6 +212,10 @@ func show_colonies(result: Dictionary) -> void:
 	_clear(scan_lines) # fresh figures: the info column is filled again
 	_show_info(_shown)
 	_show_empire()
+	if want_star >= 0:
+		var star := want_star
+		want_star = -1
+		select_star(star)
 
 
 ## Selects the first colony at `star` (a click on the galaxy), scrolled into view; false if the
