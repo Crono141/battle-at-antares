@@ -57,6 +57,7 @@ namespace {
             NETMOX::next_update_player_counter = 0;
             for (int i = 0; i < MAX_PLAYERS; ++i) {
                 players[i].network_player_id = 100 + i;
+                players[i].surrender_to = -1; // as a new game sets it: no surrender (item 40 checks it)
             }
         }
 
