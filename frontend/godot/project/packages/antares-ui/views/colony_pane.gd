@@ -149,7 +149,9 @@ func _ready() -> void:
 		_info_popup = preload("info_popup.gd").open(self, $Scroll/Box/Transport, "Transport colonists",
 			"Click the colonists to move first, then TRANSPORT COLONISTS: the colonies they can go to are listed."))
 	$Scroll/Box/Transport.tooltip_text = "Click colonists first, then this: the colonies they can go to, with their ETA"
+	$Scroll/Box/View.toggle_mode = true
 	$Scroll/Box/View.pressed.connect(func(): landscape_toggled.emit(colony_id))
+	show_landscape_on(false)
 	# The right click's help on the colony screen's parts (ERICHELP::colony_screen_help_list).
 	name_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	population.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -936,3 +938,12 @@ static func _thousands(value: int) -> String:
 		out = "," + digits.substr(digits.length() - 3) + out
 		digits = digits.substr(0, digits.length() - 3)
 	return ("-" if value < 0 else "") + digits + out
+
+
+## VIEW COLONY lit while the colony's landscape is up (the frontend says when it opens or closes).
+func show_landscape_on(on: bool) -> void:
+	var view: Button = $Scroll/Box/View
+	view.set_pressed_no_signal(on)
+	view.tooltip_text = "Showing each colony's landscape: click to hide it" if on else \
+		"Show the colony's landscape, and each colony's after it"
+	preload("../themes.gd").glow(view)
