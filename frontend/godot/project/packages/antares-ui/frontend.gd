@@ -1747,8 +1747,7 @@ func _on_view_action(action_name: String) -> void:
 			if galaxy.system_star >= 0 and native_screen == Screens.MAIN:
 				_frame_system(galaxy.system_star)
 		"colony_next", "colony_previous":
-			# From the system selected now (a map click, a Colonies row), not only the last one stepped to.
-			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1, "from": galaxy.selected}, _on_star_selected)
+			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1, "from": _cycle_from()}, _on_star_selected)
 		"influence":
 			$Galaxy/Influence.cycle()
 			_view("options_menu").show_influence(galaxy.influence_mode)
@@ -4292,6 +4291,19 @@ func _on_star_clicked(star_id: int) -> void:
 				fleet_panel.order_done(result))
 		return
 	_send({"verb": "select_star", "star": star_id}, _on_star_selected)
+
+
+## Where the previous/next colony system buttons step from: the open side panel's selected row
+## (a click picks it; hovering a row only marks its star), else the system whose pane is open, else
+## -1 (the game's last one shown).
+func _cycle_from() -> int:
+	for panel_name: String in SIDE_PANELS.values():
+		var side_view: Control = _views.get(panel_name)
+		if side_view != null and side_view.visible and side_view.has_method("selected_star"):
+			var star: int = side_view.selected_star()
+			if star >= 0:
+				return star
+	return _panel_star
 
 
 func _on_star_selected(result: Dictionary) -> void:
