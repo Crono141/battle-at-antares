@@ -228,7 +228,7 @@ namespace antares::combat {
                 weapon.Int("damage_min", TECHDATA::weapons[slot.weapon_id].min_damage);
                 weapon.Int("damage_max", TECHDATA::weapons[slot.weapon_id].max_damage);
                 // Its modifications, as the original's Scan lists them (Combat_Draw_View_Ship: each bit
-                // of the slot's specials, by the modification's plural name).
+                // of the slot's specials, by the modification's short tag, its name_plural).
                 s_out mods = weapon.Add_List("mods");
                 for (int m = 1; m < WEAPON_MOD_COUNT; ++m) {
                     if ((slot.specials >> m) & 1) {

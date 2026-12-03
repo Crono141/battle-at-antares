@@ -2583,7 +2583,7 @@ func _arc_name(arc: int) -> String:
 ## (the legacy weapon list's lit lines). A click cycles ready, held, off.
 ## A weapon's modifications (WEAPON_MOD_* ids, the state's "mods"): Heavy Mount and Point Defense
 ## as a prefix on its name, the others as short tags after it, as the 1.50 community patch shows
-## them (owner 2026-12-02); the Scan lists them in full, as the original's.
+## them (owner 2026-12-02); the Scan lists the game's own short tags (name_plural), as the original's.
 const MOD_TAGS := {3: "AP", 4: "CO", 5: "NR", 6: "SP", 7: "AF", 8: "EN", 9: "MV", 10: "EC", 11: "HA", 12: "FS",
 	13: "EG", 14: "OV"}
 const MOD_HEAVY := 1
@@ -2610,7 +2610,7 @@ func _weapon_tags(weapon: Dictionary) -> String:
 	return " ".join(tags)
 
 
-## Every modification by name, as the original's Scan column: "Heavy Mount, Armor Piercing", or "None".
+## Every modification by the game's short tag, as the original's Scan column: "Hv, AP", or "None".
 func _weapon_mods_text(weapon: Dictionary) -> String:
 	var names: Array = (weapon.get("mods", []) as Array).map(func(m: Dictionary) -> String: return String(m.get("name", "")))
 	return ", ".join(names) if not names.is_empty() else "None"
