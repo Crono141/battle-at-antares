@@ -1810,7 +1810,7 @@ namespace MULTPLAY {
             snprintf(buffer, sizeof(buffer), HAROLD::H_Message(users == 1 ? 0xF9 : 0xFA), (int)users);
             if (antares::native::Net_Setup_Tick(std::string("{\"active\":true,\"stage\":\"joiners\",\"text\":") +
                     antares::native::Quote(buffer) + ",\"users\":" + std::to_string((int)users) + ",\"game\":" +
-                    antares::native::Quote(NETMOX::net.cur_game_name) + ",\"start\":true}")) {
+                    antares::native::Quote(NETMOX::net.cur_game_name) + ",\"start\":true,\"cancel\":true}")) {
                 return;
             }
         }

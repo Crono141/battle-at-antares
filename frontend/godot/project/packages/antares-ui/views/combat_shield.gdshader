@@ -29,6 +29,10 @@ uniform int plasma_frame = 0;
 uniform float art_scale = 1.0;
 // Mask_Brighten_Bitmap under a shield hit: the ship lit up (0 off).
 uniform float brighten = 0.0;
+// A retreat's portal plane (play-test item 54): in the sprite's own coordinates, the point (xy) and
+// the way out (zw); the part of the ship past it is inside the portal and not drawn.
+uniform vec4 clip_plane = vec4(0.0);
+uniform float clip_on = 0.0;
 
 // The sprite's region is padded past its texture (combat_view.gd), so UV runs beyond 0..1 there:
 // room for the glow that Godot also knows about (a quad grown in vertex() lost its glow once the
@@ -60,9 +64,11 @@ float hull_alpha(sampler2D frame_tex, vec2 uv, vec2 tex_size, vec2 gx, vec2 gy) 
 // The sprite's modulate (fades, retreat, phased-out ships): read in vertex(), since fragment()'s
 // COLOR arrives already multiplied by the texture (using it darkened every ship: owner 2026-11-22).
 varying vec4 tint;
+varying vec2 local_pos;
 
 void vertex() {
 	tint = COLOR;
+	local_pos = VERTEX;
 }
 
 vec4 darken(vec4 c, vec2 uv, vec2 tex_size) {
@@ -143,4 +149,7 @@ void fragment() {
 		}
 	}
 	COLOR *= tint;
+	if (clip_on > 0.5 && dot(local_pos - clip_plane.xy, clip_plane.zw) > 0.0) {
+		COLOR.a = 0.0;
+	}
 }

@@ -287,9 +287,18 @@ namespace NETSTART {
         return result;
     }
 
+    // Antares (play-test item 51, owner 2026-12-02): the native host wait's CANCEL: back to the
+    // multiplayer menu, the session closed (joiners already in see the host leave).
+    static bool Host_Wait_Cancelled_() {
+        std::string action;
+        int32_t index = 0;
+        return antares::native::Net_Setup_Take_Action(&action, &index) && action == "cancel";
+    }
+
     uint8_t __cdecl Start_Net_Screen() {
         antares::net_chat::Clear(); // Antares (play-test 2026-11-29): a new session's chat
         (void)antares::native::Net_Setup_Take_Start(); // Antares (WP6.8): no START from before
+        (void)Host_Wait_Cancelled_(); // nor a CANCEL
         if (!Network_Lua_Is_Available()) {
             return 0;
         }
@@ -345,6 +354,12 @@ namespace NETSTART {
                 }
                 MULTPLAY::Draw_Wait_For_New_Joiners_Screen();
                 RUSS::Mox_Sync_Update();
+                if (Host_Wait_Cancelled_()) {
+                    NETMOX::net.sync_state = NET_SYNC_STATE_IDLE;
+                    MOX::current_screen = SCREEN_MULTI_PLAYER;
+                    Mox_Net_Uninit();
+                    return 0;
+                }
 
                 if (input != 0) {
                     if (netcode::Net_Get_Users(nullptr) == 1) {
@@ -586,6 +601,7 @@ namespace NETSTART {
     uint8_t __cdecl Load_Net_Screen() {
         antares::net_chat::Clear(); // Antares (play-test 2026-11-29): a new session's chat
         (void)antares::native::Net_Setup_Take_Start(); // Antares (WP6.8): no START from before
+        (void)Host_Wait_Cancelled_(); // nor a CANCEL
         if (!Network_Lua_Is_Available()) {
             return 0;
         }
@@ -713,6 +729,12 @@ namespace NETSTART {
             RUSS::Mox_Update();
             MULTPLAY::Draw_Wait_For_New_Joiners_Screen();
             RUSS::Mox_Sync_Update();
+            if (payload.begin_state == 0 && Host_Wait_Cancelled_()) {
+                NETMOX::net.sync_state = NET_SYNC_STATE_IDLE;
+                MOX::current_screen = SCREEN_MULTI_PLAYER;
+                Mox_Net_Uninit();
+                return 0;
+            }
 
             if (payload.begin_state != 0) {
                 break;

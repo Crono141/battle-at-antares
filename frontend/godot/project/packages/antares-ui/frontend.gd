@@ -5451,6 +5451,13 @@ func _smoke_native() -> void:
 			else:
 				await host.smoke_fail("net-battle")
 			return
+	if "--net-host-cancel" in OS.get_cmdline_user_args():
+		if await _smoke_net_host_cancel(shots):
+			print("smoke: net-host OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("net-host-cancel")
+		return
 	if "--net-host" in OS.get_cmdline_user_args():
 		if await _smoke_net_host(shots):
 			print("smoke: net-host OK")
@@ -8515,6 +8522,50 @@ func _smoke_net_join(shots: String) -> bool:
 ## another Godot build joins (`--net-join`, through this host's embedded router). The same marker
 ## files as with the SDL host (tools/antares-test/net_join.sh --godot-host): this side writes
 ## DIR/race, DIR/turn1, DIR/turn2 and reads DIR/joined, DIR/picked, DIR/ended1, DIR/ended2.
+## Play-test item 51 (owner, 2026-12-02): the host's waiting-for-joiners screen has a CANCEL that
+## leaves the session for the Multi Player menu. Nobody joins.
+func _smoke_net_host_cancel(shots: String) -> bool:
+	if not await _wait_screen(Screens.MAIN_MENU, 60.0):
+		return false
+	await get_tree().create_timer(3.0).timeout
+	_view("lobby")._choose("multiplayer")
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		print("smoke: net-host-cancel: Multi Player did not open natively")
+		return false
+	var mp_view := _view("multiplayer")
+	await get_tree().create_timer(1.0).timeout
+	mp_view._select("lan")
+	await get_tree().create_timer(1.0).timeout
+	mp_view._choose("start")
+	if not await _wait_screen(Screens.NEW_GAME, 10.0):
+		print("smoke: net-host-cancel: Start did not open the new game")
+		return false
+	await get_tree().create_timer(1.5).timeout
+	_view("new_game")._go_next()
+	var setup: Control = null
+	var waited := 0.0
+	while waited < 30.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		setup = _view("net_setup")
+		if setup != null and setup.visible and str(setup.state.get("stage", "")) == "joiners":
+			break
+	if setup == null or not setup.visible or str(setup.state.get("stage", "")) != "joiners":
+		print("smoke: net-host-cancel: no native waiting-for-joiners view")
+		return false
+	if not setup._cancel.visible:
+		print("smoke: net-host-cancel: the waiting view has no CANCEL")
+		return false
+	if shots != "":
+		await host.shot(shots + "/net-host-waiting.png")
+	setup._cancel.pressed.emit()
+	if not await _wait_screen(Screens.MULTI_PLAYER, 15.0):
+		print("smoke: net-host-cancel: CANCEL did not return to Multi Player")
+		return false
+	print("smoke: net-host-cancel: back on Multi Player")
+	return true
+
+
 func _smoke_net_host(shots: String) -> bool:
 	var sync := ""
 	for arg in OS.get_cmdline_user_args():
@@ -10865,9 +10916,22 @@ func _smoke_retreat(shots: String) -> void:
 	view._act({"action": "end_turn"})
 	var round0 := int(view.state.get("round", 0))
 	waited = 0.0
+	var warp_shots := 0 # item 54: the ship going through the split portal
 	while waited < 90.0:
-		await get_tree().create_timer(0.25).timeout
-		waited += 0.25
+		await get_tree().create_timer(0.1 if warp_shots < 3 else 0.25).timeout
+		waited += 0.1 if warp_shots < 3 else 0.25
+		if shots != "" and warp_shots < 3 and ordered.any(func(i: int) -> bool: return view._ship_slide(i) != Vector2.ZERO):
+			for i: int in ordered: # the camera on the warping ship, zoomed in
+				if view._ship_slide(i) != Vector2.ZERO:
+					view._cam = view._centre(i)
+					view._cam_goal = Vector2.INF
+					view._zoom = 2.0
+					view._place_world()
+					break
+			for wait_s: float in [0.12, 0.12, 0.12, 0.12, 0.12, 0.12]: # through the slide (12 ticks) and the fade
+				await get_tree().create_timer(wait_s).timeout
+				await host.shot(shots + "/combat-warp-%d.png" % warp_shots)
+				warp_shots += 1
 		if not view.visible or (int(view.state.get("round", 0)) > round0 and view._my_turn()):
 			break
 	await get_tree().create_timer(2.0).timeout # any warp-out played out

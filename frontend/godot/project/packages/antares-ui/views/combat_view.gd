@@ -136,6 +136,7 @@ var _world: Node2D
 var _backdrop: Node2D
 var _ship_layer: Node2D
 var _marks: Node2D
+var _under: Node2D # effects drawn under the ships (the near half of a retreat portal, item 54)
 # WP3.9 stage 1: native beam strands, on their own layer (the strand edge shader), under the
 # muzzle flashes and hit flares drawn on _marks.
 var _beams: Node2D
@@ -248,6 +249,9 @@ func _ready() -> void:
 	_backdrop.material = add
 	_backdrop.draw.connect(_draw_backdrop)
 	_world.add_child(_backdrop)
+	_under = Node2D.new()
+	_under.draw.connect(_draw_under)
+	_world.add_child(_under)
 	_ship_layer = Node2D.new()
 	_world.add_child(_ship_layer)
 	_beams = Node2D.new()
@@ -320,6 +324,7 @@ func show_state(st: Dictionary) -> void:
 	_sync_ships()
 	_refresh_hud()
 	_marks.queue_redraw()
+	_under.queue_redraw()
 
 
 ## A decision for one of the player's ships.
@@ -343,6 +348,7 @@ func on_request(id: int, request: Dictionary) -> void:
 			_cam_goal = _center(ship)
 	_refresh_hud()
 	_marks.queue_redraw()
+	_under.queue_redraw()
 	grab_focus()
 	_maybe_hand_over()
 
@@ -818,6 +824,7 @@ func _process(delta: float) -> void:
 	_check_hold()
 	if _flyers_moving():
 		_marks.queue_redraw()
+		_under.queue_redraw()
 	# Stacks gone from the state forget their glide.
 	if not _flyers.is_empty():
 		var live := {}
@@ -883,6 +890,13 @@ func _process(delta: float) -> void:
 				mat.set_shader_parameter("plasma_frame", int(dark[1]))
 				mat.set_shader_parameter("art_scale", float(e.get("art_scale", 1.0)))
 			mat.set_shader_parameter("brighten", _shield_glow.get(index, 0.0))
+			var clip := _ship_clip(index)
+			mat.set_shader_parameter("clip_on", 0.0 if clip.is_empty() else 1.0)
+			if not clip.is_empty():
+				var p_world: Vector2 = clip[0]
+				var p_local: Vector2 = e.sprite.to_local(_ship_layer.to_global(p_world))
+				var n_local: Vector2 = (e.sprite.to_local(_ship_layer.to_global(p_world + (clip[1] as Vector2) * 10.0)) - p_local).normalized()
+				mat.set_shader_parameter("clip_plane", Vector4(p_local.x, p_local.y, n_local.x, n_local.y))
 	for index in _shield_glow.keys():
 		_shield_glow[index] = float(_shield_glow[index]) - delta * 8.0
 		if float(_shield_glow[index]) <= 0.0:
@@ -902,6 +916,7 @@ func _process(delta: float) -> void:
 	if smoke_hold:
 		_place_world()
 		_marks.queue_redraw()
+		_under.queue_redraw()
 		_beams.queue_redraw()
 		return
 	if _zoom_goal > 0.0:
@@ -920,6 +935,7 @@ func _process(delta: float) -> void:
 			_place_world()
 			_layout()
 			_marks.queue_redraw()
+			_under.queue_redraw()
 			_beams.queue_redraw()
 			return # the volley starts once its art is here
 	if not _frame.is_empty():
@@ -939,6 +955,7 @@ func _process(delta: float) -> void:
 			_place_world()
 			_layout()
 			_marks.queue_redraw()
+			_under.queue_redraw()
 			_beams.queue_redraw()
 			return # the effect and the rules' wait start once the camera is in place
 	if not _animating.is_empty() and _animating_waits_capture < 0:
@@ -958,6 +975,7 @@ func _process(delta: float) -> void:
 		if _toast_time <= 0.0:
 			_toast.hide()
 	_marks.queue_redraw()
+	_under.queue_redraw()
 	_beams.queue_redraw()
 
 
@@ -1453,6 +1471,7 @@ func _hold_from_open(screen: Vector2) -> void:
 	_hold_opened = true
 	_open_menu(acting, _to_world(screen))
 	_marks.queue_redraw()
+	_under.queue_redraw()
 
 
 func _close_menu() -> void:
@@ -3535,12 +3554,20 @@ func _play_special(event: Dictionary) -> float:
 			var at := _centre(index)
 			var attacker := int(_ship(index).get("owner", -1)) == int(state.get("attacker", -2))
 			var ahead := Vector2(-1.0 if attacker else 1.0, 0.0) * (_radius(index) + 40.0)
-			parts.append({"type": "anim", "name": SFX, "entry": 42, "at": at + ahead, "start": 0.0, "frame_time": TICK_S, "frames": 20})
+			# Play-test item 54 (owner, 2026-12-03): split along its vertical seam, the far half (the
+			# way the ship leaves) over the ship and the near half under it, so the ship passes through.
+			parts.append({"type": "anim", "name": SFX, "entry": 42, "at": at + ahead, "start": 0.0, "frame_time": TICK_S, "frames": 20,
+				"split": 1.0 if ahead.x > 0.0 else -1.0})
 			# Play-test item 50 (owner, 2026-12-01: "instead of moving through it like a portal, they just
 			# fade out as they approach it"): solid while it slides into the portal's centre, then gone
 			# inside it quickly; the portal plays on and closes.
-			parts.append({"type": "slide", "ship": index, "start": 0.0, "dur": 12 * TICK_S, "slide": ahead})
-			parts.append({"type": "fade", "ship": index, "start": 12 * TICK_S, "dur": 4 * TICK_S})
+			# Item 54: the portal shows for about 12 of its 20 frames, so the ship is in by then.
+			# The ship is clipped at the portal's centre line (combat_shield.gdshader clip_plane), so it
+			# slides right through in 10 ticks, everything past the line inside the portal.
+			var through := ahead + ahead.normalized() * (_radius(index) * 1.2 + 4.0)
+			parts.append({"type": "slide", "ship": index, "start": 0.0, "dur": 10 * TICK_S, "slide": through,
+				"clip_at": at + ahead, "clip_dir": ahead.normalized()})
+			parts.append({"type": "fade", "ship": index, "start": 9 * TICK_S, "dur": 2 * TICK_S})
 			life = 20 * TICK_S
 			parts.append({"type": "sound", "id": 52, "start": 0.0})
 		"teleport": # the ship dissolves at its old place and forms at the new (10 steps each way)
@@ -3688,6 +3715,56 @@ func _stack_point(stack: int, fallback: Vector2) -> Vector2:
 	return fallback
 
 
+## Item 54: the near half of each split effect (a retreat portal), under the ships.
+func _draw_under() -> void:
+	for effect: Dictionary in _effects:
+		if String(effect.kind) != "sfx":
+			continue
+		var t: float = effect.t
+		for part: Dictionary in effect.parts:
+			if not part.has("split") or String(part.type) != "anim":
+				continue
+			var local := t - float(part.get("start", 0.0))
+			if local < 0.0:
+				continue
+			var name := String(part.name)
+			var entry := int(part.entry)
+			var s: Dictionary = art.sprite(name, entry)
+			if s.is_empty():
+				continue
+			var step := int(local / float(part.get("frame_time", TICK_S)))
+			var frames := int(part.get("frames", s.frames.size()))
+			if step >= frames:
+				continue
+			var frame := clampi(int(part.get("first", 0)) + step, 0, s.frames.size() - 1)
+			var box: Vector2 = s.size
+			_under.draw_set_transform(part.at, 0.0, part.get("flip", Vector2.ONE))
+			_draw_half(_under, name, entry, frame, -box / 2.0, -float(part.split)) # the near half
+			_under.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## One half of a sprite's frame, split at the sprite's vertical centre line: `side` > 0 the right
+## half, < 0 the left (art.draw's placement otherwise).
+func _draw_half(item: CanvasItem, lbx: String, entry: int, frame: int, top_left: Vector2, side: float) -> void:
+	var s: Dictionary = art.sprite(lbx, entry)
+	if s.is_empty():
+		return
+	var i := posmod(frame, s.frames.size())
+	var tex: Texture2D = s.frames[i]
+	var at: Vector2 = top_left + s.origins[i]
+	var full: Vector2 = Vector2(tex.get_width(), tex.get_height()) / float(s.scale)
+	# The seam is the whole sprite's centre (top_left is -box/2 from the effect's point), in this
+	# frame's own pixels: frames can be trimmed and offset by their origin.
+	var seam: float = clampf(-top_left.x - (s.origins[i] as Vector2).x, 0.0, full.x)
+	var k := seam / maxf(full.x, 0.001)
+	var tw := float(tex.get_width())
+	if side > 0.0:
+		item.draw_texture_rect_region(tex, Rect2(at + Vector2(seam, 0.0), Vector2(full.x - seam, full.y)),
+			Rect2(tw * k, 0.0, tw * (1.0 - k), tex.get_height()))
+	else:
+		item.draw_texture_rect_region(tex, Rect2(at, Vector2(seam, full.y)), Rect2(0.0, 0.0, tw * k, tex.get_height()))
+
+
 func _draw_sfx(effect: Dictionary) -> void:
 	var t: float = effect.t
 	for part: Dictionary in effect.parts:
@@ -3719,7 +3796,10 @@ func _draw_sfx(effect: Dictionary) -> void:
 						scale = clampf(local / float(part.grow), 0.0, 1.0) * 0.9 + 0.1
 					var flip: Vector2 = part.get("flip", Vector2.ONE)
 					_marks.draw_set_transform(part.at, 0.0, flip * scale)
-					art.draw(_marks, name, entry, frame, -box / 2.0, 1.0)
+					if part.has("split"):
+						_draw_half(_marks, name, entry, frame, -box / 2.0, float(part.split)) # the far half
+					else:
+						art.draw(_marks, name, entry, frame, -box / 2.0, 1.0)
 					_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 				elif String(part.type) == "strip":
 					# Draw_Bitmap_Line: the strip stretched along the line, centred on its middle.
@@ -3805,6 +3885,17 @@ func _ship_slide(index: int) -> Vector2:
 			var k := clampf((float(effect.t) - float(part.get("start", 0.0))) / maxf(float(part.get("dur", 1.0)), 0.001), 0.0, 1.0)
 			return (part.slide as Vector2) * k * k
 	return Vector2.ZERO
+
+
+## A retreating ship's portal plane, [point, way out] in the ship layer's coordinates, or [] (item 54).
+func _ship_clip(index: int) -> Array:
+	for effect: Dictionary in _effects:
+		if String(effect.kind) != "sfx" or float(effect.t) <= 0.0:
+			continue
+		for part: Dictionary in effect.parts:
+			if int(part.get("ship", -999)) == index and part.has("clip_at"):
+				return [part.clip_at, part.clip_dir]
+	return []
 
 
 ## A ship's look during a fade, retreat, death or collapse (the ship sprite's modulate).

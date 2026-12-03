@@ -37,6 +37,8 @@ func _ready() -> void:
 	_line.max_length = 80
 	_line.placeholder_text = "Say something to the other players"
 	_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Play-test item 52 (owner): Enter sends and the line keeps the keys for the next message.
+	_line.keep_editing_on_text_submit = true
 	_line.text_submitted.connect(func(_t: String): _send())
 	row.add_child(_line)
 	var send := Button.new()
@@ -81,3 +83,4 @@ func _send() -> void:
 		return
 	command.emit({"verb": "net_chat", "text": text})
 	_line.clear()
+	_line.grab_focus() # SEND too: the line stays ready
