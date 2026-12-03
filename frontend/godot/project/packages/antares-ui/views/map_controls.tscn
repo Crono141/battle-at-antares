@@ -33,7 +33,7 @@ metadata/action = "fleet_previous"
 [node name="ColonyPrevious" type="Button" parent="Row"]
 custom_minimum_size = Vector2(128, 36)
 layout_mode = 2
-tooltip_text = "Previous colony system (F6)"
+tooltip_text = "Previous colony system, by name (F6)"
 focus_mode = 0
 script = ExtResource("2")
 label = "COLONY"
@@ -63,7 +63,7 @@ mouse_filter = 2
 [node name="ColonyNext" type="Button" parent="Row"]
 custom_minimum_size = Vector2(128, 36)
 layout_mode = 2
-tooltip_text = "Next colony system (F5)"
+tooltip_text = "Next colony system, by name (F5)"
 focus_mode = 0
 script = ExtResource("2")
 label = "COLONY"
