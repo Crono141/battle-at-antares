@@ -238,9 +238,10 @@ func _input(event: InputEvent) -> void:
 			return
 	# A click outside an open flyout closes it (owner, 2026-11-13); on the map it does only that.
 	# The bar and the side tabs keep their own clicks (they switch or close flyouts themselves),
-	# and an open help pane takes the click first (info_tip.gd).
+	# and an open help pane takes the click first (info_tip.gd). A click on the game's question
+	# (the overlay) is the answer: the panel that asked it stays.
 	var press := event as InputEventMouseButton
-	if press and press.pressed and press.button_index == MOUSE_BUTTON_LEFT and native_screen == Screens.MAIN:
+	if press and press.pressed and press.button_index == MOUSE_BUTTON_LEFT and native_screen == Screens.MAIN and not overlay.visible:
 		if _close_flyouts_outside(press.position):
 			get_viewport().set_input_as_handled()
 			return
