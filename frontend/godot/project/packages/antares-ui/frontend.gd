@@ -53,6 +53,7 @@ const SIDE_PANELS := {"colonies": "colonies_panel", "planets": "planets_panel", 
 ## Side panels the galaxy isn't fitted for (owner, 2026-11-14: "The galaxy is not moved" for Races).
 const SIDE_PANELS_UNFITTED := ["races_panel", "info_panel"]
 var _switching_panel := false # one side panel replaces another: the camera stays fitted
+var _smoke_cycled_star := -1 # the leaders smoke: the star the next-colony step went to
 var _side_panel_opens := 0 # side panels opened so far: a system asked for before one opened stays shut
 ## The camera's view of an open system: the legacy scale it flies to, and how much of the free
 ## area the system's orbits take.
@@ -1747,7 +1748,7 @@ func _on_view_action(action_name: String) -> void:
 			if galaxy.system_star >= 0 and native_screen == Screens.MAIN:
 				_frame_system(galaxy.system_star)
 		"colony_next", "colony_previous":
-			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1}, _on_star_selected)
+			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1}, _on_colony_cycled)
 		"influence":
 			$Galaxy/Influence.cycle()
 			_view("options_menu").show_influence(galaxy.influence_mode)
@@ -2922,6 +2923,16 @@ func _smoke_leaders_panel(shots: String) -> bool:
 		await get_tree().create_timer(0.4).timeout
 		print("smoke: leaders: star %d clicked: shown '%s' (wanted '%s')" % [star, panel._place_label.text, panel.places[1].name])
 		if panel.place != 1:
+			return false
+		# The next-colony button moves the panel too, to the system the game cycled to.
+		_send({"verb": "cycle_colony_star", "dir": 0}, func(result: Dictionary):
+			_on_colony_cycled(result)
+			_smoke_cycled_star = int(result.get("star", -1)))
+		await get_tree().create_timer(0.6).timeout
+		var cycled := _smoke_cycled_star
+		var shown_star := int(panel.places[panel.place].get("star", -1)) if panel.place >= 0 and panel.place < panel.places.size() else -1
+		print("smoke: leaders: next colony: star %d, panel shows star %d ('%s')" % [cycled, shown_star, panel._place_label.text])
+		if cycled < 0 or shown_star != cycled:
 			return false
 	# A governor to the pool and back.
 	for leader: Dictionary in panel.leaders:
@@ -4269,15 +4280,9 @@ func _on_star_clicked(star_id: int) -> void:
 	if not galaxy.relocation_pick.is_empty():
 		_relocation_pick_star(star_id)
 		return
-	for panel_name: String in SIDE_PANELS.values():
-		var side_view: Control = _views.get(panel_name)
-		if side_view != null and side_view.visible:
-			if "fleets" in side_view:
-				side_view.fleets = galaxy.fleets
-			side_view.select_star(star_id) # the panel's row; the map stays (owner, 2026-11-14)
-			if not side_view.pinned:
-				return
-			break # pinned (WP3.12): the system opens too, over the panel
+	var side_view := _side_panel_select_star(star_id)
+	if side_view != null and not side_view.pinned:
+		return # the panel's row; the map stays (owner, 2026-11-14). Pinned (WP3.12): the system opens too
 	if galaxy.relocating:
 		_end_relocating()
 		_send({"verb": "merge_relocations", "star": star_id})
@@ -4291,6 +4296,27 @@ func _on_star_clicked(star_id: int) -> void:
 				fleet_panel.order_done(result))
 		return
 	_send({"verb": "select_star", "star": star_id}, _on_star_selected)
+
+
+## The open side panel (if any) moves to a star's row: a star click's, or the previous/next
+## colony's. Returns that panel, or null.
+func _side_panel_select_star(star_id: int) -> Control:
+	for panel_name: String in SIDE_PANELS.values():
+		var side_view: Control = _views.get(panel_name)
+		if side_view != null and side_view.visible:
+			if "fleets" in side_view:
+				side_view.fleets = galaxy.fleets
+			side_view.select_star(star_id)
+			return side_view
+	return null
+
+
+## The previous/next colony buttons: the open side panel follows to the colony's system, as a
+## star click does, so Leaders shows the system the map moved to.
+func _on_colony_cycled(result: Dictionary) -> void:
+	if result.get("ok", false) and result.has("star"):
+		_side_panel_select_star(int(result.star))
+	_on_star_selected(result)
 
 
 func _on_star_selected(result: Dictionary) -> void:
