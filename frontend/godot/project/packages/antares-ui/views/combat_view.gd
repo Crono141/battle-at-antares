@@ -2846,7 +2846,11 @@ func _place_card() -> void:
 		_refresh_strip() # the chips (and the Bridge's and console's weapon rows) light for this target
 	var inner_w := 230.0
 	if console:
-		inner_w = maxf(_console_hover.size.x - 14.0, 150.0)
+		# From the hover area's set width, never its current one: that one grows with the card, so
+		# the card would widen itself every frame. Room is kept for the scroll bar a tall card
+		# (a planet's) brings.
+		var scroll_bar := _console_hover.get_v_scroll_bar().get_combined_minimum_size().x
+		inner_w = maxf(_console_hover.custom_minimum_size.x - 14.0 - scroll_bar, 150.0)
 	for c: Control in [_card_box, _card_bars, _card_body, _card_fire]:
 		c.custom_minimum_size.x = inner_w
 	if console:
