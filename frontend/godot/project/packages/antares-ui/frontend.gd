@@ -193,6 +193,33 @@ func _ready() -> void:
 	_set_native("--native" in args or (start_native and not "--smoke" in args))
 	if "--smoke" in args and "--native" in args:
 		_smoke_native()
+	elif "--play-shmup" in args:
+		# WP6.10 (dev): the title's Pastimes room with the shmup picked.
+		get_tree().create_timer(2.0).timeout.connect(func(): open_pastime_room("shmup"))
+
+
+## WP6.10 (owner, 2026-12-01): the title's PASTIMES button opens the pastimes room over it, in the
+## game theme as the wait screen it copies. The title is hidden meanwhile, so its buttons' keys
+## (P, Q, N, L...) can't fire under a game, and comes back as it was when the room closes.
+## `pick`: a pastime to start in (the smoke's and --play-shmup's).
+func open_pastime_room(pick := "") -> Control:
+	var room: Control = native_layer.get_node_or_null("PastimeRoom")
+	if room == null:
+		room = preload("res://pastimes/pastime_room.gd").new()
+		room.name = "PastimeRoom"
+		room.art = art
+		native_layer.add_child(room)
+		var lobby: Control = _views.get("lobby")
+		if lobby != null:
+			lobby.hide()
+		room.closed.connect(func():
+			var title: Control = _views.get("lobby")
+			if title != null and native_screen in LOBBY_SCREENS:
+				title.show())
+	room.move_to_front()
+	if pick != "":
+		room.pick_pastime(pick)
+	return room
 
 
 func _add_click(node: Node) -> void:
@@ -722,6 +749,7 @@ func _show_lobby(screen: int) -> void:
 	lobby = _view("lobby")
 	if not lobby.options_requested.is_connected(_open_title_options):
 		lobby.options_requested.connect(_open_title_options)
+		lobby.pastimes_requested.connect(func(): open_pastime_room())
 		lobby.resized.connect(_refit_title_options) # a new window size or interface scale
 		# the game's sound volume for the animated title's fly-by
 		_send({"verb": "query", "what": "options"}, func(result: Dictionary):
@@ -5384,6 +5412,13 @@ func _smoke_native() -> void:
 	var t0 := Time.get_ticks_msec()
 	if "--new-game" in OS.get_cmdline_user_args():
 		await _smoke_new_game(shots)
+		return
+	if "--shmup" in OS.get_cmdline_user_args():
+		if await _smoke_shmup(shots):
+			print("smoke: shmup OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("shmup")
 		return
 	if "--pastime" in OS.get_cmdline_user_args():
 		if await _smoke_pastime(shots):
@@ -13129,6 +13164,225 @@ func _smoke_pastime(shots: String) -> bool:
 	wait.close()
 	return loading_ok and after_close == "paused" and wait.current_pastime() == snake and pips_ok and fading and toast == "Stardate 3501.5" and faded \
 		and held and last_toast == "Stardate 3501.6" and shown_late and snake.state == "paused"
+
+
+## WP6.10 work package 1: the shmup's core in a made-up wait. Picked from its card, started by a
+## click; the ship heads for the pointer at a capped speed; holding the button fires and frigates
+## die; Space pauses; the pointer leaving over the top doesn't pause, leaving sideways does; the
+## click that resumes doesn't fire; lives and game over; then the title's way in (the solo host).
+func _smoke_shmup(shots: String) -> bool:
+	const Scores := preload("res://pastimes/scores.gd")
+	DirAccess.remove_absolute(Scores.path("shmup")) # the smoke's own folder (--smoke), not the player's
+	await get_tree().create_timer(12.0).timeout # the title settled (its screen changes close the view)
+	var wait: Control = _view("net_wait")
+	wait.show_state({"active": true, "stardate": 35012, "me": 0, "chat": [],
+		"players": [{"player": 0, "name": "Smurch", "race": "Bulrathi", "color": 2, "done": true}, {"player": 1, "name": "Ariel", "race": "Alkari", "color": 0, "done": false}]})
+	await get_tree().create_timer(1.0).timeout
+	var card: Button = wait._cards.get_node_or_null("Card_shmup")
+	if card == null:
+		print("smoke: shmup: no card")
+		return false
+	await _smoke_pastime_click(card.get_global_rect().get_center())
+	await get_tree().create_timer(0.5).timeout
+	if wait.current_pastime() == null:
+		print("smoke: shmup: the card's click didn't land (card at %s, visible %s)" % [card.get_global_rect(), card.is_visible_in_tree()])
+		return false
+	var g: Control = wait.current_pastime()
+	print("smoke: shmup: picked %s, keys %s, state %s, colour %s" % [g.name if g else "nothing", g != null and g.has_focus(), g.state if g else "", g._snapshot.get("color") if g else ""])
+	if g == null or g.state != "menu" or int(g._snapshot.color) != 2:
+		return false
+	var field: Rect2 = g._field.get_global_rect()
+	var k: float = g._field_scale()
+	await _smoke_pastime_click(field.get_center())
+	await get_tree().create_timer(0.2).timeout
+	if not g.state in ["playing", "loading"]:
+		print("smoke: shmup: a click didn't start it (%s)" % g.state)
+		return false
+	# The art: the player's cruiser (colour 2, picture 16), the frame, an explosion.
+	var waited := 0.0
+	while waited < 20.0 and not (g.state == "playing" and art.settled("cmbtshp.lbx", 2 * 45 + 16) and art.settled("SCORE.LBX", 0) and art.settled("cmbtsfx.lbx", 3)):
+		await get_tree().create_timer(0.2).timeout
+		waited += 0.2
+	var have_ship: bool = not art.sprite("cmbtshp.lbx", 2 * 45 + 16).is_empty()
+	var have_frame: bool = not art.sprite("SCORE.LBX", 0).is_empty()
+	var have_enemy: bool = not art.sprite("cmbtshp.lbx", int(g.logic.enemy_color) * 45).is_empty()
+	print("smoke: shmup: art after %.1f s: ship %s, frame %s, enemy frigate %s; state %s" % [waited, have_ship, have_frame, have_enemy, g.state])
+	if not (have_ship and have_frame and have_enemy) or g.state != "playing":
+		return false
+	# Steering: a far pointer is approached at the capped speed, not warped to.
+	var start: Vector2 = g.logic.player.pos
+	await _smoke_move_to(field.position + Vector2(40.0, 300.0) * k)
+	var after_two: Vector2 = g.logic.player.pos
+	await get_tree().create_timer(1.2).timeout
+	var after: Vector2 = g.logic.player.pos
+	print("smoke: shmup: steering %s -> %s (two frames) -> %s" % [start, after_two, after])
+	if start.distance_to(after_two) > 30.0 or after.distance_to(Vector2(40.0, 300.0)) > 8.0:
+		return false
+	if shots != "":
+		await host.shot(shots + "/shmup-start.png")
+	# Hold the button and sweep under the enemies for a while (sped up).
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = (field.position + Vector2(40.0, 300.0) * k) * get_window().content_scale_factor
+	press.global_position = press.position
+	Input.parse_input_event(press)
+	await get_tree().process_frame
+	Engine.time_scale = 3.0
+	var shot_mid := false
+	var t := 0.0
+	var max_bolts := 0
+	while t < 12.0:
+		var aim_x := 185.0 # the field's middle
+		var nearest := 1e9
+		for e: Dictionary in g.logic.enemies:
+			var d: float = absf(float(e.pos.x) - float(g.logic.player.pos.x))
+			if d < nearest and float(e.pos.y) > 0.0:
+				nearest = d
+				aim_x = float(e.pos.x)
+		await _smoke_move_to(field.position + Vector2(aim_x, 400.0) * k)
+		max_bolts = maxi(max_bolts, g.logic.bolts.size())
+		t += get_process_delta_time() * 2.0
+		if not shot_mid and t > 6.0:
+			shot_mid = true
+			if shots != "":
+				await host.shot(shots + "/shmup-play.png")
+	Engine.time_scale = 1.0
+	press = press.duplicate()
+	press.pressed = false
+	Input.parse_input_event(press)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("smoke: shmup: after the sweep: score %d, waves %d, bolts at most %d, lives %d, firing after release %s" % [g.logic.score, g.logic.waves_spawned, max_bolts, g.logic.lives, g.logic.firing])
+	if g.logic.score <= 0 or max_bolts == 0 or g.logic.firing:
+		return false
+	# Space pauses and resumes.
+	await _smoke_key(KEY_SPACE, 0)
+	var paused: String = g.state
+	if shots != "":
+		await host.shot(shots + "/shmup-paused.png")
+	await _smoke_key(KEY_SPACE, 0)
+	print("smoke: shmup: Space -> %s, Space again -> %s" % [paused, g.state])
+	if paused != "paused" or g.state != "playing":
+		return false
+	# Over the top: still playing. Sideways onto the chat pane: paused.
+	var area: Rect2 = wait._game_area.get_global_rect()
+	await _smoke_move_to(field.get_center())
+	await _smoke_move_to(Vector2(area.get_center().x, area.position.y - 10.0))
+	await get_tree().create_timer(0.3).timeout
+	var over_top: String = g.state
+	await _smoke_move_to(field.get_center())
+	await _smoke_move_to(wait._panel.get_global_rect().get_center())
+	await get_tree().create_timer(0.3).timeout
+	var sideways: String = g.state
+	# Out of the window (owner, 2026-12-01): over the top or bottom, level with the area, doesn't
+	# pause; out through a side does.
+	const Pastimes := preload("res://pastimes/pastimes.gd")
+	var view := get_viewport().get_visible_rect().size
+	var top_exit: bool = Pastimes.window_exit_pauses(g, Vector2(field.get_center().x, 2.0), view)
+	var bottom_exit: bool = Pastimes.window_exit_pauses(g, Vector2(field.get_center().x, view.y - 2.0), view)
+	var side_exit: bool = Pastimes.window_exit_pauses(g, Vector2(view.x - 2.0, view.y * 0.5), view)
+	print("smoke: shmup: pointer over the top -> %s, sideways -> %s; window exits pause: top %s, bottom %s, side %s" % [over_top, sideways, top_exit, bottom_exit, side_exit])
+	if over_top != "playing" or sideways != "paused" or top_exit or bottom_exit or not side_exit:
+		return false
+	# The click that resumes doesn't fire (the button is still down after it).
+	await _smoke_move_to(field.get_center())
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = field.get_center() * get_window().content_scale_factor
+	down.global_position = down.position
+	Input.parse_input_event(down)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var resumed_firing: bool = g.logic.firing
+	var resumed: String = g.state
+	down = down.duplicate()
+	down.pressed = false
+	Input.parse_input_event(down)
+	await get_tree().process_frame
+	print("smoke: shmup: click while paused -> %s, firing %s" % [resumed, resumed_firing])
+	if resumed != "playing" or resumed_firing:
+		return false
+	# Shields then armour; out of armour a life goes, then the game.
+	while not g.logic.player.alive and not g.logic.over:
+		await get_tree().process_frame
+	g.logic.player.shield = g.logic.player.shield_max
+	g.logic.player.armor = g.logic.player.armor_max
+	g.logic.player.invuln = 0.0
+	g.logic.damage_player(15.0)
+	var shield_left: float = g.logic.player.shield
+	var armor_full: bool = is_equal_approx(float(g.logic.player.armor), float(g.logic.player.armor_max))
+	var lives_before: int = g.logic.lives
+	for i in 3:
+		g.logic.player.invuln = 0.0
+		g.logic.damage_player(500.0)
+		while not g.logic.player.alive and not g.logic.over:
+			await get_tree().process_frame
+	await get_tree().create_timer(0.3).timeout
+	print("smoke: shmup: a 15 hit leaves shield %.0f, armour full %s; lives %d -> %d, state %s" % [shield_left, armor_full, lives_before, g.logic.lives, g.state])
+	if shots != "":
+		await host.shot(shots + "/shmup-name.png")
+	# A first score always places: the name is asked for, Enter saves it.
+	if not armor_full or shield_left > 26.0 or g.logic.lives != 0 or g.state != "nameentry":
+		return false
+	await get_tree().process_frame
+	g._name_edit.text = "SMOKE"
+	await _smoke_key(KEY_ENTER, 0)
+	await get_tree().create_timer(0.2).timeout
+	var saved: Array = Scores.load_list("shmup")
+	print("smoke: shmup: after Enter: state %s, scores %s" % [g.state, saved])
+	if shots != "":
+		await host.shot(shots + "/shmup-over.png")
+	if g.state != "over" or saved.size() != 1 or saved[0].get("name") != "SMOKE" or int(saved[0].score) != g.logic.score:
+		return false
+	wait.show_state({"active": false})
+	await get_tree().create_timer(0.5).timeout
+	# The title's way in (owner, 2026-12-01): PASTIMES, above QUIT GAME, opens the room; the title
+	# is hidden under it; the shmup's card shows its table; P and Q go to the game, not the title.
+	var lobby: Control = _views.get("lobby")
+	var button: Button = lobby._buttons.get("pastimes")
+	var order: Array = lobby.MENU_ITEMS.map(func(it: Array): return it[0])
+	if button == null or order.find("pastimes") != order.find("quit") - 1:
+		print("smoke: shmup: no PASTIMES button above QUIT GAME (%s)" % [order])
+		return false
+	if shots != "":
+		await host.shot(shots + "/shmup-title.png")
+	await _smoke_pastime_click(button.get_global_rect().get_center())
+	await get_tree().create_timer(0.5).timeout
+	var room: Control = native_layer.get_node_or_null("PastimeRoom")
+	print("smoke: shmup: PASTIMES opens the room %s, title hidden %s" % [room != null, not lobby.visible])
+	if room == null or lobby.visible:
+		return false
+	if shots != "":
+		await host.shot(shots + "/shmup-room.png")
+	var room_card: Button = room._cards.get_node_or_null("Card_shmup")
+	await _smoke_pastime_click(room_card.get_global_rect().get_center())
+	await get_tree().create_timer(0.5).timeout
+	var rg: Control = room.current_pastime()
+	var rows: Array = room.score_rows()
+	print("smoke: shmup: room picked %s, table %s ('%s')" % [rg.name if rg else "nothing", rows, room._scores_title.text])
+	if rg == null or rows.is_empty() or not str(rows[0]).begins_with("1 SMOKE") or room._scores_title.text != "Battle to Orion":
+		return false
+	var rfield: Rect2 = rg._field.get_global_rect()
+	await _smoke_pastime_click(rfield.get_center())
+	await get_tree().create_timer(1.0).timeout
+	var room_state: String = rg.state
+	await _smoke_key(KEY_P, 0)
+	var after_p: String = rg.state
+	await _smoke_key(KEY_Q, 0)
+	await get_tree().create_timer(0.5).timeout
+	print("smoke: shmup: room game %s, P -> %s, Q leaves the screen at %d, the room open %s" % [room_state, after_p, native_screen, is_instance_valid(room)])
+	if shots != "":
+		await host.shot(shots + "/shmup-room-play.png")
+	if room_state != "playing" or after_p != "paused" or native_screen != Screens.MAIN_MENU or not is_instance_valid(room):
+		return false
+	# Esc from the game's pause leaves the room; the title comes back as it was.
+	await _smoke_key(KEY_ESCAPE, 0)
+	await get_tree().create_timer(0.5).timeout
+	var gone := native_layer.get_node_or_null("PastimeRoom") == null
+	print("smoke: shmup: Esc from the pause closes the room %s; title shown %s, screen %d" % [gone, lobby.visible, native_screen])
+	return gone and lobby.visible and native_screen == Screens.MAIN_MENU
 
 
 func _smoke_pastime_click(at: Vector2) -> void:

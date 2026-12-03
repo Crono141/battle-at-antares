@@ -24,6 +24,8 @@ extends Control
 signal command(dict: Dictionary)
 ## OPTIONS: the frontend opens its options flyout over the title.
 signal options_requested
+## PASTIMES: the frontend opens the pastimes room (pastimes/pastime_room.gd) over the title.
+signal pastimes_requested
 
 var art: Node
 
@@ -34,6 +36,7 @@ const MENU_ITEMS := [
 	["multiplayer", "MULTI PLAYER", KEY_M],
 	["hall_of_fame", "HALL OF FAME", KEY_H],
 	["options", "OPTIONS", KEY_O], # the options flyout: volumes, interface scale, theme (owner, 2026-11-27)
+	["pastimes", "PASTIMES", KEY_P], # WP6.10 (owner, 2026-12-01): the pastimes room, above QUIT GAME
 	["quit", "QUIT GAME", KEY_Q],
 ]
 const SWING_TIME := 1.1
@@ -724,6 +727,10 @@ func _choose(item: String) -> void:
 	if item == "options":
 		command.emit({"verb": "play_sound"})
 		options_requested.emit()
+		return
+	if item == "pastimes":
+		command.emit({"verb": "play_sound"})
+		pastimes_requested.emit()
 		return
 	if item == "load":
 		if _slots.visible:

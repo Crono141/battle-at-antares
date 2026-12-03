@@ -89,11 +89,13 @@ func _ready() -> void:
 	_cards.add_theme_constant_override("h_separation", 12)
 	_cards.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(_cards)
-	for p: Dictionary in Pastimes.LIST:
+	for p: Dictionary in Pastimes.available():
 		_cards.add_child(_card(p))
 	# The owner's rule (2026-11-30): a pastime runs while it has the keys and pauses when the
 	# pointer leaves its area or the window.
-	get_window().mouse_exited.connect(_pause_pastime)
+	# Owner, 2026-12-01: the shmup pauses only when the pointer goes out sideways, at any height,
+	# so leaving the window over the top or bottom doesn't pause it (Pastimes.window_exit_pauses).
+	get_window().mouse_exited.connect(_on_window_exit)
 	get_window().focus_exited.connect(_pause_pastime)
 	# However the view goes (the turn, a screen change, a lost session), the pastime stops with it.
 	visibility_changed.connect(func():
@@ -165,8 +167,12 @@ func _card(p: Dictionary) -> Button:
 
 
 ## The thumbnails 4:3, as tall as the top pane allows (one row at least).
-func _size_cards(pane_height: float) -> void:
+func _size_cards(pane_height: float, column: float) -> void:
 	var h := clampf(pane_height - 90.0, 72.0, 180.0)
+	# Two or more cards: two side by side within the pane (WP6.10: a second card wrapped below the
+	# pane's bottom). The pane's padding and scroll bar take about 60 px of the column.
+	if _cards.get_child_count() > 1:
+		h = maxf(60.0, minf(h, (column - 60.0 - 12.0) * 0.5 * 0.75))
 	for b: Button in _cards.get_children():
 		b.custom_minimum_size = Vector2(h * 4.0 / 3.0, h)
 
@@ -174,7 +180,7 @@ func _size_cards(pane_height: float) -> void:
 ## Shows the pastime in the 4:3 area (made the first time, kept after) and gives it the keys.
 func pick_pastime(id: String) -> void:
 	var entry: Dictionary = {}
-	for p: Dictionary in Pastimes.LIST:
+	for p: Dictionary in Pastimes.available():
 		if p.id == id:
 			entry = p
 	if entry.is_empty():
@@ -188,6 +194,7 @@ func pick_pastime(id: String) -> void:
 		game.name = "Pastime_" + id
 		_pastimes[id] = game
 		_game_area.add_child(game)
+		_call(game, "pastime_setup", [art, _pastime_snapshot()])
 	_pastime_id = id
 	var shown: Control = _pastimes[id]
 	shown.show()
@@ -198,6 +205,16 @@ func pick_pastime(id: String) -> void:
 	shown.grab_focus()
 
 
+## What the game lets a pastime know: the player's own colour (owner, 2026-11-30: nothing it
+## doesn't already know). The newest cruiser picture is work package 3.
+func _pastime_snapshot() -> Dictionary:
+	var me := int(state.get("me", -1))
+	for p: Dictionary in state.get("players", []):
+		if int(p.get("player", -2)) == me and p.has("color"):
+			return {"color": int(p.color)}
+	return {}
+
+
 func current_pastime() -> Control:
 	return _pastimes.get(_pastime_id)
 
@@ -205,6 +222,12 @@ func current_pastime() -> Control:
 func _pause_pastime() -> void:
 	var game := current_pastime()
 	if game != null:
+		_call(game, "pastime_pause", [])
+
+
+func _on_window_exit() -> void:
+	var game := current_pastime()
+	if game != null and Pastimes.window_exit_pauses(game, get_global_mouse_position(), get_viewport_rect().size):
 		_call(game, "pastime_pause", [])
 
 
@@ -218,7 +241,10 @@ func _process(_delta: float) -> void:
 	if game == null or not visible:
 		_pointer_in = false
 		return
-	var inside := _game_area.get_global_rect().has_point(get_global_mouse_position())
+	var point := get_global_mouse_position()
+	var inside := _game_area.get_global_rect().has_point(point)
+	if game.has_method("pastime_holds_pointer"):
+		inside = game.pastime_holds_pointer(point) # the shmup: only leaving sideways pauses
 	if _pointer_in and not inside:
 		_pause_pastime()
 	_pointer_in = inside
@@ -324,7 +350,7 @@ func _fit() -> void:
 	_panel.size = Vector2(column, chat_height)
 	var top_height := area.y - chat_height - gap
 	_top_panel.visible = top_height >= maxf(80.0, _top_panel.get_combined_minimum_size().y)
-	_size_cards(top_height)
+	_size_cards(top_height, column)
 	_top_panel.position = Vector2(x, area_pos.y)
 	_top_panel.size = Vector2(column, maxf(top_height, 0.0))
 

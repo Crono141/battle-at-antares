@@ -13,7 +13,10 @@ const Logic := preload("res://pastimes/iso_snake/snake_logic.gd")
 const GRID := Logic.GRID
 const MUSIC_LOOP_S := 15.272727 # bar 7 (bake_iso_snake_audio.py)
 const CAM_FOLLOW := 2.03 # per second: the original's 8/240 per frame at 60 frames a second
-const SCORES_PATH := "user://pastimes/iso_snake_scores.json"
+const Scores := preload("res://pastimes/scores.gd")
+var _scores_path := Scores.path("iso_snake") # user://pastimes/iso_snake_scores.json, as before
+## A score was saved or the list cleared (the title's Pastimes room refreshes its table).
+signal scores_changed
 const AZIM := deg_to_rad(22.5)
 const ELEV := deg_to_rad(35.0)
 const VIOLET := Color("7d5cff")
@@ -744,6 +747,8 @@ func _show_name_entry() -> void:
 	_name_edit.custom_minimum_size = Vector2(_s(220), 0)
 	_name_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name_edit.add_theme_font_size_override("font_size", int(_s(18)))
+	_name_edit.text = Scores.last_name()
+	_name_edit.select_all()
 	_name_edit.text_submitted.connect(func(_t: String): _submit_name())
 	_name_edit.gui_input.connect(func(ev: InputEvent):
 		var kk := ev as InputEventKey
@@ -761,6 +766,8 @@ func _submit_name() -> void:
 	if state != "nameentry" or _pending_score.is_empty():
 		return
 	var name_text := _name_edit.text.strip_edges()
+	if name_text != "":
+		Scores.remember_name(name_text)
 	var entry := {"id": "%d-%d" % [Time.get_ticks_usec(), randi() % 100000], "name": name_text if name_text != "" else "YOU",
 		"score": _pending_score.score, "time": _pending_score.time, "diff": logic.difficulty}
 	var list := _load_scores()
@@ -778,18 +785,20 @@ func _submit_name() -> void:
 # ------------------------------------------------------------------ high scores
 
 func _load_scores() -> Array:
-	if not FileAccess.file_exists(SCORES_PATH):
+	if not FileAccess.file_exists(_scores_path):
 		return []
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCORES_PATH))
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(_scores_path))
 	return parsed if parsed is Array else []
 
 
 func _save_scores(list: Array) -> void:
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("score", 0)) > float(b.get("score", 0)))
-	DirAccess.make_dir_recursive_absolute(SCORES_PATH.get_base_dir())
-	var f := FileAccess.open(SCORES_PATH, FileAccess.WRITE)
+	DirAccess.make_dir_recursive_absolute(_scores_path.get_base_dir())
+	var f := FileAccess.open(_scores_path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(list.slice(0, 10)))
+		f.close()
+	scores_changed.emit()
 
 
 func _qualifies(s: int) -> bool:
