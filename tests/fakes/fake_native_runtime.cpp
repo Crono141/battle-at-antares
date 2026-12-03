@@ -44,6 +44,7 @@ namespace TEST_NATIVE {
     std::vector<int16_t> scrapped;
     int8_t scrap_answer = 1;
     int icon_rebuilds = 0;
+    int star_owner_updates = 0;
 } // namespace TEST_NATIVE
 
 namespace FLT1 {
@@ -113,7 +114,9 @@ namespace MAINSCR {
     void __cdecl Do_Next_Turn(int16_t* exit_flag, int8_t) {
         *exit_flag = 1;
     }
-    void __cdecl Update_Star_Owners() {}
+    void __cdecl Update_Star_Owners() {
+        ++TEST_NATIVE::star_owner_updates;
+    }
     void __cdecl Set_Reload_Fleet_Box_Palette_Flag() {}
     void __cdecl Clear_Main_Screen_Fields() {}
     void __cdecl Draw_Mini_Main_Screen() {}
