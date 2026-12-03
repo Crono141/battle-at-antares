@@ -2248,6 +2248,7 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 				wait_view.show_chat(_chat_state)
 			if _meeting_chat != null and _meeting_chat.visible:
 				_meeting_chat.show_chat(_chat_state)
+				_chat_seen = _chat_last_seq() # read beside the meeting: not unread on the CHAT button
 			_update_chat_button()
 		"net_setup":
 			# WP6.8: the network setup's waits (and the host's START NET GAME).
@@ -9246,6 +9247,35 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 		return (_chat_state.get("lines", []) as Array).any(func(l: Dictionary) -> bool:
 			return int(l.get("conv", 0)) == conv and String(l.get("text", "")) == text)
 	if is_host:
+		# The chat control's own buttons: "+", the joiner ticked, OK: one person opens the one-to-one.
+		var panel := _view("chat_panel")
+		panel.show_chat(_chat_state)
+		panel.open_at(Vector2(200, 60))
+		await get_tree().process_frame
+		var plus: Button = null
+		for b in panel.box._tabs.get_children():
+			if b is Button and (b as Button).text == "+":
+				plus = b
+		var ui_ok := false
+		if plus != null:
+			plus.pressed.emit()
+			await get_tree().process_frame
+			for cb in panel.box._picker_list.get_children():
+				if cb is CheckBox and int(cb.get_meta("player")) == other:
+					(cb as CheckBox).button_pressed = true
+			for b in (panel.box._picker.get_child(0).get_child(2) as HBoxContainer).get_children():
+				if b is Button and (b as Button).text == "OK":
+					(b as Button).pressed.emit()
+			var t := 0.0
+			while t < 5.0 and int(panel.box.active) != meeting_conv:
+				await get_tree().create_timer(0.25).timeout
+				t += 0.25
+			ui_ok = int(panel.box.active) == meeting_conv and meeting_conv != 0
+		print("smoke: net-diplomacy: host: chat control + / pick / OK opened the one-to-one %s (active %d)" % [ui_ok, int(panel.box.active)])
+		panel.close()
+		if not ui_ok:
+			print("smoke: FAILED: net-diplomacy: the chat control's start button")
+			return false
 		var started := {}
 		_send({"verb": "conv_start", "players": 1 << other}, func(r: Dictionary): started["r"] = r)
 		waited = 0.0

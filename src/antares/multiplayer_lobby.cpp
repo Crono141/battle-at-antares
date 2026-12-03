@@ -241,9 +241,10 @@ namespace antares::commands::internal {
                 out.Bool("sent", true);
                 return;
             }
-            char line[81];
-            strlcpy(line, clean.c_str(), sizeof(line));
-            CHAT::Send_Chat_Msg(line);
+            if (!net_chat::Say(0, clean)) {
+                out.Fail("refused", "not in a network game");
+                return;
+            }
             out.Bool("sent", true);
         }
 

@@ -153,6 +153,15 @@ namespace antares::net_chat {
         if (c == nullptr) {
             return false;
         }
+        if (chat::Is_Pair(conv)) {
+            // In an open meeting with them: as the audience's own chat, which a classic partner's
+            // audience shows too (it lands in this conversation on both sides).
+            for (int32_t p = 0; p < MAX_PLAYERS; ++p) {
+                if (p != MOX::PLAYER_NUM && (c->members & chat::Bit(p)) != 0 && DIP_SCRN::Send_Meeting_Chat((int16_t)p, clean.c_str())) {
+                    return true;
+                }
+            }
+        }
         Keep(MOX::PLAYER_NUM, clean, conv); // conversation lines aren't echoed back: kept here
         Send(chat::Encode(conv, c->members, chat::k_line, clean));
         Post();

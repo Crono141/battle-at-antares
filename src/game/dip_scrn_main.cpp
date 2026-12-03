@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_chat.h"
 
 #include "antares/cosmetic_random.h"
 #include "antares/native.h"
@@ -1178,6 +1179,20 @@ namespace DIP_SCRN {
             session_chat.erase(session_chat.begin());
         }
         ++session_chat_seq;
+    }
+
+    bool Send_Meeting_Chat(int16_t partner, const char* text) {
+        if (!native_scene || partner != (int16_t)current_ambassador || NETMOX::net.is_network_active == 0 || text == nullptr || text[0] == '\0' ||
+            partner < 0 || partner >= MOX::NUM_PLAYERS || MOX::player[partner].objectives != PLAYER_OBJECTIVE_HUMAN) {
+            return false;
+        }
+        char line[sizeof(net_diplomacy_chat_message)] = {};
+        strlcpy(line, text, sizeof(line));
+        Note_Session_Chat((int16_t)MOX::PLAYER_NUM, line);
+        antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, partner, line);
+        NETMOX::Mox_Send_Message(MOX::player[partner].network_player_id, DIP_NET_PACKET_CHAT, line, sizeof(line));
+        RUSS::Mox_Update();
+        return true;
     }
 
     std::string Session_Chat_Json() {

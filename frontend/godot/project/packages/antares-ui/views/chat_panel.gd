@@ -39,17 +39,13 @@ func show_chat(st: Dictionary) -> void:
 ## showed through): the pane's own style, made opaque.
 func make_opaque() -> void:
 	var style := get_theme_stylebox("panel", &"Pane")
-	var flat: StyleBoxFlat
-	if style is StyleBoxFlat:
-		flat = (style as StyleBoxFlat).duplicate() as StyleBoxFlat
-	else:
-		flat = StyleBoxFlat.new() # a textured pane (Chrome): a solid one with its margins
-		flat.border_color = Color(0.45, 0.5, 0.55)
-		flat.set_border_width_all(2)
-		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-			flat.set_content_margin(side, style.get_content_margin(side) if style != null else 16.0)
-	flat.bg_color = Color(0.05, 0.06, 0.08, 1.0) if flat.bg_color.a < 0.9 else Color(flat.bg_color, 1.0)
-	add_theme_stylebox_override("panel", flat)
+	# Only a see-through flat pane (Glass, the default): a textured one (Chrome's metal) keeps its
+	# own look.
+	if style is StyleBoxFlat and (style as StyleBoxFlat).bg_color.a < 0.97:
+		var flat := (style as StyleBoxFlat).duplicate() as StyleBoxFlat
+		var c := flat.bg_color
+		flat.bg_color = Color(c.r * c.a, c.g * c.a, c.b * c.a, 1.0) if c.a > 0.0 else Color(0.05, 0.06, 0.08, 1.0)
+		add_theme_stylebox_override("panel", flat)
 
 
 ## Older callers: the lines alone.

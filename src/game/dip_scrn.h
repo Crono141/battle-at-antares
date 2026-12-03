@@ -112,6 +112,10 @@ namespace DIP_SCRN {
     // to show as lines arrive (in any part of the session, not only while listening).
     void Note_Session_Chat(int16_t player_idx, const char* text);
     std::string Session_Chat_Json(); // {"seq":n,"lines":[{"player","name","text"}...]}
+    // WP6.13: a line for the leaders' conversation while this native meeting with `partner` is
+    // open goes as the audience's own chat (DIP_NET_PACKET_CHAT), which a classic partner's
+    // audience shows; false when no such meeting is open (the conversation packet is used then).
+    bool Send_Meeting_Chat(int16_t partner, const char* text);
 
     void __cdecl Diplomacy_Fade_In();
 
