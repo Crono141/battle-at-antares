@@ -1747,7 +1747,8 @@ func _on_view_action(action_name: String) -> void:
 			if galaxy.system_star >= 0 and native_screen == Screens.MAIN:
 				_frame_system(galaxy.system_star)
 		"colony_next", "colony_previous":
-			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1}, _on_star_selected)
+			# From the system selected now (a map click, a Colonies row), not only the last one stepped to.
+			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1, "from": galaxy.selected}, _on_star_selected)
 		"influence":
 			$Galaxy/Influence.cycle()
 			_view("options_menu").show_influence(galaxy.influence_mode)

@@ -251,6 +251,13 @@ DOCTEST_TEST_CASE("F5 and F6 cycle the player's colony systems by name") {
     DOCTEST_CHECK(step(0) == 1);
     MOX::system_star_id_for_auto_select = 0;
     DOCTEST_CHECK(step(1) == 2);
+    // From the system the player selected since (`from`), not the last one stepped to.
+    TEST_GALAXY::colony_stars = {0, 1, 2};
+    MOX::system_star_id_for_auto_select = 1;
+    Run_(SCREEN_MAIN, "{\"verb\":\"cycle_colony_star\",\"dir\":0,\"from\":2}");
+    DOCTEST_CHECK(MOX::system_star_id_for_auto_select == 0); // after Mira: Zeta
+    Run_(SCREEN_MAIN, "{\"verb\":\"cycle_colony_star\",\"dir\":1,\"from\":-1}");
+    DOCTEST_CHECK(MOX::system_star_id_for_auto_select == 2); // none selected: from the last shown (Zeta), back to Mira
     TEST_GALAXY::colony_stars.clear();
     Tear_Down_Galaxy_();
 }

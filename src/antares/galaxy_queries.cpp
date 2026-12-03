@@ -1176,8 +1176,13 @@ namespace antares::commands::internal {
                 out.Fail("bad_args", "dir: 0 next, 1 previous");
                 return;
             }
-            // By name (issue #52), not the original's star-list order
-            // (MAINSCR::Cycle_Star_Icons), which jumps about the map.
+            // From the system the player has selected (`from`, the frontend's: a map click, a
+            // Colonies row), else the last one shown. By name (issue #52), not the original's
+            // star-list order (MAINSCR::Cycle_Star_Icons), which jumps about the map.
+            int64_t from = -1;
+            if (args.Int("from", &from) && Valid_Star(from)) {
+                MOX::system_star_id_for_auto_select = (int16_t)from;
+            }
             const int16_t found = Colony_Star_By_Name(MOX::system_star_id_for_auto_select, direction == 0);
             if (found >= 0) {
                 MOX::system_star_id_for_auto_select = found;
@@ -1533,7 +1538,7 @@ namespace antares::commands::internal {
         table->push_back({"select_star", e_kind::command, galaxy, 0, "star: star id", Select_Star});
         table->push_back({"open_colony", e_kind::command, galaxy, 0, "planet: planet id, landscape (only the landscape)", Open_Colony});
         table->push_back({"close_system", e_kind::command, galaxy, 0, "", Close_System});
-        table->push_back({"cycle_colony_star", e_kind::command, galaxy, 0, "dir: 0 next, 1 previous", Cycle_Colony_Star});
+        table->push_back({"cycle_colony_star", e_kind::command, galaxy, 0, "dir: 0 next, 1 previous; from: the selected star", Cycle_Colony_Star});
         table->push_back({"toggle_option", e_kind::command, galaxy, 0, "option: 0-7 (Alt+F1..F8), not 3", Toggle_Option});
         table->push_back({"galaxy", e_kind::query, ANY_SCREEN, 1, "", Query_Galaxy});
         table->push_back({"fleets", e_kind::query, ANY_SCREEN, 2, "", Query_Fleets});
