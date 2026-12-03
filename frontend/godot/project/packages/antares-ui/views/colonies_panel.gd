@@ -226,6 +226,19 @@ func select_star(star: int) -> bool:
 	return false
 
 
+## Selects the colony on `planet_id` (a planet picked in the system pane), scrolled into view; false
+## if the player has no colony there.
+func select_planet(planet_id: int) -> bool:
+	for c: Dictionary in colonies:
+		if int(c.planet) == planet_id:
+			_select(int(c.colony))
+			var row: Control = _rows.get(int(c.colony))
+			if row != null:
+				scroll.ensure_control_visible.call_deferred(row)
+			return true
+	return false
+
+
 func _select(colony_id: int) -> void:
 	selected = colony_id
 	for id: int in _rows:
