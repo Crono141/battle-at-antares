@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "doctest/doctest.h"
+#include "../fakes/fake_colony_services.h"
 
 #include "game/build_queue.h"
 #include "game/colcalc.h"
@@ -1193,6 +1194,11 @@ DOCTEST_TEST_CASE("Spy production requires Spy Network technology") {
 
     DOCTEST_CHECK(COLCALC::Colony_Can_Build_Product(
         colony, COLONY_PRODUCTION_SPY) == 1);
+
+    // Home holds 63 at most: Spy is known but can't be built now.
+    TEST_COLONY_POP_GROWTH::services.spies[0][0] = 63;
+    DOCTEST_CHECK(COLCALC::Colony_Can_Build_Product(
+        colony, COLONY_PRODUCTION_SPY) == 2);
 }
 
 DOCTEST_TEST_CASE("landing ship costs are selected independently") {
@@ -1394,6 +1400,33 @@ DOCTEST_TEST_CASE("failed spy completion refunds half its production cost") {
 
     DOCTEST_CHECK((MOX::player[0].bc == 70));
     DOCTEST_CHECK(TEST_COLONY_POP_GROWTH::Deleted_Product_() == COLONY_PRODUCTION_SPY);
+}
+
+DOCTEST_TEST_CASE("a repeated spy with no room at home keeps what was queued after it, and says so") {
+    s_colony* colony = Prepare_Completed_Product_(COLONY_PRODUCTION_SPY, 100);
+    for (int slot = 1; slot < 7; ++slot) {
+        colony->producing[slot] = COLONY_PRODUCTION_NONE;
+    }
+    colony->producing[1] = COLONY_PRODUCTION_REPEAT;
+    colony->producing[2] = COLONY_PRODUCTION_FREIGHTERS;
+    TEST_COLONY_POP_GROWTH::Set_Add_Spy_Result_(0);
+
+    COLCALC::Apply_Production(colony);
+
+    DOCTEST_CHECK(colony->producing[0] == COLONY_PRODUCTION_FREIGHTERS);
+    DOCTEST_CHECK(colony->producing[1] == COLONY_PRODUCTION_NONE);
+    bool said_no_room = false;
+    bool said_built = false;
+    for (const s_MSG& message : TEST_COLONY_POP_GROWTH::services.messages) {
+        if (message.msg_type != MSG_TYPE_COLONY) {
+            continue;
+        }
+        said_no_room = said_no_room || message.u.colony.subtype == MSG_COLONY_SUBTYPE_NO_ROOM_FOR_SPY;
+        said_built = said_built || (message.u.colony.subtype == MSG_COLONY_SUBTYPE_PRODUCTION_COMPLETED &&
+                                       message.u.colony.c.build.build_id == COLONY_PRODUCTION_SPY);
+    }
+    DOCTEST_CHECK(said_no_room);
+    DOCTEST_CHECK_FALSE(said_built);
 }
 
 DOCTEST_TEST_CASE("classic production completes at most one queued item") {

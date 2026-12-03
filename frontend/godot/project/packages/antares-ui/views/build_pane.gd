@@ -423,6 +423,12 @@ func _fill(box: VBoxContainer, list: Array) -> void:
 		b.add_theme_font_size_override("font_size", 19)
 		var id := int(item.id)
 		b.mouse_entered.connect(func(): _show_detail(item))
+		if item.has("unavailable"):
+			# Known but not buildable now (Spy with home full): greyed, the tooltip says why.
+			b.disabled = true
+			b.tooltip_text = String(item.unavailable)
+			box.add_child(b)
+			continue
 		b.tooltip_text = "Click: add at the end\nShift+click: add first"
 		# Shift: first in the list (a new tech built at once, ahead of a queue or Trade Goods).
 		b.pressed.connect(func(): _add(id, _first_gap() if Input.is_key_pressed(KEY_SHIFT) else -1))
