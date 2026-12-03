@@ -536,3 +536,9 @@ namespace TECHDATA {
     s_tech_specials_data specials[SPECIAL_COUNT];
     s_tech_weapon_data weapons[WEAPON_COUNT];
 }
+
+// Play-test item 46: the boarding result asks the native frontend first; no frontend here, so the
+// classic box shows (as before).
+namespace antares::native {
+    bool Message(const char*, const char*, uint16_t) { return false; }
+} // namespace antares::native

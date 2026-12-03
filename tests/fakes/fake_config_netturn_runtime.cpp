@@ -88,6 +88,7 @@ namespace platform {
 
 namespace GENDRAW {
     int16_t __cdecl Confirmation_Box(const char*) { return 1; }
+    void __cdecl Message_Box(const char*) {}
 }
 
 namespace CMBTFIR2 {

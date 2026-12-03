@@ -206,9 +206,10 @@ DOCTEST_TEST_CASE("AI uses the configured positive Damper survival divisor") {
 
     CMBTAI::Resolve_Ai_Boarding(0, 1, 1);
 
-    DOCTEST_CHECK(TEST_BOARDING::Network_Message_Count_() == 1);
-    DOCTEST_CHECK(TEST_BOARDING::Network_Marines_() == 3);
-    DOCTEST_CHECK(TEST_BOARDING::Network_Action_() == 1);
+    // Play-test item 47: an AI boarding runs inside an auto ship turn that the opponent replays
+    // itself, so it sends no BOARDING_ACTION (one it never awaited desynced the battle); the
+    // barrier still waits.
+    DOCTEST_CHECK(TEST_BOARDING::Network_Message_Count_() == 0);
     DOCTEST_CHECK(TEST_BOARDING::Network_Wait_Count_() == 1);
     DOCTEST_CHECK(MOX::combat_data[0].marine_count == 9);
 }
