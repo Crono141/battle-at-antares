@@ -308,6 +308,10 @@ namespace MSG_ {
                     case MSG_COLONY_SUBTYPE_NO_ROOM_FOR_ANDROID:
                         snprintf(out_text, out_text_size, msg_colony_no_room_for_android_fmt, planet_name);
                         return;
+                    case MSG_COLONY_SUBTYPE_NO_ROOM_FOR_SPY:
+                        snprintf(out_text, out_text_size,
+                            "%s: no room at home for another spy (63 at most); half its cost refunded.", planet_name);
+                        return;
                     case MSG_COLONY_SUBTYPE_ANDROID_KILLED_ORGANIC: {
                         uint8_t race_idx = colony_msg.c.android_killed.race_idx;
                         const char* victim_race_name = native_msg;
