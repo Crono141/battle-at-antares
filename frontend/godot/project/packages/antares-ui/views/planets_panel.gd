@@ -147,6 +147,21 @@ func select_star(star: int) -> bool:
 	return false
 
 
+## Selects `planet_id` when it is listed (a planet picked in the system pane), scrolled into view.
+## Never while sending ships: there a pick sends them.
+func select_planet(planet_id: int) -> bool:
+	if send_kind != "":
+		return false
+	for p: Dictionary in planets:
+		if int(p.planet) == planet_id:
+			_select(planet_id, int(p.star))
+			var row: Control = _rows.get(planet_id)
+			if row != null:
+				scroll.ensure_control_visible.call_deferred(row)
+			return true
+	return false
+
+
 func close() -> void:
 	if visible and not _closing:
 		star_marked.emit(-1)

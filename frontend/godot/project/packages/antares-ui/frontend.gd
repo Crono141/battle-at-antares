@@ -1877,6 +1877,7 @@ func _on_layer_child_visibility(view: Control) -> void:
 
 ## Closes the other flyouts and raises `view` over every view (the frame stays on top).
 func _bring_up(view: Control) -> void:
+	_set_aside_pinned(view)
 	for scene_name in FLYOUTS:
 		var other: Control = _views.get(scene_name)
 		if other != null and other != view and other.visible:
@@ -4197,6 +4198,7 @@ func _research_picker() -> Control:
 		_picker.name = "ResearchPicker"
 		_picker.theme = native_layer.theme
 		_picker.pick_mode = true
+		_picker.command.connect(_on_view_command.bind(_picker)) # an area's fields to come (research_area)
 		_picker.hide()
 		$Overlay.add_child(_picker)
 	return _picker
@@ -4524,6 +4526,53 @@ func _side_panel_area() -> Rect2:
 			if (b as Control).is_visible_in_tree():
 				right = minf(right, (b as Control).get_global_rect().position.x - gap)
 	return Rect2(0.0, area.position.y, right, area.size.y)
+
+
+## The menus that drop from the top bar. They close a pinned panel as any other flyout does, and it
+## comes back once they are all closed again.
+const BAR_MENUS := ["game_menu", "tax_panel", "command_points", "research_panel", "todo_panel"]
+## The pinned panel a top bar menu closed ("colonies" or "planets"), until it is back.
+var _pinned_aside := ""
+
+
+func _set_aside_pinned(view: Control) -> void:
+	if not BAR_MENUS.any(func(n: String) -> bool: return _views.get(n) == view):
+		_pinned_aside = "" # another flyout takes the panel's place: it stays closed
+		return
+	var pinned := _pinned_panel()
+	if pinned != null:
+		for key: String in ["colonies", "planets"]:
+			if _views.get(SIDE_PANELS[key]) == pinned:
+				_pinned_aside = key
+	if not view.visibility_changed.is_connected(_on_bar_menu_visibility):
+		view.visibility_changed.connect(_on_bar_menu_visibility)
+
+
+## A top bar menu closed: the pinned panel it closed comes back, once no other flyout is up (a
+## menu closed by the next one opening waits for that one).
+func _on_bar_menu_visibility() -> void:
+	_restore_pinned.call_deferred()
+
+
+func _restore_pinned() -> void:
+	if _pinned_aside == "" or _combat_lock or native_screen != Screens.MAIN:
+		return
+	for scene_name in FLYOUTS:
+		var open_view: Control = _views.get(scene_name)
+		if open_view != null and open_view.visible:
+			return
+	var key := _pinned_aside
+	_pinned_aside = ""
+	var panel := _view(SIDE_PANELS[key])
+	if not panel.pinned:
+		return
+	if key == "planets":
+		panel.width_like = _view("colonies_panel")
+	panel.move_to_front()
+	_raise_chrome()
+	panel.open_panel(_side_panel_area())
+	_view("side_tabs").show_open(key, true)
+	_fit_beside_panel(panel)
 
 
 ## The Colonies or Planets panel when it is open and pinned (WP3.12), or null.
@@ -5053,6 +5102,11 @@ func _place_build_pane() -> void:
 func _on_pane_planet(planet_id: int) -> void:
 	galaxy.selected_planet = planet_id
 	galaxy.redraw()
+	# An open Colonies or Planets panel follows the planet picked in the system pane.
+	for panel_name: String in ["colonies_panel", "planets_panel"]:
+		var panel: Control = _views.get(panel_name)
+		if panel != null and panel.visible:
+			panel.select_planet(planet_id)
 
 
 ## A fleet from the system pane: the game closes the system box for the fleet box, and the map
@@ -10526,9 +10580,11 @@ func _smoke_todo(shots: String) -> bool:
 			await get_tree().create_timer(1.0).timeout
 			var again: Dictionary = await _query("todo")
 			var done := false
+			var next_base := false # another colony base waits here: the item stays for it
 			for other: Dictionary in again.get("items", []):
 				if int(other.item) == int(item.item):
 					done = bool(other.done)
+					next_base = String(other.text).begins_with("Colony base")
 			await get_tree().create_timer(1.5).timeout
 			print("smoke: to-do colonize '%s': asked %s, done %s, galaxy back after %.0f s, colony pane %s on %d" % [item.text, asked, done, back,
 				_view("colony_pane").visible, int(_view("colony_pane").colony_id)])
@@ -10536,7 +10592,9 @@ func _smoke_todo(shots: String) -> bool:
 				await host.shot(shots + "/native-todo-colonized.png")
 			_view("system_pane").close()
 			await get_tree().create_timer(0.8).timeout
-			if not done:
+			if not done and next_base:
+				print("smoke: to-do colonize: another colony base waits at the star, the item stays open")
+			elif not done:
 				await host.smoke_fail("colonising from the to-do list left the item open")
 				return false
 			break
@@ -10623,8 +10681,11 @@ func _smoke_clear_todo() -> bool:
 					await get_tree().create_timer(0.3).timeout
 					waited += 0.3
 					if overlay.visible:
-						# CANCEL / NO / REJECT (the colonise question's NO is its second button)
-						_views["dialog"]._answer(1 if _views["dialog"].popup_name == "colony_confirm" else 0)
+						# CANCEL / NO / REJECT (the colonise question's NO is its second button); a
+						# colony base's "trash it for a refund?" is answered YES, or its planet is
+						# asked again.
+						var box: Node = _views["dialog"]
+						box._answer(1 if box.popup_name == "colony_confirm" or box._kind == "confirm" else 0)
 						answered += 1
 					elif answered > 0 and native_screen == Screens.MAIN:
 						break

@@ -19,7 +19,8 @@ func _draw() -> void:
 		var text: String = star.label
 		if text.is_empty():
 			continue
-		var color: Color = galaxy.player_color(_owner_color(int(star.label_owner)))
+		var owner_color := _owner_color(int(star.label_owner))
+		var color: Color = galaxy.player_color(owner_color) if owner_color >= 0 else galaxy.UNOWNED_LABEL_COLOR
 		if star.outpost:
 			color = color.darkened(1.0 - OUTPOST_DIM)
 		if int(star.id) != galaxy.system_star and galaxy.others_alpha < 1.0:

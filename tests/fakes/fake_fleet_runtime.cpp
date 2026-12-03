@@ -149,6 +149,10 @@ namespace COLONIZE {
         }
     }
     void __cdecl Allocate_New_Colony_Slots() {} // Settle reserves a slot when the turn left none
+    // The to-do colonize item's check for a second colony base (#46): no planet left free.
+    int16_t Star_N_Colonizable_Planets_For_Player(s_star_data*, int16_t) {
+        return 0;
+    }
 } // namespace COLONIZE
 
 namespace COLCALC {

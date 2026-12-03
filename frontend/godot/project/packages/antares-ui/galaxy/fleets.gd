@@ -74,7 +74,8 @@ func _draw() -> void:
 		var alpha: float = galaxy.fleet_alpha(fleet)
 		if alpha <= 0.01:
 			continue
-		if not galaxy.art.draw(self, "BUFFER0.LBX", int(fleet.sprite), 0, rect.position, scale, Color(1, 1, 1, alpha)):
+		if not _draw_lead_ship(fleet, rect, alpha, px, font, font_size) and \
+				not galaxy.art.draw(self, "BUFFER0.LBX", int(fleet.sprite), 0, rect.position, scale, Color(1, 1, 1, alpha)):
 			draw_rect(rect, Color(galaxy.player_color(int(fleet.color)), alpha))
 		if int(fleet.eta) >= 0:
 			var text := "ETA %d" % int(fleet.eta)
@@ -83,6 +84,68 @@ func _draw() -> void:
 			draw_string_outline(font, Vector2(-width, font_size), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(0, 0, 0, 0.8))
 			draw_string(font, Vector2(-width, font_size), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, galaxy.player_color(int(fleet.color)))
 			draw_set_transform(Vector2.ZERO)
+
+
+## An empire's fleet as its lead ship's picture (SHIPS.LBX, the `fleets` query's `picture`), fitted
+## into the icon's rectangle, with its ship count on a badge in the owner's colour and a star when
+## one of the player's leaders is aboard. False for fleets without a picture (monsters, Antarans);
+## while the picture loads, nothing is drawn.
+func _draw_lead_ship(fleet: Dictionary, rect: Rect2, alpha: float, px: float, font: Font, eta_size: int) -> bool:
+	var entry := int(fleet.get("picture", -1))
+	if entry < 0:
+		return false
+	var sprite: Dictionary = galaxy.art.sprite("SHIPS.LBX", entry)
+	if sprite.is_empty():
+		return true
+	# Every picture shares one frame (52 x 48) with the hull drawn at its size inside, so the ship's
+	# own bounds (the frame's drawn part) are fitted, making every fleet's icon the same size.
+	var tex: Texture2D = sprite.frames[0]
+	var origin: Vector2 = sprite.origins[0]
+	var size := Vector2(tex.get_width(), tex.get_height()) / float(sprite.scale)
+	var fit := minf(rect.size.x / size.x, rect.size.y / size.y)
+	var top_left := rect.get_center() - (origin + size * 0.5) * fit
+	galaxy.art.draw(self, "SHIPS.LBX", entry, 0, top_left, fit, Color(1, 1, 1, alpha))
+	var badge_font := maxi(eta_size, 9)
+	var h := badge_font + 4.0
+	# The badge and star keep their screen size, so they show only once the icon is big enough on
+	# screen not to be covered by them, fading in as it grows from twice to three times their height.
+	var shown := clampf((rect.size.y / px / h - 2.0), 0.0, 1.0) * alpha
+	if shown <= 0.01:
+		return true
+	var colour: Color = galaxy.player_color(int(fleet.color))
+	draw_set_transform(rect.end, 0.0, Vector2(px, px))
+	var text := str(int(fleet.ships))
+	var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, badge_font).x
+	var badge := Rect2(Vector2(-maxf(text_w + 8.0, h) * 0.5, -h), Vector2(maxf(text_w + 8.0, h), h))
+	_draw_pill(badge, Color(colour, shown))
+	_draw_pill(badge.grow(-2.0), Color(0.04, 0.05, 0.08, 0.9 * shown))
+	draw_string(font, Vector2(badge.position.x, badge.position.y + (h + font.get_ascent(badge_font) - font.get_descent(badge_font)) * 0.5),
+		text, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, badge_font, Color(1, 1, 1, shown))
+	if fleet.get("leader", false):
+		draw_set_transform(rect.position, 0.0, Vector2(px, px))
+		_draw_star(Vector2(0.0, 0.0), h * 0.55, shown)
+	draw_set_transform(Vector2.ZERO)
+	return true
+
+
+## A rounded-end bar filling `rect`.
+func _draw_pill(rect: Rect2, colour: Color) -> void:
+	var r := rect.size.y * 0.5
+	draw_circle(rect.position + Vector2(r, r), r, colour, true, -1.0, true)
+	draw_circle(rect.end - Vector2(r, r), r, colour, true, -1.0, true)
+	draw_rect(Rect2(rect.position + Vector2(r, 0.0), Vector2(maxf(rect.size.x - 2.0 * r, 0.0), rect.size.y)), colour)
+
+
+## The leader-aboard star, five points around `center`.
+func _draw_star(center: Vector2, radius: float, alpha: float) -> void:
+	var points := PackedVector2Array()
+	for k in 10:
+		var r := radius if k % 2 == 0 else radius * 0.45
+		var angle := -PI * 0.5 + k * PI / 5.0
+		points.append(center + Vector2(cos(angle), sin(angle)) * r)
+	draw_colored_polygon(points, Color(1.0, 0.84, 0.3, alpha))
+	points.append(points[0])
+	draw_polyline(points, Color(0.25, 0.16, 0.0, alpha), 1.0, true)
 
 
 ## The icon's rectangle in world units, for picking (galaxy.gd).

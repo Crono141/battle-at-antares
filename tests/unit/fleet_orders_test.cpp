@@ -39,6 +39,10 @@ namespace TEST_FLEET {
     extern int16_t relocated_to;
 } // namespace TEST_FLEET
 
+namespace TEST_NATIVE {
+    extern int star_owner_updates;
+} // namespace TEST_NATIVE
+
 namespace {
     s_player g_players_[2];
     s_star_data g_stars_[3];
@@ -242,8 +246,10 @@ DOCTEST_TEST_CASE("colonize uses the fleet's first colony ship and returns its o
     DOCTEST_CHECK(TEST_FLEET::pooled.empty());
     TEST_FLEET::found_colony = true;
     TEST_FLEET::colonies.clear();
+    TEST_NATIVE::star_owner_updates = 0;
     const std::string result = Run_(R"({"verb":"colonize","fleet":2,"planet":0})");
     DOCTEST_CHECK(Contains_(result, R"("done":true)"));
+    DOCTEST_CHECK(TEST_NATIVE::star_owner_updates > 0); // the map shows the star as the player's
     DOCTEST_CHECK(Contains_(result, R"("ship":1)"));
     DOCTEST_CHECK(TEST_FLEET::colonies == std::vector<int16_t>{0});
     DOCTEST_CHECK(g_ships_[1].status == 5);
