@@ -8758,8 +8758,11 @@ func _smoke_clear_todo() -> bool:
 					await get_tree().create_timer(0.3).timeout
 					waited += 0.3
 					if overlay.visible:
-						# CANCEL / NO / REJECT (the colonise question's NO is its second button)
-						_views["dialog"]._answer(1 if _views["dialog"].popup_name == "colony_confirm" else 0)
+						# CANCEL / NO / REJECT (the colonise question's NO is its second button); a
+						# colony base's "trash it for a refund?" is answered YES, or its planet is
+						# asked again.
+						var box: Node = _views["dialog"]
+						box._answer(1 if box.popup_name == "colony_confirm" or box._kind == "confirm" else 0)
 						answered += 1
 					elif answered > 0 and native_screen == Screens.MAIN:
 						break
