@@ -231,10 +231,56 @@ namespace antares::commands::internal {
                 out.Fail("bad_args", "text: the chat line (printable, up to 80 characters)");
                 return;
             }
+            int64_t conv = 0;
+            args.Int("conv", &conv); // WP6.13: a conversation's (0, or none: the global channel)
+            if (conv != 0) {
+                if (!net_chat::Say((uint32_t)conv, clean)) {
+                    out.Fail("refused", "conv: not a conversation of this player's");
+                    return;
+                }
+                out.Bool("sent", true);
+                return;
+            }
             char line[81];
             strlcpy(line, clean.c_str(), sizeof(line));
             CHAT::Send_Chat_Msg(line);
             out.Bool("sent", true);
+        }
+
+        // WP6.13: conversations. A new one with `players` (a bit per player), an invitation, the
+        // meeting conversation of this player and another.
+        void Conv_Start(int16_t, const s_args& args, s_out& out) {
+            int64_t players = 0;
+            args.Int("players", &players);
+            const uint32_t id = net_chat::Start((uint8_t)(players & 0xFF));
+            if (id == 0) {
+                out.Fail("refused", "players: a bit per player; none of them is a playing human (or not a network game)");
+                return;
+            }
+            out.Int("conv", (int64_t)id);
+        }
+
+        void Conv_Invite(int16_t, const s_args& args, s_out& out) {
+            int64_t conv = 0;
+            int64_t player = -1;
+            args.Int("conv", &conv);
+            args.Int("player", &player);
+            if (!net_chat::Invite((uint32_t)conv, (int32_t)player)) {
+                out.Fail("refused", "conv: a started conversation of this player's; player: a playing human");
+                return;
+            }
+            out.Bool("invited", true);
+        }
+
+        void Conv_Pair(int16_t, const s_args& args, s_out& out) {
+            int64_t player = -1;
+            args.Int("player", &player);
+            const uint32_t id = net_chat::Pair((int32_t)player);
+            if (id == 0) {
+                out.Fail("refused", "player: another playing human (network games)");
+                return;
+            }
+            out.Int("conv", (int64_t)id);
         }
 
         // Tests (ANTARES_DEV=1): an audience request from another human arrives, as the network's
@@ -283,8 +329,11 @@ namespace antares::commands::internal {
     } // namespace
 
     void Add_Multiplayer_Entries(std::vector<s_entry>* table) {
-        table->push_back({"net_chat", e_kind::command, Screen_Bit(SCREEN_NET_NEXT_TURN) | Screen_Bit(SCREEN_MAIN), 0,
-            "text: a chat line to the other players (the next-turn wait, or mid-turn from the galaxy)", Net_Chat});
+        table->push_back({"net_chat", e_kind::command, ANY_SCREEN, 0,
+            "text: a chat line to the other players (anywhere in a network game); conv: a conversation's (WP6.13)", Net_Chat});
+        table->push_back({"conv_start", e_kind::command, ANY_SCREEN, 0, "players: a bit per player: a new chat conversation (WP6.13)", Conv_Start});
+        table->push_back({"conv_invite", e_kind::command, ANY_SCREEN, 0, "conv, player: invite a human to a conversation (WP6.13)", Conv_Invite});
+        table->push_back({"conv_pair", e_kind::command, ANY_SCREEN, 0, "player: the conversation of this leader and that one (a meeting's; WP6.13)", Conv_Pair});
         table->push_back({"chat_log", e_kind::query, ANY_SCREEN, 1, "", [](int16_t, const s_args&, s_out& out) {
                               // The session's chat (net_chat.cpp), as the "chat" snapshot carries it.
                               out.Str("json", net_chat::Json());

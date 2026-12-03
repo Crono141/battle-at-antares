@@ -319,4 +319,22 @@ namespace antares::net_chat {
     std::string Json() {
         return "{\"lines\":[]}";
     }
+    // WP6.13: conversations (none in these tests).
+    std::string Lines_Array() {
+        return "[]";
+    }
+    bool Say(uint32_t, const std::string&) {
+        return false;
+    }
+    uint32_t Start(uint8_t) {
+        return 0;
+    }
+    bool Invite(uint32_t, int32_t) {
+        return false;
+    }
+    uint32_t Pair(int32_t) {
+        return 0;
+    }
+    void Receive_Packet(int32_t, const void*, uint32_t) {}
+    void Note_Meeting_Line(int32_t, int32_t, const char*) {}
 } // namespace antares::net_chat

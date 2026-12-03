@@ -302,7 +302,7 @@ namespace antares::native {
         std::function<std::string()> s_scene; // Set_Scene (game thread)
 
         // While a request waits: the queued read-only queries run (queries never change the game,
-        // D25); commands stay queued for their screen. The battle's scan asks for help this way.
+        // D25), and the chat's commands (WP6.13); other commands stay queued for their screen. The battle's scan asks for help this way.
         void Serve_Queries() {
             std::deque<s_command> queries;
             {
@@ -311,7 +311,11 @@ namespace antares::native {
                     bool query = false;
                     if (yyjson_doc* doc = yyjson_read(it->json.data(), it->json.size(), 0)) {
                         const char* verb = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(doc), "verb"));
-                        query = verb != nullptr && strcmp(verb, "query") == 0;
+                        // WP6.13 (owner: chat open through a whole meeting): chat lines and
+                        // conversations too. They send packets and keep lines, nothing in the game.
+                        query = verb != nullptr && (strcmp(verb, "query") == 0 || strcmp(verb, "net_chat") == 0 ||
+                                                       strcmp(verb, "conv_start") == 0 || strcmp(verb, "conv_invite") == 0 ||
+                                                       strcmp(verb, "conv_pair") == 0);
                         yyjson_doc_free(doc);
                     }
                     if (query) {
@@ -1306,8 +1310,7 @@ namespace antares::native {
             }
             // The session's chat (play-test 2026-11-29: net_chat.cpp keeps every line, not only
             // those that arrive while this wait is up).
-            const std::string log = net_chat::Json(); // {"lines":[...]}
-            json += "],\"chat\":" + log.substr(log.find('['), log.rfind(']') - log.find('[') + 1);
+            json += "],\"chat\":" + net_chat::Lines_Array(); // every conversation's (WP6.13: each line has "conv")
             return json + "}";
 
         }

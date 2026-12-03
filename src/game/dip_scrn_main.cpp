@@ -1063,7 +1063,12 @@ namespace DIP_SCRN {
             std::string json = "{\"scene\":\"diplomacy\",\"race\":" + std::to_string(race) +
                 ",\"title\":" + antares::native::Quote(title) + ",\"color\":" + std::to_string((int)MOX::player[current_ambassador].color) +
                 ",\"text\":" + antares::native::Quote(diplomacy_message) + ",\"text_box\":[80,440,470],\"list_at\":[10,118,160]" +
-                ",\"backdrop\":" + room + ",\"frame\":0}";
+                ",\"backdrop\":" + room + ",\"frame\":0}" +
+                // WP6.13: the other leader, and whether this is a meeting of two humans over the
+                // network (the frontend opens their conversation beside the meeting).
+                ",\"ambassador\":" + std::to_string((int)current_ambassador) + ",\"human_meeting\":" +
+                ((MOX::game_type == 2 || MOX::game_type == 3) && NETMOX::net.is_network_active != 0 &&
+                        MOX::player[current_ambassador].objectives == PLAYER_OBJECTIVE_HUMAN ? "true" : "false");
             // Refusing to talk: the empty room (the legacy screen draws no ambassador then).
             if (ambassador_option != 0) {
                 const bool animate = MOX::settings.animations_on == 1;
@@ -2392,8 +2397,11 @@ namespace DIP_SCRN {
                             net_diplomacy_message.arg2 = -1;
                             net_diplomacy_message.msg_type = 0x82;
 
+                            // Antares (WP6.13 test, 2026-12-03): to the listener, as the normal menu's
+                            // Good Bye sends it (dip_scrn.cpp). Redone sent it to the speaker, itself:
+                            // after a battle (this menu) the other human never left the audience.
                             NETMOX::Mox_Send_Message(
-                                MOX::player[speaker_player_id].network_player_id, DIP_NET_PACKET_MESSAGE, (uint8_t*)&net_diplomacy_message, 8);
+                                MOX::player[listener_player_id].network_player_id, DIP_NET_PACKET_MESSAGE, (uint8_t*)&net_diplomacy_message, 8);
                             RUSS::Mox_Update();
                         }
                         break;

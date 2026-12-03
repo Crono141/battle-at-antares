@@ -211,6 +211,7 @@ var _listen_line: LineEdit
 var _listen_bye: Button
 var _listening := false
 var _chat_seq := -1
+var meeting_chat := false # WP6.13: the conversation's chat beside the meeting: this panel keeps only GOOD-BYE
 var _chat_lines: Array = []
 
 
@@ -293,15 +294,16 @@ func _build_chat() -> void:
 ## The chat panel down the scene's right side, inside the frame: out of the way of the lists
 ## (left) and the statement (bottom).
 func _place_chat() -> void:
-	var shown := _open and (_listening or not _chat_lines.is_empty())
+	var shown := _open and (_listening or (not _chat_lines.is_empty() and not meeting_chat))
 	if not shown:
 		if _listen_box != null:
 			_listen_box.hide()
 		return
 	_build_chat()
 	_listen_head.text = "Listening" if _listening else "Chat"
-	_listen_row.visible = _listening
+	_listen_row.visible = _listening and not meeting_chat
 	_listen_bye.visible = _listening
+	_listen_log.visible = not meeting_chat # the meeting's lines are in the conversation beside it
 	var frame := _frame_rect()
 	var m := _margins()
 	var width := clampf(frame.size.x * 0.34, 300.0, 460.0)
@@ -311,7 +313,7 @@ func _place_chat() -> void:
 	_listen_box.position = Vector2(frame.end.x - right_margin - width - 12.0, frame.position.y + m.position.y + 12.0)
 	_listen_box.show()
 	_listen_box.move_to_front()
-	if _listening and not _listen_line.has_focus():
+	if _listening and not meeting_chat and not _listen_line.has_focus():
 		_listen_line.grab_focus()
 
 

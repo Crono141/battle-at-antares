@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_chat.h"
 #include "legacy_ids.h"
 
 #include "antares/native.h"
@@ -364,6 +365,7 @@ namespace DIP_SCRN {
                 strlcpy(DIP_SCRN::net_diplomacy_chat_message, DIP_SCRN::chat_message, sizeof(DIP_SCRN::net_diplomacy_chat_message));
 
                 Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
+                antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, player_idx, DIP_SCRN::net_diplomacy_chat_message); // WP6.13
                 NETMOX::Mox_Send_Message(
                     MOX::player[player_idx].network_player_id,
                     DIP_NET_PACKET_CHAT,
@@ -390,6 +392,7 @@ namespace DIP_SCRN {
             if (antares::native::Text_Input(enter_your_message_buffer != nullptr ? enter_your_message_buffer : "", line, sizeof(line), 80, &accepted) && accepted != 0 && line[0] != '\0') {
                 strlcpy(net_diplomacy_chat_message, line, sizeof(net_diplomacy_chat_message));
                 Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
+                antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, player_idx, DIP_SCRN::net_diplomacy_chat_message); // WP6.13
                 NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_CHAT, net_diplomacy_chat_message,
                     sizeof(net_diplomacy_chat_message));
                 RUSS::Mox_Update();
@@ -589,6 +592,7 @@ namespace DIP_SCRN {
                 if (!chat.empty()) {
                     strlcpy(net_diplomacy_chat_message, chat.c_str(), sizeof(net_diplomacy_chat_message));
                     Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
+                    antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, player_idx, DIP_SCRN::net_diplomacy_chat_message); // WP6.13
                     NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_CHAT, net_diplomacy_chat_message,
                         sizeof(net_diplomacy_chat_message));
                     RUSS::Mox_Update();
@@ -2626,6 +2630,7 @@ namespace DIP_SCRN {
             // The other side of the audience said it (the packet names no sender).
             const int16_t other = talker_ambassador == MOX::PLAYER_NUM ? (int16_t)listen_ambassador : (int16_t)talker_ambassador;
             Note_Session_Chat(other, receive_chat_message);
+            antares::net_chat::Note_Meeting_Line(other, MOX::PLAYER_NUM, receive_chat_message); // WP6.13: the leaders' conversation too
         }
     }
 } // namespace DIP_SCRN

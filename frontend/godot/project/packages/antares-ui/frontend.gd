@@ -69,6 +69,7 @@ var _have_empire := false
 var _game_type := 0 # the empire query's game type (0 single, 1 hotseat, 2 LAN, 3 online)
 var _my_player := -1 # the empire query's player
 var _chat_lines: Array = [] # the session's chat (the "chat" snapshot)
+var _chat_state := {} # the whole "chat" snapshot (WP6.13: conversations, humans, me)
 var _chat_seen := 0 # the last line's seq when the chat was last looked at
 
 
@@ -376,6 +377,10 @@ func _log_legacy_shown(why: String) -> void:
 
 func _process(delta: float) -> void:
 	_check_orphan_system(delta)
+	# WP6.13: the meeting's conversation goes with the meeting, however it ended (the listener's
+	# meeting can end without a scene_end of its own).
+	if _meeting_with >= 0 and (_scene_window == null or not _scene_window.visible):
+		_close_meeting_chat()
 	_keep_build_pane_beside()
 	_update_pinned_cover()
 	if todo_auto:
@@ -2066,7 +2071,7 @@ func _on_view_action(action_name: String) -> void:
 			else:
 				var bar := _view("galaxy_bar")
 				var button: Control = bar.chat_button
-				chat.show_log(_chat_lines)
+				chat.show_chat(_chat_state)
 				chat.reset_size()
 				var at := Vector2(button.get_global_rect().position.x, bar.get_global_rect().end.y + 4.0)
 				chat.open_at(at) # as the game menu: the bar's global position
@@ -2233,10 +2238,16 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 		"chat":
 			# The session's chat (net_chat.cpp): the galaxy's drop-down, the bar's unread count.
 			_chat_lines = result.get("lines", [])
+			_chat_state = result
 			var chat: Control = _views.get("chat_panel")
 			if chat != null and chat.visible:
-				chat.show_log(_chat_lines)
+				chat.show_chat(_chat_state)
 				_chat_seen = _chat_last_seq()
+			var wait_view: Control = _views.get("net_wait")
+			if wait_view != null and wait_view.visible:
+				wait_view.show_chat(_chat_state)
+			if _meeting_chat != null and _meeting_chat.visible:
+				_meeting_chat.show_chat(_chat_state)
 			_update_chat_button()
 		"net_setup":
 			# WP6.8: the network setup's waits (and the host's START NET GAME).
@@ -2252,6 +2263,8 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 				# Play-test 2026-11-29: the legacy view hides under it, as under a battle: its pointer
 				# image (drawn with the wait screen's palette) came out colour-inverted.
 				legacy.hide()
+			if not _chat_state.is_empty():
+				_view("net_wait").show_chat(_chat_state)
 			_view("net_wait").show_state(result)
 		"combat":
 			# WP6.6: a network game's battles come in the middle of the next-turn wait; the battle's
@@ -2456,6 +2469,8 @@ func _on_request(id: int, kind: String, request: Dictionary) -> void:
 	elif request.has("scene_state"):
 		# A scene's list (diplomacy): the window stays up behind it, the list where the scene
 		# had it.
+		if bool((request.scene_state as Dictionary).get("human_meeting", false)):
+			_open_meeting_chat(int(request.scene_state.get("ambassador", -1))) # WP6.13: before the window places itself
 		_scene().show_state(request.scene_state)
 		var at: Vector2 = _scene_window.list_position()
 		if at != Vector2.INF:
@@ -4089,6 +4104,8 @@ func _on_scene_request(id: int, request: Dictionary) -> void:
 	_scene()
 	if String(request.popup) == "scene_end":
 		var ended: Dictionary = _scene_window._state
+		if _meeting_with >= 0:
+			_close_meeting_chat()
 		_scene_window.close(func(): _on_answered(id, 0))
 		if String(ended.get("scene", "")) == "landing":
 			_open_landed_colony(int(ended.get("star", -1)), int(ended.get("colony", -1)))
@@ -4210,6 +4227,8 @@ func _research_scene_rect() -> Rect2:
 
 
 func _place_scene(state: Dictionary) -> void:
+	if bool(state.get("human_meeting", false)):
+		_open_meeting_chat(int(state.get("ambassador", -1)))
 	if String(state.get("placement", "")) == "research":
 		# Placed once per scene (owner, 2026-11-20, Glass: the window shifted left as the picker
 		# came): the bar's research readout changes when the research is done ("none"), the bar
@@ -4217,6 +4236,61 @@ func _place_scene(state: Dictionary) -> void:
 		if _scene_window != null and _scene_window.is_open() and _scene_window.custom_rect.has_area():
 			return
 		_scene().custom_rect = _research_scene_rect()
+
+
+## WP6.13 (owner, 2026-12-03): a meeting of two humans over the network slides its window left and
+## the chat comes down beside it, on the conversation of the two leaders (created or reopened),
+## open for free talk the whole meeting. Its own chat panel, in the overlay with the meeting.
+var _meeting_chat: Control
+var _meeting_with := -1
+const MEETING_CHAT_W := 440.0
+
+
+func _open_meeting_chat(other: int) -> void:
+	if other < 0:
+		return
+	if _meeting_chat == null:
+		_meeting_chat = load(_views_dir() + "/chat_panel.tscn").instantiate()
+		_meeting_chat.name = "MeetingChat"
+		_meeting_chat.theme = native_layer.theme
+		_meeting_chat.command.connect(_on_view_command.bind(_meeting_chat))
+		$Overlay.add_child(_meeting_chat)
+		_meeting_chat.make_opaque()
+	var area: Vector2 = overlay.get_viewport_rect().size
+	var gap := 16.0
+	# The meeting at 4:3, as large as fits beside the chat.
+	var pad: Vector2 = _scene()._margins().size
+	var room := Vector2(area.x - MEETING_CHAT_W - gap * 3.0, area.y * 0.86) - pad
+	var k := minf(room.x / 640.0, room.y / 480.0)
+	var frame := Vector2(640.0, 480.0) * k + pad
+	var left := floorf((area.x - frame.x - MEETING_CHAT_W - gap) * 0.5)
+	var top := floorf((area.y - frame.y) * 0.5)
+	_scene().custom_rect = Rect2(Vector2(left, top), frame.floor())
+	_meeting_chat.show_chat(_chat_state)
+	_meeting_chat.custom_minimum_size = Vector2(MEETING_CHAT_W, frame.y)
+	_meeting_chat.box.log_min = Vector2(0, maxf(160.0, frame.y - 160.0))
+	_meeting_chat.box._log.custom_minimum_size = _meeting_chat.box.log_min
+	_meeting_chat.reset_size()
+	var opening := not _meeting_chat.visible
+	_meeting_chat.open_at(Vector2(left + frame.x + gap, top))
+	_scene_window.meeting_chat = true
+	if _meeting_with != other:
+		_meeting_with = other
+		_send({"verb": "conv_pair", "player": other}, func(r: Dictionary):
+			if r.has("conv") and _meeting_chat != null:
+				_meeting_chat.box.activate(int(r.conv))
+				_meeting_chat.box.focus_line())
+	elif opening:
+		_meeting_chat.box.focus_line()
+
+
+func _close_meeting_chat() -> void:
+	_meeting_with = -1
+	if _scene_window != null:
+		_scene_window.meeting_chat = false
+		_scene_window.custom_rect = Rect2()
+	if _meeting_chat != null:
+		_meeting_chat.close()
 
 
 var _picker: Control
@@ -9037,6 +9111,12 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 	var chat_seen := ""
 	var host_chat := false
 	var settled := 0.0
+	# WP6.13: the meeting's conversation beside it, a line each way through it.
+	var meeting_conv := 0
+	var meeting_chat_seen := false
+	var heard_conv := false # latched as it arrives: the joiner's session ends with the host's exit
+	var chat_closed_after := false
+	var other_line := "conv line from " + ("join" if is_host else "host")
 	if talker:
 		_send({"verb": "audience", "player": other}, func(r: Dictionary): box["r"] = r)
 	waited = 0.0
@@ -9044,6 +9124,19 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
 		var dialog: Control = _views.get("dialog")
+		if _meeting_chat != null and _meeting_chat.visible and int(_meeting_chat.box.active) != 0 and meeting_conv == 0:
+			meeting_chat_seen = true
+			meeting_conv = int(_meeting_chat.box.active)
+			# Sent while the meeting's question may be open (the chat runs during requests).
+			_send({"verb": "net_chat", "conv": meeting_conv, "text": "conv line from " + role})
+			if shots != "":
+				await get_tree().create_timer(0.8).timeout
+				await host.shot("%s/net-diplomacy-%s-meeting-chat.png" % [shots, role])
+		if meeting_conv != 0 and not heard_conv:
+			heard_conv = (_chat_state.get("lines", []) as Array).any(func(l: Dictionary) -> bool:
+				return int(l.get("conv", 0)) == meeting_conv and String(l.get("text", "")) == other_line)
+		if meeting_conv != 0 and _meeting_chat != null and not _meeting_chat.visible:
+			chat_closed_after = true
 		if _scene_window != null and _scene_window.listen_shown():
 			saw_listen = true
 			var heard := String(_scene_window._listen_in.text)
@@ -9145,12 +9238,62 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 			settled = 0.0
 	for step in steps:
 		print("smoke: net-diplomacy: %s: %s" % [role, step])
+	# WP6.13: a conversation started from the galaxy (not a meeting's): the host starts it with the
+	# joiner, each says a line in it, each must see the other's, and neither line in global.
+	var group := 0
+	var group_heard := false
+	var line_of := func(conv: int, text: String) -> bool:
+		return (_chat_state.get("lines", []) as Array).any(func(l: Dictionary) -> bool:
+			return int(l.get("conv", 0)) == conv and String(l.get("text", "")) == text)
+	if is_host:
+		var started := {}
+		_send({"verb": "conv_start", "players": 1 << other}, func(r: Dictionary): started["r"] = r)
+		waited = 0.0
+		while not started.has("r") and waited < 10.0:
+			await get_tree().create_timer(0.25).timeout
+			waited += 0.25
+		group = int(started.get("r", {}).get("conv", 0))
+		_send({"verb": "net_chat", "conv": group, "text": "group line from host"})
+	waited = 0.0
+	while waited < 30.0 and not group_heard:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		if not is_host and group == 0:
+			for c: Dictionary in _chat_state.get("convs", []):
+				if not bool(c.get("pair", false)) and line_of.call(int(c.get("id", 0)), "group line from host"):
+					group = int(c.get("id", 0))
+					_send({"verb": "net_chat", "conv": group, "text": "group line from join"})
+					group_heard = true
+		elif is_host and group != 0:
+			group_heard = line_of.call(group, "group line from join")
+	var group_leaked: bool = (_chat_state.get("lines", []) as Array).any(func(l: Dictionary) -> bool:
+		return int(l.get("conv", 0)) == 0 and String(l.get("text", "")).begins_with("group line"))
+	print("smoke: net-diplomacy: %s: started conversation %d, heard the other side %s, leaked into global %s" % [role, group, group_heard, group_leaked])
+	if is_host and shots != "":
+		var chat := _view("chat_panel")
+		chat.show_chat(_chat_state)
+		chat.open_at(Vector2(200, 60))
+		chat.box.activate(group)
+		await get_tree().create_timer(0.5).timeout
+		await host.shot(shots + "/net-chat-conversation-host.png")
+		chat.close()
+	if group == 0 or not group_heard or group_leaked:
+		print("smoke: FAILED: net-diplomacy: the started conversation")
+		return false
 	mark.call("dip_done_" + role)
 	waited = 0.0
 	while not FileAccess.file_exists(sync + "/dip_done_" + ("join" if is_host else "host")) and waited < 60.0:
 		await get_tree().create_timer(0.5).timeout
 		waited += 0.5
 	await get_tree().create_timer(2.0).timeout
+	var other_role := "join" if is_host else "host"
+	var leaked: bool = (_chat_state.get("lines", []) as Array).any(func(l: Dictionary) -> bool:
+		return int(l.get("conv", 0)) == 0 and String(l.get("text", "")).begins_with("conv line"))
+	print("smoke: net-diplomacy: %s: meeting chat shown %s, conversation %d, heard the %s's line %s, leaked into global %s, meeting chat closed with the meeting %s (meeting window still up %s, screen %d, waited %.0f s)" % [role,
+		meeting_chat_seen, meeting_conv, other_role, heard_conv, leaked, chat_closed_after, _scene_window != null and _scene_window.visible, native_screen, waited])
+	if not meeting_chat_seen or not heard_conv or leaked:
+		print("smoke: FAILED: net-diplomacy: the meeting's conversation")
+		return false
 	if surrender:
 		return await _smoke_net_surrender_turn(is_host, surrendered, colonies_before, role)
 	var after: int = await treaty_of.call()

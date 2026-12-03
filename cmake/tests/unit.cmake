@@ -520,6 +520,13 @@ orion2re_add_unit_test(test_startup_directory
     LINK_SDL
 )
 
+orion2re_add_unit_test(test_chat_conversations
+    SOURCES
+        tests/unit/chat_conversations_test.cpp
+    PRODUCTION_SOURCES
+        src/antares/chat_conversations.cpp
+)
+
 orion2re_add_unit_test(test_startup_options
     SOURCES
         tests/unit/startup_options_test.cpp

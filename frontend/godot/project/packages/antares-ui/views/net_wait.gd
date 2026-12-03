@@ -21,9 +21,10 @@ var _top_panel: PanelContainer # top right: kept for the pastime picker (WP6.10)
 var _game_area: PanelContainer # the left 4:3 area (WP6.10)
 var _title: Label
 var _players: VBoxContainer
-var _chat: RichTextLabel
-var _line: LineEdit
-var _chat_key := ""
+const ChatBox := preload("chat_box.gd")
+var _box: VBoxContainer # chat_box.gd
+var _line: LineEdit # the box's (the smokes check its focus)
+var _chat_state := {} # the "chat" snapshot (WP6.13), when the frontend has one
 # WP6.10: the pastimes, picked from their cards in the top-right pane and played in the 4:3 area.
 const Pastimes := preload("res://pastimes/pastimes.gd")
 var _placeholder: Label
@@ -120,33 +121,15 @@ func _ready() -> void:
 	_players = VBoxContainer.new()
 	_players.add_theme_constant_override("separation", 4)
 	outer.add_child(_players)
-	var chat_title := Label.new()
-	chat_title.theme_type_variation = &"Name"
-	chat_title.text = "Chat"
-	outer.add_child(chat_title)
-	_chat = RichTextLabel.new()
-	_chat.bbcode_enabled = true
-	_chat.scroll_following = true
-	_chat.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_chat.custom_minimum_size = Vector2(0, 36) # small: the pane's height is set by _fit
-	outer.add_child(_chat)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	outer.add_child(row)
-	_line = LineEdit.new()
-	_line.max_length = 80
-	_line.placeholder_text = "Say something to the other players"
-	_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# Play-test item 52 (owner): Enter sends and the line keeps the keys for the next message.
-	_line.keep_editing_on_text_submit = true
-	_line.text_submitted.connect(func(_t: String): _send())
-	row.add_child(_line)
-	var send := Button.new()
-	send.text = "SEND"
-	send.focus_mode = Control.FOCUS_NONE
-	send.custom_minimum_size = Vector2(110, 36)
-	send.pressed.connect(_send)
-	row.add_child(send)
+	# WP6.13: the shared chat control (the global channel and the conversations, as tabs: they
+	# head the chat, so no "Chat" title; item 14's halves still hold).
+	_box = ChatBox.new()
+	_box.log_min = Vector2(0, 20) # small: the pane's height is set by _fit
+	_box.compact = true
+	_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_box.command.connect(func(d: Dictionary): command.emit(d))
+	outer.add_child(_box)
+	_line = _box._line
 	resized.connect(_fit)
 
 
@@ -257,7 +240,6 @@ func show_state(st: Dictionary) -> void:
 	if not bool(st.get("active", false)):
 		var ended := state
 		state = {}
-		_chat_key = ""
 		if visible:
 			turn_arrived(ended)
 		else:
@@ -308,26 +290,24 @@ func show_state(st: Dictionary) -> void:
 		status.theme_type_variation = &"Dim" if p.get("done", false) else &"Name"
 		row.add_child(status)
 		_players.add_child(row)
-	var lines: Array = st.get("chat", [])
-	var key := JSON.stringify(lines)
-	if key != _chat_key:
-		_chat_key = key
-		_chat.clear()
-		for l: Dictionary in lines:
-			var c: Color = BANNER_COLORS[clampi(int(l.get("color", 3)), 0, 7)] if int(l.get("color", -1)) >= 0 else Color(0.8, 0.8, 0.8)
-			_chat.append_text("[color=#%s][b]%s:[/b][/color] %s\n" % [c.to_html(false), str(l.get("name", "")).xml_escape(), str(l.get("text", "")).xml_escape()])
+	if _chat_state.is_empty():
+		_box.set_lines(st.get("chat", [])) # no "chat" snapshot yet: the wait's own line list
+	else:
+		_box.set_state(_chat_state)
 	if opening:
-		_line.grab_focus()
+		_box.focus_line()
 	_fit.call_deferred()
 
 
 func _send() -> void:
-	var text := _line.text.strip_edges()
-	if text == "":
-		return
-	command.emit({"verb": "net_chat", "text": text})
-	_line.clear()
-	_line.grab_focus() # SEND too: the line stays ready
+	_box.send()
+
+
+## The "chat" snapshot (WP6.13): the conversations and their lines.
+func show_chat(st: Dictionary) -> void:
+	_chat_state = st
+	if _box != null:
+		_box.set_state(st)
 
 
 func _fit() -> void:

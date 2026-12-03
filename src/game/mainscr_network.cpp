@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/chat_conversations.h"
 #include "antares/net_chat.h"
 
 #include "config/config_snapshot.h"
@@ -481,6 +482,11 @@ namespace MAINSCR {
                 if (NETMOX::net.sync_state == NET_SYNC_STATE_HUMAN_DIPLOMACY_REQUESTED && NETMOX::net.diplomacy_target_id == from_player_id) {
                     NETMOX::net.human_diplomat_wait_flag = 1;
                 }
+                break;
+            }
+            case antares::chat::k_conversation_packet: {
+                // WP6.13: a conversation line or member list (net_chat.cpp checks it).
+                antares::net_chat::Receive_Packet((int32_t)from_player_id, payload, payload_len);
                 break;
             }
             case NET_PACKET_CHAT: {
