@@ -42,6 +42,9 @@ const PLAYER_COLORS := [
 	Color(0.95, 0.20, 0.20), Color(1.0, 0.90, 0.20), Color(0.25, 0.85, 0.30), Color(0.78, 0.78, 0.82),
 	Color(0.30, 0.50, 1.0), Color(0.62, 0.42, 0.25), Color(0.70, 0.30, 0.90), Color(1.0, 0.55, 0.15)]
 const NEUTRAL_COLOR := Color(0.72, 0.76, 0.84)
+## An unowned system's name, as the legacy map draws it (galaxy palette entry 12, the font colours
+## Get_Star_Name sets): a dark grey, well below the silver empire's names.
+const UNOWNED_LABEL_COLOR := Color(27.0 / 63.0, 27.0 / 63.0, 29.0 / 63.0)
 ## The legacy map's zoom levels as map units per 10 pixels (map_scale.h), closest first.
 const LEGACY_SCALES := [10.0, 15.0, 20.0, 30.0]
 ## Star picture sizes by zoom level + star size (MOX::star_fields_dim), black holes by zoom level.
