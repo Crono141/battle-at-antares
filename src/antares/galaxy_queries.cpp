@@ -285,11 +285,42 @@ namespace antares::commands::internal {
                 // empire at the star, 1 the second, 2-4 more; 5 in space).
                 item.Int("star", moving ? -1 : HAROLD::XY_To_Star_Id(ship.x, ship.y));
                 item.Int("slot", icon.stack_slot);
+                // The ship the icon shows: an empire's fleet is drawn as one of its own ships, the
+                // one with the highest-level leader aboard (the player's own fleets only: other
+                // empires' officers aren't shown), else the largest hull, else the costliest.
+                const bool mine_fleet = owner == MOX::PLAYER_NUM;
                 int16_t count = 0;
+                int16_t lead = -1;
+                int32_t lead_level = -1;
                 for (int16_t n = node; n != -1 && count < MAX_SHIPS; n = MOX::ship_node[n].next_node) {
                     ++count;
+                    const int16_t s = MOX::ship_node[n].ship_idx;
+                    const s_ship_data& candidate = MOX::ship[s];
+                    const int16_t officer = candidate.officer_index;
+                    const int32_t level = mine_fleet && officer >= 0 && officer < MAX_LEADERS ? (int32_t)MOX::leaders[officer].level : -1;
+                    if (lead < 0) {
+                        lead = s;
+                        lead_level = level;
+                        continue;
+                    }
+                    const s_ship_design& best = MOX::ship[lead].d;
+                    const bool better = level != lead_level ? level > lead_level
+                        : candidate.d.size != best.size ? candidate.d.size > best.size
+                                                        : candidate.d.cost > best.cost;
+                    if (better) {
+                        lead = s;
+                        lead_level = level;
+                    }
                 }
                 item.Int("ships", count);
+                if (owner < MAX_PLAYERS && lead >= 0) {
+                    // SHIPS.LBX: picture + the builder's colour * 50, as the fleet box's.
+                    const s_ship_data& lead_ship = MOX::ship[lead];
+                    const int16_t builder = (int8_t)lead_ship.d.previous_owner;
+                    const int32_t color = builder >= 0 && builder < MAX_PLAYERS ? MOX::player[builder].color : Player_Color(owner);
+                    item.Int("picture", lead_ship.d.picture_num + color * 50);
+                    item.Bool("leader", lead_level >= 0);
+                }
 
                 // Destination lines and ETA (SHIPS::Do_Ship_Destination_Lines; the fleet box's
                 // own selection line comes with WP3.3c).
