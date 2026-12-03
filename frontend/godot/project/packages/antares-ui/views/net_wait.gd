@@ -158,8 +158,9 @@ func _card(p: Dictionary) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.expand_icon = true
-	if ResourceLoader.exists(str(p.card)):
-		b.icon = load(str(p.card))
+	var picture: Texture2D = Pastimes.card_texture(p) # WP6.12: also a package's card
+	if picture != null:
+		b.icon = picture
 	else:
 		b.text = str(p.name)
 	b.pressed.connect(func(): pick_pastime(str(p.id)))

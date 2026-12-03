@@ -1,0 +1,12 @@
+{
+  id: "battle-to-orion",
+  name: "Pastime: Battle to Orion",
+  description: "A vertical shooter to play while you wait for the other players' turns (and from the title's Pastimes room). Your empire's colour and cruiser; the Guardian, and beyond. Work in progress. Godot build only.",
+  version: "0.1.0",
+
+  requires: {
+    engine: ">=2.0.0 <3.0.0",
+  },
+
+  config: "config/main.cfg",
+}

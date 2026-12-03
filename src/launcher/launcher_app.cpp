@@ -903,6 +903,9 @@ namespace launcher {
             } else if (package->godot_theme) {
                 ImGui::SameLine();
                 ImGui::TextColored(COLOUR_DIM, "Theme");
+            } else if (package->godot_pastime) {
+                ImGui::SameLine();
+                ImGui::TextColored(COLOUR_DIM, "Pastime");
             } else if (package->godot_ui) {
                 ImGui::SameLine();
                 ImGui::TextColored(COLOUR_DIM, "UI");
@@ -980,6 +983,9 @@ namespace launcher {
         }
         if (package->godot_theme && package->art_only) {
             ImGui::TextColored(COLOUR_DIM, "Theme: changes how the Godot build's own interface looks (Antares UI, or a UI package that loads themes), not how the game plays. Ticking it turns the legacy interface off. Saves don't record it.");
+        } else if (package->godot_pastime && package->art_only) {
+            ImGui::TextColored(COLOUR_DIM, "Pastime: a small game for the waits in network games and the title's Pastimes room (Godot build). Ticking it turns the legacy interface off. Saves and network games don't record it: the other players don't need it.");
+            ImGui::TextColored(COLOUR_DIM, "It runs its own code with the game's rights, as themes and UI packages do: enable pastimes from people you trust.");
         } else if (package->godot_ui && package->art_only) {
             ImGui::TextColored(COLOUR_DIM, "UI: changes how the Godot build shows and controls the game, not how it plays. Ticking it turns the legacy interface off. Saves don't record it.");
         } else if (package->art_only) {

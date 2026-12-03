@@ -105,9 +105,8 @@ namespace antares {
             }
         }
 
-        // D27: a theme package's Godot zip holds packages/<id>/theme.gd and no frontend.tscn (a UI
-        // package's holds frontend.tscn). Looks into godot/*.zip, also inside a zipped package.
-        bool Is_Godot_Theme_(const std::string& source_path, bool archive) {
+        // The file names in a package's godot/*.zip packs, also inside a zipped package.
+        std::vector<std::string> Godot_Zip_Names_(const std::string& source_path, bool archive) {
             std::vector<std::string> names;
             if (!archive) {
                 std::error_code error;
@@ -125,7 +124,7 @@ namespace antares {
             } else {
                 mz_zip_archive outer{};
                 if (!mz_zip_reader_init_file(&outer, source_path.c_str(), 0)) {
-                    return false;
+                    return names;
                 }
                 const mz_uint count = mz_zip_reader_get_num_files(&outer);
                 for (mz_uint index = 0; index < count; ++index) {
@@ -152,21 +151,31 @@ namespace antares {
                 }
                 mz_zip_reader_end(&outer);
             }
-            const auto ends_with = [](const std::string& text, const char* suffix) {
-                const size_t length = std::strlen(suffix);
-                return text.size() >= length && text.compare(text.size() - length, length, suffix) == 0;
-            };
-            bool theme = false;
+            return names;
+        }
+
+        // Whether a Godot zip holds packages/<id>/<file> for some id.
+        bool Holds_Package_File_(const std::vector<std::string>& names, const char* file) {
+            const std::string suffix = std::string("/") + file;
             for (const std::string& name : names) {
-                if (name.rfind("packages/", 0) != 0) {
-                    continue;
+                if (name.rfind("packages/", 0) == 0 && name.size() >= suffix.size() &&
+                    name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+                    return true;
                 }
-                if (ends_with(name, "/frontend.tscn")) {
-                    return false;
-                }
-                theme = theme || ends_with(name, "/theme.gd");
             }
-            return theme;
+            return false;
+        }
+
+        // D27: a theme package's Godot zip holds packages/<id>/theme.gd and no frontend.tscn (a UI
+        // package's holds frontend.tscn). WP6.12: a pastime package's holds pastimes.gd (and
+        // neither of the others).
+        bool Is_Godot_Theme_(const std::vector<std::string>& names) {
+            return Holds_Package_File_(names, "theme.gd") && !Holds_Package_File_(names, "frontend.tscn");
+        }
+
+        bool Is_Godot_Pastime_(const std::vector<std::string>& names) {
+            return Holds_Package_File_(names, "pastimes.gd") && !Holds_Package_File_(names, "frontend.tscn") &&
+                !Holds_Package_File_(names, "theme.gd");
         }
 
         void Describe_(s_package_info* package) {
@@ -187,7 +196,11 @@ namespace antares {
                 package->hd_art = package->hd_art || Has_Package_File_(package->source_path, package->archive, marker);
             }
             package->godot_ui = Has_Godot_Pack_(package->source_path, package->archive);
-            package->godot_theme = package->godot_ui && Is_Godot_Theme_(package->source_path, package->archive);
+            if (package->godot_ui) {
+                const std::vector<std::string> names = Godot_Zip_Names_(package->source_path, package->archive);
+                package->godot_theme = Is_Godot_Theme_(names);
+                package->godot_pastime = Is_Godot_Pastime_(names);
+            }
             Read_Package_File_(package->source_path, package->archive, "README.md", &package->readme);
         }
     } // namespace

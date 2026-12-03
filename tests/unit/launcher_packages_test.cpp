@@ -380,6 +380,13 @@ DOCTEST_TEST_CASE("launcher package info: README, HD art, and what a package cha
     files.Write_Zip("scratch/inner.zip", {{"packages/zipped-theme/theme.gd", "extends RefCounted"}});
     files.Write_Zip("data/mods/zipped-theme.zip", {{"mod.json5", s_launcher_test_directory::Manifest("zipped-theme")},
         {"config/main.cfg", ""}, {"godot/zipped-theme.zip", files.Read("scratch/inner.zip")}});
+    // Pastimes (WP6.12): a Godot zip with a pastimes.gd; folder and zipped.
+    files.Package("my-pastime");
+    files.Write_Zip("data/mods/my-pastime/godot/my-pastime.zip", {{"packages/my-pastime/pastimes.gd", "extends RefCounted"},
+        {"packages/my-pastime/game.gd", "extends Control"}});
+    files.Write_Zip("scratch/inner-pastime.zip", {{"packages/zipped-pastime/pastimes.gd", "extends RefCounted"}});
+    files.Write_Zip("data/mods/zipped-pastime.zip", {{"mod.json5", s_launcher_test_directory::Manifest("zipped-pastime")},
+        {"config/main.cfg", ""}, {"godot/zipped-pastime.zip", files.Read("scratch/inner-pastime.zip")}});
     files.Init_Vfs();
 
     const std::vector<antares::s_package_info> packages = antares::Discover_Packages();
@@ -404,6 +411,14 @@ DOCTEST_TEST_CASE("launcher package info: README, HD art, and what a package cha
     DOCTEST_CHECK(Find_(packages, "zipped-theme")->art_only);
     DOCTEST_CHECK_FALSE(Find_(packages, "my-frontend")->godot_theme); // a whole UI, with its own theme
     DOCTEST_CHECK_FALSE(Find_(packages, "my-ui")->godot_theme);
+    // Pastime packages: their own kind, art-only (saves and network games don't need them).
+    DOCTEST_CHECK(Find_(packages, "my-pastime")->godot_pastime);
+    DOCTEST_CHECK(Find_(packages, "my-pastime")->art_only);
+    DOCTEST_CHECK_FALSE(Find_(packages, "my-pastime")->godot_theme);
+    DOCTEST_CHECK(Find_(packages, "zipped-pastime")->godot_pastime);
+    DOCTEST_CHECK(Find_(packages, "zipped-pastime")->art_only);
+    DOCTEST_CHECK_FALSE(Find_(packages, "my-theme")->godot_pastime);
+    DOCTEST_CHECK_FALSE(Find_(packages, "my-frontend")->godot_pastime);
 
     // Enabling only the package: its settings carry its id, its dependency's carry theirs.
     const antares::s_config_check addon = antares::Check_Package("addon");

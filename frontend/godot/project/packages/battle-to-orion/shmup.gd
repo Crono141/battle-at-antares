@@ -2,6 +2,7 @@ extends Control
 ## The shmup pastime's view (WP6.10, work package 1: the core). The rules are shmup_logic.gd; this
 ## draws them, takes the pointer and the buttons, and keeps the pause rules. Design:
 ## notes/antares/pastimes.md, "The shmup".
+## Its own package since WP6.12 (packages/battle-to-orion, listed by its pastimes.gd).
 ##
 ## The 4:3 area is the Hall of Fame frame's two figures (SCORE.LBX 0, columns 0-135 and 505-640)
 ## left and right, and the playfield between them (370x480 original pixels, a 3:4-ish portrait).
@@ -15,7 +16,7 @@ signal pastime_quit # Esc while paused: a host that can close the pastime does (
 ## A high score was saved (the title's Pastimes room refreshes its table).
 signal scores_changed
 
-const Logic := preload("res://pastimes/shmup/shmup_logic.gd")
+const Logic := preload("shmup_logic.gd") # relative: the package folder
 const Scores := preload("res://pastimes/scores.gd")
 const GAME_ID := "shmup"
 const FRAME_LBX := "SCORE.LBX"

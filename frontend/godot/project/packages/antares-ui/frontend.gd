@@ -916,8 +916,10 @@ func _draw_frame() -> void:
 
 
 ## The enabled theme packages' themes; the player's saved choice, else the highest priority one,
-## else Godot's own look.
+## else Godot's own look. And the enabled packages' pastimes (WP6.12): the views that show them
+## are made again after this (packs_changed).
 func _load_themes() -> void:
+	preload("res://pastimes/pastimes.gd").set_packages(game.get_packages())
 	_themes = Themes.discover(game.get_packages())
 	var wanted := Themes.saved_choice()
 	for arg in OS.get_cmdline_user_args():

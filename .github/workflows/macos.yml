@@ -144,7 +144,8 @@ jobs:
           cp "$B"/data/mods/*.zip "$R/data/mods/"
           cp data/antares.cfg "$R/data/antares.cfg"
           printf '\n# The themes of the native interface (Options > Theme switches; the last is the default).\nenable antares-ui-glass;\nenable antares-ui-chrome;\n' >> "$R/data/antares.cfg"
-          for T in antares-ui-glass antares-ui-chrome; do
+          printf '\n# Pastimes for the waits in network games (WP6.12).\nenable battle-to-orion;\n' >> "$R/data/antares.cfg"
+          for T in antares-ui-glass antares-ui-chrome battle-to-orion; do
             python3 - "$PWD/frontend/godot/project" "$T" "$R/data/mods/$T.zip" <<'PY'
           import io, sys, zipfile
           from pathlib import Path

@@ -8,7 +8,7 @@
 ## cap. Then damage: shields before armour, three lives, game over.
 extends SceneTree
 
-const Logic := preload("res://pastimes/shmup/shmup_logic.gd")
+const Logic := preload("res://packages/battle-to-orion/shmup_logic.gd")
 
 
 func _initialize() -> void:
