@@ -8528,6 +8528,30 @@ func _smoke_net_host_cancel(shots: String) -> bool:
 	if not await _wait_screen(Screens.MAIN_MENU, 60.0):
 		return false
 	await get_tree().create_timer(3.0).timeout
+	# Item 52: after a send the chat line keeps the keys (the galaxy drop-down, the wait screen).
+	for name: String in ["chat_panel", "net_wait"]:
+		var v: Control = _view(name)
+		v.show()
+		v.move_to_front()
+		v._line.grab_focus()
+		v._line.text = "hello"
+		v._line.edit()
+		var enter := InputEventKey.new() # a real Enter: LineEdit's own submit, where it used to stop editing
+		enter.keycode = KEY_ENTER
+		enter.physical_keycode = KEY_ENTER
+		enter.pressed = true
+		Input.parse_input_event(enter)
+		await get_tree().process_frame
+		var up := enter.duplicate()
+		up.pressed = false
+		Input.parse_input_event(up)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var kept: bool = v._line.has_focus() and v._line.is_editing()
+		print("smoke: net-host-cancel: %s keeps the chat line after a send: %s" % [name, kept])
+		v.hide()
+		if not kept:
+			return false
 	_view("lobby")._choose("multiplayer")
 	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
 		print("smoke: net-host-cancel: Multi Player did not open natively")
