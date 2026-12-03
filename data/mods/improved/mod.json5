@@ -1,5 +1,6 @@
 {
-  id: "v150i",
+  id: "improved",
+  aliases: ["v150i"],
   name: "Improved",
   description: "The full 1.50 Improved rules: rebalanced race picks, stronger AI and Antarans, and revised tactical combat.",
   version: "26.12",
@@ -10,7 +11,7 @@
   },
 
   dependencies: [
-    { id: "v150", version: "26.11" },
+    { id: "basic", version: "26.11" },
   ],
 
   conflicts: ["v120", "ice", "vdc-gm3", "melee"],

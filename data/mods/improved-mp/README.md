@@ -4,7 +4,7 @@ The 1.50 Improved rules tuned for network games between human players: multiplay
 
 ## Rules
 
-Everything from Improved (v150i) and Basic (v150), plus the multiplayer changes below. See the Improved package for the full list of rule changes from 1.31.
+Everything from Improved (improved) and Basic (basic), plus the multiplayer changes below. See the Improved package for the full list of rule changes from 1.31.
 
 ## What it changes
 
@@ -37,7 +37,7 @@ Inherited from Improved (this package changes no keys itself):
 
 ## Needs and conflicts
 
-Needs Improved (v150i, which brings Basic) and Home Systems Mirrored (mirror_hw); enabling this package enables them. Can't be combined with Full Mirror or Full Mirror except home systems, because only one package may generate the galaxy. All players need the same package set, and the scripts must match on all machines.
+Needs Improved (improved, which brings Basic) and Home Systems Mirrored (mirror_hw); enabling this package enables them. Can't be combined with Full Mirror or Full Mirror except home systems, because only one package may generate the galaxy. All players need the same package set, and the scripts must match on all machines.
 
 ## Saves
 

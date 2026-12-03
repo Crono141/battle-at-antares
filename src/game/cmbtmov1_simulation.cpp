@@ -121,7 +121,8 @@ namespace CMBTMOV1 {
         int16_t start_x = ship->x * 20;
         int16_t start_y = ship->y * 20;
 
-        int16_t speed = 2; // WP3.9d (B3): as Move_Ship steps, whatever the speed setting
+        // Predict with Move_Ship's step, which no longer depends on the animation speed.
+        int16_t speed = 2;
 
         int16_t current_x = start_x;
         int16_t current_y = start_y;

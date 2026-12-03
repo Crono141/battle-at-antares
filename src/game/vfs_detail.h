@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -87,8 +88,10 @@ namespace vfs_detail {
         char user_config_path[VFS_MAX_PATH];
         char user_mods_path[VFS_MAX_PATH];
         std::vector<std::string> raw_search_paths;
+        std::mutex diagnostics_mutex;
         std::unordered_set<std::string> warned_missing;
         bool warned_missing_paths = false;
+        std::unordered_set<std::string> logged_lbx_overrides;
         std::vector<s_vfs_zip_archive> zip_archives;
         std::vector<s_vfs_zip_cache_entry> zip_entries;
         std::vector<s_vfs_package_layer> package_layers;
@@ -106,7 +109,6 @@ namespace vfs_detail {
     // Antares: set inside vfs::fopen_optional (single-entry overrides such as NAME.LBX/012, HD
     // art): a miss there is normal, not a missing file to warn about. Per thread: the VFS has no
     // lock and HD streaming opens files off the game thread.
-    extern thread_local bool g_probing_entry_override;
     extern s_vfs_mount_transaction* g_vfs_staged_transaction;
 
     bool Is_Read_Only_Mode_(const char* mode);

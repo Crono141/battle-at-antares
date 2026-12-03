@@ -104,7 +104,7 @@ namespace FILEDEF {
         TEST_SAVE::last_slot = slot;
         return true;
     }
-    uint32_t __cdecl Load_Game(int16_t slot) {
+    uint32_t __cdecl Load_Game(int16_t slot, std::string*) { // the warning since Redone (2026-12)
         ++TEST_SAVE::loads;
         TEST_SAVE::last_slot = slot;
         return TEST_SAVE::load_ok ? 1 : 0;

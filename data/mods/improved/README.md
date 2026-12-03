@@ -4,7 +4,7 @@ The 1.50 Improved rules: rebalanced race picks, stronger AI and Antarans, and re
 
 ## Rules
 
-Builds on Basic (v150) and changes many 1.31 rules. Everything below is relative to 1.31.
+Builds on Basic (basic) and changes many 1.31 rules. Everything below is relative to 1.31.
 
 ## What it changes
 
@@ -56,7 +56,7 @@ AI, monsters and events:
 
 ## Needs and conflicts
 
-Needs Basic (v150). Conflicts with Version 1.2 (v120), Melee, ICE and VDC-GM3. In multiplayer, use Improved Multiplayer instead; every player needs the same package set, and its scripts must match on all machines.
+Needs Basic (basic). Conflicts with Version 1.2 (v120), Melee, ICE and VDC-GM3. In multiplayer, use Improved Multiplayer instead; every player needs the same package set, and its scripts must match on all machines.
 
 ## Saves
 

@@ -1068,10 +1068,10 @@ namespace CMBTMIS {
                 target_coords_y = MOX::missile[target_idx].y;
             }
 
-            // WP3.9d (A6): proton torpedoes and dragon breath fly (and may dissipate) in every
-            // battle; super-fast mode used to resolve them at once.
+            // Proton torpedoes and dragon breath fly in super-fast mode too: they can
+            // dissipate or be retargeted on the way, so resolving them at once changed outcomes.
             if (MOX::apply_damage_to_planet == 1) {
-                antares::combat::Missile_Launch(missile_idx, source_idx, target_idx, is_anti_rocket != 0, target_coords_x, target_coords_y); // WP3.9d
+                antares::combat::Missile_Launch(missile_idx, source_idx, target_idx, is_anti_rocket != 0, target_coords_x, target_coords_y); // WP3.9d: the native view
                 CMBTSPEC::Missile_Launch_FX(missile_idx, target_coords_x, target_coords_y, is_anti_rocket);
             } else {
                 Resolve_Missile(missile_idx, target_coords_x, target_coords_y);

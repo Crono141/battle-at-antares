@@ -63,7 +63,7 @@ static_assert(MAX_COMBAT_GRID_HEIGHT * 20 <= INT16_MAX, "combat pixel coordinate
 
 inline constexpr const char* GAME_VERSION = orion2re::ENGINE_VERSION;
 inline constexpr const char* GAME_VERSION_LABEL = orion2re::ENGINE_VERSION_LABEL;
-inline constexpr const char* GAME_BUILD_DATE = antares::NETWORK_BUILD; // Antares (D31): own network identity; Redone: "Nov 22 2026"
+inline constexpr const char* GAME_BUILD_DATE = antares::NETWORK_BUILD; // Antares (D31): own network identity; Redone: "Dec  2 2026" (WP6.3 switches to it after the cross-play test)
 inline constexpr char GAME_SETTINGS_FILENAME[] = "ORION2RE.SET";
 
 //#define FULLSCREEN

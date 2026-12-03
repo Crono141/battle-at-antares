@@ -2,17 +2,16 @@
   id: "vdc-gm3",
   name: "VDC-GM3",
   description: "Very Difficult Choice rule set for fair competitive play: mirrored galaxy, fixed research, rebalanced picks and tech tree.",
-  version: "72.10",
+  version: "203.75.1",
 
   requires: {
     engine: ">=2.0.0 <3.0.0",
   },
 
   dependencies: [
-    { id: "v150", version: "26.11" },
-    { id: "mirror_exhw", version: "26.10" },
+    { id: "basic", version: "26.11" },
   ],
-  conflicts: ["v150i", "ice", "ice-x", "mirror", "mirror_hw"],
+  conflicts: ["improved", "ice", "ice-x", "mirror"],
 
   config: "config/main.cfg",
 

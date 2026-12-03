@@ -18,11 +18,14 @@ namespace vfs {
     // Original-file search directories, after the base and before the CD path.
     int8_t Add_Raw_Search_Path(const char* path);
     std::vector<std::string> Get_Data_Search_Paths();
+    std::vector<std::string> List_Installed_Package_Ids();
 
     s_vfs_mount_transaction* Begin_Mount_Transaction();
     int8_t Stage_Package_Mount(s_vfs_mount_transaction* transaction,
         const char* package_id,
         std::string* diagnostic);
+    bool Read_Installed_Package_Manifest(s_vfs_mount_transaction* transaction,
+        const std::string& package_id, size_t max_size, std::string* source);
     int8_t Order_Package_Mounts(s_vfs_mount_transaction* transaction,
         const std::vector<std::string>& package_ids,
         std::string* diagnostic);
@@ -37,9 +40,15 @@ namespace vfs {
     int8_t Commit_Mount_Transaction(s_vfs_mount_transaction* transaction);
     void Discard_Mount_Transaction(s_vfs_mount_transaction* transaction);
 
-    s_vfs_file* fopen(const char* path, const char* mode);
-    // Antares: fopen for files that may well not exist (single-entry overrides, HD art): a miss
-    // isn't logged as a missing asset.
+    enum e_vfs_missing_policy {
+        VFS_WARN_IF_MISSING,
+        VFS_ALLOW_MISSING,
+    };
+
+    // Optional probes do not log or consume missing-file diagnostics.
+    s_vfs_file* fopen(const char* path, const char* mode, e_vfs_missing_policy missing_policy = VFS_WARN_IF_MISSING);
+    // Antares: a file that may well not exist (single-entry overrides, HD art), as
+    // fopen(path, mode, VFS_ALLOW_MISSING): a miss isn't logged.
     s_vfs_file* fopen_optional(const char* path, const char* mode);
     s_vfs_file* fopen_lbx(const char* lbx_name, int32_t entry_idx);
 

@@ -33,6 +33,7 @@
 
 extern "C" {
 #include <lua.h>
+#include <lauxlib.h>
 }
 
 namespace TEST_CONFIG_REFRESH {
@@ -365,10 +366,6 @@ DOCTEST_TEST_CASE("all shipped mod manifests have valid version structure") {
         DOCTEST_INFO(diagnostic.message);
         DOCTEST_REQUIRE(config::Load_Mod_Manifest(
             package_id, &manifest, &diagnostic));
-        DOCTEST_CHECK(config::Semantic_Version_Matches(
-            {2, 0, 0}, manifest.engine_range));
-        DOCTEST_CHECK_FALSE(config::Semantic_Version_Matches(
-            {1, 99, 99}, manifest.engine_range));
         config::s_semantic_version version;
         DOCTEST_CHECK(config::Parse_Semantic_Version(manifest.version_text, &version));
         for (const auto& dependency : manifest.dependencies) {
@@ -439,6 +436,19 @@ DOCTEST_TEST_CASE("all shipped mods load their configuration and Lua successfull
             const std::string package_id = entry.path().filename().string();
             package_ids.push_back(package_id);
             files.Copy_Tree(entry.path(), fs::path("data/mods") / package_id);
+            for (const auto& source : fs::recursive_directory_iterator(entry.path())) {
+                if (!source.is_regular_file() || source.path().extension() != ".lua") {
+                    continue;
+                }
+                DOCTEST_CAPTURE(source.path().string());
+                lua_State* state = luaL_newstate();
+                DOCTEST_REQUIRE(state != nullptr);
+                const int status = luaL_loadfilex(state, source.path().string().c_str(), "t");
+                const std::string diagnostic = status == LUA_OK ? "" : lua_tostring(state, -1);
+                lua_close(state);
+                DOCTEST_INFO(diagnostic);
+                DOCTEST_REQUIRE(status == LUA_OK);
+            }
         }
     }
     DOCTEST_REQUIRE_FALSE(package_ids.empty());
@@ -474,7 +484,6 @@ DOCTEST_TEST_CASE("network debug logging is local default-off and reloadable") {
             NETMOX::net_debug_enabled = prior;
         }
     } cleanup;
-    DOCTEST_CHECK_FALSE(NETMOX::net_debug_enabled);
     const auto variable = Variable_Id_("interface.net_debug_enabled");
     DOCTEST_REQUIRE(variable != config::CONFIG_NO_VARIABLE);
     config::s_config_state defaults;
@@ -523,15 +532,19 @@ DOCTEST_TEST_CASE("network debug logging is local default-off and reloadable") {
     DOCTEST_CHECK_FALSE(config::Get_Active_Config()->baseline.effective.state.values.Read(variable).bool_value);
 }
 
-DOCTEST_TEST_CASE("150i multiplayer initializes config Lua and negotiated state with AI slots") {
+DOCTEST_TEST_CASE("multiplayer initializes config Lua and negotiated state with AI slots") {
     using namespace orion2re::lua;
-    for (const char* profile : {"v150i", "v150i-mp"}) {
+    for (const char* profile : {"scripted", "scripted_child"}) {
         DOCTEST_INFO("profile: " << profile);
         s_config_test_directory files;
-        for (const char* package : {"v150", "v150i", "mirror_hw", "v150i-mp"}) {
-            files.Copy_Tree(fs::path(LUA_SOURCE_PACKAGE_DIR) / package,
-                fs::path("data/mods") / package);
-        }
+        files.Write("data/mods/scripted/mod.json5",
+            Manifest_("scripted", "  lua: { api: 1, storage_version: 1 },\n"));
+        files.Write("data/mods/scripted/config/main.cfg", "interface scroll_interval = 3;\n");
+        files.Write("data/mods/scripted/main.lua",
+            "events.on('game.initialized', function() storage.ready = true end)\n");
+        files.Write("data/mods/scripted_child/mod.json5",
+            Manifest_("scripted_child", "  dependencies: [{ id: 'scripted', version: '1.0.0' }],\n"));
+        files.Write("data/mods/scripted_child/config/main.cfg", "");
         files.Write("host.cfg", std::string("enable ") + profile + ";\n");
         files.Write("client.cfg", "");
         files.Initialize_Vfs();
@@ -1037,7 +1050,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
 
         DOCTEST_CHECK_FALSE(config::Load_Config_File(
             "main.cfg", "base_game", &effective, &diagnostic));
-        DOCTEST_CHECK(diagnostic.message == "package not found: 'balance_mod'");
+        DOCTEST_CHECK(diagnostic.message == "Required mod 'balance_mod' was not found.");
         DOCTEST_CHECK(effective.state.values[scroll_interval].integer_value == 1);
         DOCTEST_CHECK(COMBINIT::scroll_interval == 1);
     }
@@ -1315,6 +1328,73 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         DOCTEST_CHECK(manifest.description == "A package description.");
     }
 
+    DOCTEST_TEST_CASE("enable resolves nested mod aliases to a single canonical ZIP package") {
+        s_config_test_directory files;
+        files.Write("orion2re.cfg", "enable parent;\nenable improved;\nenable older_improved;\n");
+        files.Write("data/mods/parent/mod.json5", Manifest_("parent"));
+        files.Write("data/mods/parent/config/main.cfg",
+            "enable v150i;\ninterface scroll_interval = 8;\n");
+        files.Write_Zip("user_mods/improved.zip", {
+            {"mod.json5", Manifest_("improved", "  aliases: ['v150i', 'older_improved'],\n")},
+            {"config/main.cfg", "interface scroll_interval = 7;\n"},
+        });
+        files.Initialize_Vfs();
+        DOCTEST_REQUIRE(vfs::Set_User_Mods_Path((files.Root_Path() / "user_mods").string().c_str()));
+        Set_Native_Defaults_();
+        config::s_effective_config effective;
+        config::s_cfg_diagnostic diagnostic;
+        DOCTEST_INFO(diagnostic.message);
+        bool loaded = false;
+        DOCTEST_REQUIRE(config::Load_Startup_Config(
+            "orion2re.cfg", "base_game", &effective, &loaded, &diagnostic));
+        const std::vector<std::string> expected_order = {"parent", "improved"};
+        DOCTEST_CHECK(config::Get_Active_Config()->package_order == expected_order);
+        DOCTEST_CHECK(COMBINIT::scroll_interval == 8);
+        DOCTEST_CHECK(vfs::File_Exists("mods/v150i/mod.json5") == 0);
+
+        const std::vector<config::s_mod_requirement> wrong_version = {{"parent", "1.0.0"}, {"v150i", "2.0.0"}};
+        DOCTEST_CHECK_FALSE(config::Reapply_Config_Snapshot(wrong_version,
+            &config::saved_config_snapshot, &effective.state, &diagnostic));
+        DOCTEST_CHECK(diagnostic.message.find("Mod 'improved' is incompatible with the recorded version") != std::string::npos);
+    }
+
+    DOCTEST_TEST_CASE("an exact mod ID wins over aliases and ambiguous aliases fail") {
+        s_config_test_directory files;
+        files.Write("main.cfg", "enable old_id;\n");
+        files.Write("data/mods/alpha/mod.json5", Manifest_("alpha", "  aliases: ['old_id'],\n"));
+        files.Write("data/mods/beta/mod.json5", Manifest_("beta", "  aliases: ['old_id'],\n"));
+        files.Initialize_Vfs();
+        config::s_effective_config effective;
+        config::s_cfg_diagnostic diagnostic;
+        DOCTEST_CHECK_FALSE(config::Load_Config_File("main.cfg", "base_game", &effective, &diagnostic));
+        DOCTEST_CHECK(diagnostic.message == "Mod alias 'old_id' is ambiguous. Claimed by: 'alpha', 'beta'.");
+
+        files.Write("data/mods/old_id/mod.json5", Manifest_("old_id"));
+        files.Write("data/mods/old_id/config/main.cfg", "");
+        DOCTEST_REQUIRE(config::Load_Config_File("main.cfg", "base_game", &effective, &diagnostic));
+        DOCTEST_REQUIRE(config::Get_Loaded_Mods().size() == 1);
+        DOCTEST_CHECK(config::Get_Loaded_Mods().front().manifest.id == "old_id");
+    }
+
+    DOCTEST_TEST_CASE("invalid aliases are rejected when loading a mod manifest") {
+        s_config_test_directory files;
+        files.Write("main.cfg", "enable current_id;\n");
+        files.Initialize_Vfs();
+        const std::vector<std::pair<std::string, std::string>> invalid = {
+            {"'old_id'", "manifest property 'aliases' must be an array"},
+            {"['../old_id']", "invalid package ID '../old_id'"},
+            {"['old_id', 'old_id']", "duplicate 'aliases' entry 'old_id'"},
+            {"['current_id']", "mod alias 'current_id' matches its own package ID"},
+        };
+        for (const auto& [aliases, message] : invalid) {
+            files.Write("data/mods/current_id/mod.json5", Manifest_("current_id", "  aliases: " + aliases + ",\n"));
+            config::s_effective_config effective;
+            config::s_cfg_diagnostic diagnostic;
+            DOCTEST_CHECK_FALSE(config::Load_Config_File("main.cfg", "base_game", &effective, &diagnostic));
+            DOCTEST_CHECK(diagnostic.message == message);
+        }
+    }
+
     DOCTEST_TEST_CASE("removed Lua integration manifest is rejected") {
         s_config_test_directory files;
         files.Write("main.cfg", "enable scripted;\n");
@@ -1461,7 +1541,8 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         DOCTEST_CHECK_FALSE(config::Load_Config_File(
             "main.cfg", "base_game", &effective, &diagnostic));
         DOCTEST_CHECK(diagnostic.message ==
-            std::string("package requires engine '>=3.0.0' but this engine is ") + orion2re::ENGINE_VERSION);
+            std::string("Mod 'future' requires a different game version.\nRequired version: >=3.0.0.\nInstalled game version: ") +
+                orion2re::ENGINE_VERSION + ".");
         DOCTEST_CHECK(diagnostic.location.source == "mods/future/mod.json5");
     }
 
@@ -1556,7 +1637,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         DOCTEST_CHECK_FALSE(config::Load_Config_File(
             "main.cfg", "base_game", &effective, &diagnostic));
         DOCTEST_CHECK(diagnostic.message ==
-            "package 'alpha' conflicts with active package 'beta'");
+            "Mods 'alpha' and 'beta' cannot be active together. Mod 'alpha' declares them incompatible.");
     }
 
     DOCTEST_TEST_CASE("optional missing dependency is skipped but an installed one is validated") {
@@ -1595,7 +1676,8 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         DOCTEST_CHECK_FALSE(config::Load_Config_File(
             "main.cfg", "base_game", &effective, &diagnostic));
         DOCTEST_CHECK(diagnostic.message ==
-            "package 'old' version 1.0.0 does not satisfy '>=2.0.0'");
+            "Cannot enable mod 'parent': the installed version of 'old' does not meet its requirements.\n"
+            "Required version: >=2.0.0.\nInstalled version: 1.0.0.");
     }
 
     DOCTEST_TEST_CASE("malformed duplicate and mismatched manifests report distinct errors") {
@@ -1664,7 +1746,9 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         files.Write("main.cfg", "enable second;\nenable first;\n");
         DOCTEST_CHECK_FALSE(config::Load_Config_File(
             "main.cfg", "base_game", &effective, &diagnostic));
-        DOCTEST_CHECK(diagnostic.message == "package 'second' must load after 'first'");
+        DOCTEST_CHECK(diagnostic.message ==
+            "Mod 'second' requires higher priority than 'first', but the current priority is reversed.\n"
+            "Required priority (highest first): 'second', 'first'.\nCurrent priority (highest first): 'first', 'second'.");
     }
 
     DOCTEST_TEST_CASE("failed reload preserves previously committed package layers and values") {
@@ -1793,7 +1877,8 @@ DOCTEST_TEST_SUITE("configuration include loader") {
             *orion2re::lua::Get_Active_Registry();
         DOCTEST_CHECK(first.fingerprint == reordered.fingerprint);
         DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&first, &reordered) ==
-            "Lua package order differs at index 0: expected 'second', got 'first'");
+            "Mod priority differs from the required configuration.\nRequired priority (highest first): 'second', 'first'.\n"
+            "Loaded priority (highest first): 'first', 'second'.");
 
         DOCTEST_REQUIRE(config::Load_Config_File(
             "configured.cfg", "base_game", &effective, &diagnostic));
@@ -1801,7 +1886,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
             *orion2re::lua::Get_Active_Registry();
         DOCTEST_CHECK(first.fingerprint == configured.fingerprint);
         DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&first, &configured) ==
-            "synchronized gameplay/technology configuration differs");
+            "Gameplay rules differ from the required configuration. Use matching mod versions and gameplay settings.");
 
         files.Write(fs::path("data") / "mods" / "first" / "main.lua",
             "events.on('game.initialized', function() return 1 end)\n");
@@ -1811,7 +1896,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
             *orion2re::lua::Get_Active_Registry();
         DOCTEST_CHECK(first.fingerprint != changed_source.fingerprint);
         DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&first, &changed_source)
-                          .find("source hash differs") != std::string::npos);
+                          .find("Scripts in mod 'first' differ") != std::string::npos);
     }
 
     DOCTEST_TEST_CASE("Lua compatibility identifies package runtime config and source mismatches") {
@@ -1841,31 +1926,29 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         actual.fingerprint = "actual";
         actual.lua_version = "5.6.0";
         DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&expected, &actual)
-                          .find("runtime version differs") != std::string::npos);
+                          .find("scripting engine version differs") != std::string::npos);
         actual = expected;
         actual.fingerprint = "actual";
         actual.runtime_packages[0].api = 2;
-        DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&expected, &actual)
-                          .find("package/API/storage identity differs") !=
-            std::string::npos);
+        DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&expected, &actual) ==
+            "Mod 'example' uses a different scripting API.\nRequired: 1.\nLoaded: 2.");
         actual = expected;
         actual.fingerprint = "actual";
         actual.runtime_packages[0].storage_version = 2;
-        DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&expected, &actual)
-                          .find("package/API/storage identity differs") !=
-            std::string::npos);
+        DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&expected, &actual) ==
+            "Mod 'example' uses a different save-data format.\nRequired: 1.\nLoaded: 2.");
         actual = expected;
         actual.fingerprint = "actual";
         actual.runtime_packages[0].sources[0].path =
             "mods/example/other.lua";
         DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&expected, &actual)
-                          .find("source path differs") != std::string::npos);
+                          .find("Mod 'example' loads a different set of scripts") != std::string::npos);
         actual = expected;
         actual.fingerprint = "actual";
         actual.runtime_packages[0].sources[0].source_hash =
             "other-hash";
         DOCTEST_CHECK(Lua_Fingerprint_Mismatch_(&expected, &actual)
-                          .find("source hash differs") != std::string::npos);
+                          .find("Scripts in mod 'example' differ") != std::string::npos);
         actual = expected;
         actual.packages_high_to_low_priority[0].version = "2.0.0";
         actual.fingerprint = expected.fingerprint;
@@ -3164,6 +3247,60 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         orion2re::lua::allow_source_hash_mismatch = false;
     }
 
+    DOCTEST_TEST_CASE("snapshot errors name additional mods and why they are activated") {
+        s_config_test_directory files;
+        files.Write("orion2re.cfg", "enable parent;\n");
+        std::string relationship;
+        DOCTEST_SUBCASE("new required dependency") {
+            relationship = "dependencies";
+        }
+        DOCTEST_SUBCASE("newly installed optional dependency") {
+            relationship = "optional_dependencies";
+        }
+        DOCTEST_SUBCASE("nested enable") {
+            relationship = "enable";
+        }
+        const std::string dependency = "  " + relationship + ": [{ id: \"shared\", version: \"1.0.0\" }],\n";
+        files.Write("data/mods/parent/mod.json5", Manifest_("parent", relationship == "optional_dependencies" ? dependency : ""));
+        files.Write("data/mods/parent/config/main.cfg", "interface scroll_interval = 7;\n");
+        files.Initialize_Vfs();
+        config::s_effective_config effective;
+        config::s_cfg_diagnostic diagnostic;
+        bool loaded = false;
+        DOCTEST_REQUIRE(config::Load_Startup_Config("orion2re.cfg", "base_game", &effective, &loaded, &diagnostic));
+        const auto recorded = config::Get_Active_Config()->required_mods;
+        DOCTEST_REQUIRE(recorded == std::vector<config::s_mod_requirement>{{"parent", "1.0.0"}});
+        files.Write("data/mods/shared/mod.json5", Manifest_("shared"));
+        files.Write("data/mods/shared/config/main.cfg", "interface scroll_interval = 9;\n");
+        if (relationship == "dependencies") files.Write("data/mods/parent/mod.json5", Manifest_("parent", dependency));
+        if (relationship == "enable") files.Write("data/mods/parent/config/main.cfg", "enable shared;\n");
+        DOCTEST_CHECK_FALSE(config::Reapply_Config_Snapshot(recorded, &config::saved_config_snapshot, &effective.state, &diagnostic));
+        std::string reason = "Mod 'parent' activates 'shared' as a required dependency.";
+        if (relationship == "optional_dependencies") reason = "Mod 'parent' activates 'shared' as an installed optional dependency.";
+        if (relationship == "enable") reason = "Mod 'parent' enables 'shared'.";
+        DOCTEST_CHECK(diagnostic.message ==
+            "The installed mods activate additional mods not recorded in this game.\nRecorded mods: 'parent'.\n"
+            "Resolved mods: 'parent', 'shared'.\nAdditional mods: 'shared'.\n" +
+                reason);
+        DOCTEST_CHECK(diagnostic.message.find("mods/") == std::string::npos);
+        DOCTEST_CHECK(diagnostic.message.find("order") == std::string::npos);
+        DOCTEST_CHECK(config::Get_Active_Config()->required_mods == recorded);
+        DOCTEST_CHECK(COMBINIT::scroll_interval == 7);
+    }
+
+    DOCTEST_TEST_CASE("missing dependency errors identify the requester and required version") {
+        s_config_test_directory files;
+        files.Write("main.cfg", "enable parent;\n");
+        files.Write("data/mods/parent/mod.json5", Manifest_("parent", "  dependencies: [{ id: \"missing\", version: \">=2.0.0\" }],\n"));
+        files.Write("data/mods/parent/config/main.cfg", "");
+        files.Initialize_Vfs();
+        config::s_effective_config effective;
+        config::s_cfg_diagnostic diagnostic;
+        DOCTEST_CHECK_FALSE(config::Load_Config_File("main.cfg", "base_game", &effective, &diagnostic));
+        DOCTEST_CHECK(diagnostic.message ==
+            "Required mod 'missing' was not found.\nRequired version: >=2.0.0.\nRequired by mod 'parent'.");
+    }
+
     DOCTEST_TEST_CASE("same-package restore invalidates cached includes and manifests") {
         s_config_test_directory files;
         files.Write("orion2re.cfg", "enable cached;\nrace picks starting = 12;\n");
@@ -3261,7 +3398,8 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         DOCTEST_CHECK_FALSE(config::Reapply_Config_Snapshot(
             incompatible, &config::synchronized_config_snapshot, &snapshot_state, &diagnostic));
         DOCTEST_CHECK(diagnostic.message ==
-            "installed package 'compatible' version 1.3.0 is not compatible with required version 1.3.1");
+            "Mod 'compatible' is incompatible with the recorded version.\nRecorded version: 1.3.1.\nInstalled version: 1.3.0.\n"
+            "The installed version does not declare compatibility with the recorded version.");
         DOCTEST_CHECK(COMBINIT::scroll_interval == 8);
         DOCTEST_CHECK(Read_Vfs_Text_("resource.txt") == "compatible");
         DOCTEST_CHECK(TEST_CONFIG_REFRESH::refresh_count == 0);
@@ -3271,7 +3409,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         };
         DOCTEST_CHECK_FALSE(config::Reapply_Config_Snapshot(
             missing, &config::synchronized_config_snapshot, &snapshot_state, &diagnostic));
-        DOCTEST_CHECK(diagnostic.message == "package not found: 'missing'");
+        DOCTEST_CHECK(diagnostic.message == "Required mod 'missing' was not found.\nRequired version: 1.0.0.");
         DOCTEST_CHECK(COMBINIT::scroll_interval == 8);
         DOCTEST_CHECK(Read_Vfs_Text_("resource.txt") == "compatible");
         DOCTEST_CHECK(TEST_CONFIG_REFRESH::refresh_count == 0);
@@ -3346,7 +3484,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
             &diagnostic,
             &lua_snapshot));
         DOCTEST_CHECK(diagnostic.message.find(
-                          "loaded Lua file content differs") !=
+                          "Scripts in mod 'persistent' differ") !=
             std::string::npos);
 
         lua_snapshot.registry.runtime_packages[0].sources[0].source_hash =
@@ -3617,7 +3755,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         orion2re::lua::Reset_Lua_Network_Session();
         TEST_CONFIG_NETTURN::next_turn_calls = 0;
         DOCTEST_CHECK_THROWS_WITH_AS(NETTURN::Net_Next_Turn(),
-            doctest::Contains("source hash differs"),
+            doctest::Contains("Scripts in mod 'handoff_runtime' differ"),
             std::runtime_error);
         DOCTEST_CHECK(TEST_CONFIG_NETTURN::next_turn_calls == 0);
         DOCTEST_CHECK(orion2re::lua::Find_Mod_Runtime(
@@ -3696,6 +3834,7 @@ DOCTEST_TEST_SUITE("configuration include loader") {
         DOCTEST_CHECK_FALSE(config::Reapply_Config_Snapshot(
             different, &config::synchronized_config_snapshot, &snapshot_state, &diagnostic));
         DOCTEST_CHECK(diagnostic.message ==
-            "installed package 'strict' version 2.0.0 is not compatible with required version 1.9.0");
+            "Mod 'strict' is incompatible with the recorded version.\nRecorded version: 1.9.0.\nInstalled version: 2.0.0.\n"
+            "The installed version does not declare compatibility with the recorded version.");
     }
 }

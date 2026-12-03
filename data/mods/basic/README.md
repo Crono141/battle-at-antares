@@ -4,7 +4,7 @@ The interface conveniences of the 1.50 patch, corrected game texts, and a few sm
 
 ## Rules
 
-Without packages the game plays the 1.31 rules with bug fixes. Basic keeps those rules almost unchanged: it is not the full 1.50 experience. For that, enable Improved (v150i), which includes Basic.
+Without packages the game plays the 1.31 rules with bug fixes. Basic keeps those rules almost unchanged: it is not the full 1.50 experience. For that, enable Improved (improved), which includes Basic.
 
 ## What it changes
 
@@ -40,7 +40,7 @@ No changes: every key works as it does without packages.
 
 ## Needs and conflicts
 
-No dependencies or conflicts. Improved (v150i), and through it Improved Multiplayer (v150i-mp), require Basic and enable it automatically. In multiplayer every player needs the same package set.
+No dependencies or conflicts. Improved (improved), and through it Improved Multiplayer (improved-mp), require Basic and enable it automatically. In multiplayer every player needs the same package set.
 
 ## Saves
 

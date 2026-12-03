@@ -223,8 +223,8 @@ DOCTEST_TEST_CASE("launcher check agrees with the game's load and leaves nothing
         DOCTEST_CHECK(check.error == antares::Format_Diagnostic(diagnostic));
     }
     DOCTEST_CHECK(antares::Check_Config("profiles/clash.cfg").error ==
-        "mods/rival/mod.json5: package 'rival' conflicts with active package 'base'");
-    DOCTEST_CHECK(antares::Check_Config("profiles/missing.cfg").error.find("package not found: 'nowhere'") != std::string::npos);
+        "mods/rival/mod.json5: Mods 'rival' and 'base' cannot be active together. Mod 'rival' declares them incompatible.");
+    DOCTEST_CHECK(antares::Check_Config("profiles/missing.cfg").error.find("'nowhere' was not found") != std::string::npos);
 }
 
 DOCTEST_TEST_CASE("launcher settings: every editable default round-trips through the game's parser") {
@@ -695,14 +695,14 @@ DOCTEST_TEST_CASE("launcher saves: the check stages the save's packages like the
     DOCTEST_CHECK(config::Get_Loaded_Mods().empty()); // a dry run
 
     const std::vector<config::s_mod_requirement> gone = {{"gone", "1.0.0"}};
-    DOCTEST_CHECK(antares::Check_Save("profiles/p.cfg", &gone, &state).error.find("package not found: 'gone'") != std::string::npos);
+    DOCTEST_CHECK(antares::Check_Save("profiles/p.cfg", &gone, &state).error.find("'gone' was not found") != std::string::npos);
     const std::vector<config::s_mod_requirement> older = {{"addon", "1.2.0"}, {"base", "2.0.0"}};
-    DOCTEST_CHECK(antares::Check_Save("profiles/p.cfg", &older, &state).error ==
-        "mods/base/mod.json5: installed package 'base' version 1.2.0 is not compatible with required version 2.0.0");
+    DOCTEST_CHECK(antares::Check_Save("profiles/p.cfg", &older, &state).error.rfind(
+        "mods/base/mod.json5: Mod 'base' is incompatible with the recorded version.", 0) == 0);
     // A dependency the save didn't have (the package changed since): the game refuses it too.
     const std::vector<config::s_mod_requirement> partial = {{"addon", "1.2.0"}};
-    DOCTEST_CHECK(antares::Check_Save("profiles/p.cfg", &partial, &state).error ==
-        "configuration snapshot: configuration snapshot package order does not match installed dependencies");
+    DOCTEST_CHECK(antares::Check_Save("profiles/p.cfg", &partial, &state).error.rfind(
+        "configuration snapshot: The installed mods activate additional mods not recorded in this game.", 0) == 0);
     // Without a package list the profile's own packages load.
     const antares::s_config_check own = antares::Check_Save("profiles/p.cfg", nullptr, &state);
     DOCTEST_CHECK(own.ok);

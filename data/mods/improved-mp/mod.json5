@@ -1,5 +1,6 @@
 {
-  id: "v150i-mp",
+  id: "improved-mp",
+  aliases: ["v150i-mp"],
   name: "Improved Multiplayer",
   description: "Improved rules for multiplayer: multiplayer race picks, mirrored home systems, no wormholes or Orion, and no tech trading.",
   version: "26.10",
@@ -9,8 +10,8 @@
   },
 
   dependencies: [
-    { id: "v150i", version: "26.12" },
-    { id: "mirror_hw", version: "26.10" },
+    { id: "improved", version: "26.12" },
+    { id: "mirror_hw", version: "26.11" },
   ],
 
   config: "config/main.cfg",

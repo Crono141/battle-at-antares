@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+struct s_vfs_mount_transaction;
+
 #include "config/cfg_parser.h"
 #include "config/semantic_version.h"
 
@@ -36,6 +38,7 @@ namespace config {
 
     struct s_mod_manifest {
         std::string id;
+        std::vector<std::string> aliases;
         std::string name;
         std::string description;
         s_semantic_version version;
@@ -59,5 +62,7 @@ namespace config {
     // Antares (WP5.1): the same checks on manifest text read elsewhere (the launcher reads packages
     // that aren't mounted).
     bool Parse_Mod_Manifest(const std::string& package_id, const std::string& source, s_mod_manifest* manifest, s_cfg_diagnostic* diagnostic);
+    bool Read_Installed_Mod_Aliases(s_vfs_mount_transaction* mounts,
+        const std::string& package_id, std::vector<std::string>* aliases);
 
 } // namespace config

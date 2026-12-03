@@ -98,8 +98,8 @@ namespace CMBTMOV1 {
             }
 
             if (CMBTFIRE::Is_Combat_Ship_Dead(ship_idx) == 0) {
-                int16_t fire_x = screen_x + MOX::cur_combat_x * 20;
-                int16_t fire_y = screen_y + MOX::cur_combat_y * 20;
+                int16_t fire_x = ship->x * 20;
+                int16_t fire_y = ship->y * 20;
                 CMBTFIR2::Defensive_Fire_Check(ship_idx, fire_x, fire_y, fire_x, fire_y);
             }
         }
@@ -207,21 +207,23 @@ namespace CMBTMOV1 {
             int16_t center_x, center_y;
             COMBINIT::Ship_Center_Offsets(ship_idx, &center_x, &center_y);
 
-            MOX::shields_flag = 0;
-
             if (MOX::combat_grid[dest_x][dest_y] != 2000) {
                 return 0;
             }
 
+            MOX::shields_flag = 0;
+
             int16_t start_x_px = ship->x * 20;
             int16_t start_y_px = ship->y * 20;
-            int16_t speed_px;
-
-            // WP3.9d (B1): the move steps 2 px whatever the speed setting, so x2 and network games
-            // roll defensive fire and move chasing missiles as often as normal speed (12 and 6 px
-            // used to); x2 only draws every sixth step, the network game every third.
-            speed_px = 2;
-            const int16_t draw_every = MOX::net_flag != 0 ? 3 : (MOX::speedx2_flag == 1 ? 6 : 1);
+            // Every step moves chasing missiles and every third rolls defensive fire, so the
+            // step stays at the normal-speed 2 px. Faster settings draw fewer of the steps.
+            const int16_t speed_px = 2;
+            int16_t draw_interval = 1;
+            if (MOX::net_flag != 0) {
+                draw_interval = 3;
+            } else if (MOX::speedx2_flag == 1) {
+                draw_interval = 6;
+            }
             int16_t step_count = 0;
 
             int16_t cur_x_px = start_x_px;
@@ -297,7 +299,8 @@ namespace CMBTMOV1 {
                     const int16_t step_from_y = cur_y_px;
                     special::Absolute_Interpolate_Line(
                         &cur_x_px, &cur_y_px, start_x_px, start_y_px, dest_x_px, dest_y_px, speed_px);
-                    antares::combat::Move_Step(ship_idx, step_from_x, step_from_y, cur_x_px, cur_y_px); // WP3.9d
+                    ++step_count;
+                    antares::combat::Move_Step(ship_idx, step_from_x, step_from_y, cur_x_px, cur_y_px); // WP3.9d: the native view
 
                     ship->x = cur_x_px / 20;
                     ship->y = cur_y_px / 20;
@@ -323,7 +326,8 @@ namespace CMBTMOV1 {
                         }
                     }
 
-                    if (antares::combat::Legacy_Draws() && (++step_count % draw_every == 0 || (cur_x_px == dest_x_px && cur_y_px == dest_y_px))) { // WP3.9d: drawing only
+                    const bool last_step = cur_x_px == dest_x_px && cur_y_px == dest_y_px;
+                    if (antares::combat::Legacy_Draws() && (step_count % draw_interval == 0 || last_step)) { // drawing only
                         graphics::Set_Window(0, 0, 639, 350);
                         video::Clip_On();
                         video::Set_Page_Off();

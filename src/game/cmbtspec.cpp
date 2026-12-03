@@ -573,15 +573,17 @@ namespace CMBTSPEC {
         int16_t saved_dont_draw;
         int32_t sound_handle = 0;
 
-        // WP3.9d (A1, A2): the spin is a rule. In a battle it is rolled and applied whether or not
-        // the legacy screen draws it, always as the normal-speed animation turned the ship: 8 steps
-        // in the beam effect (4 with x2 before), then the rolled spin.
+        // The spin is a rule: it is rolled and applied whether or not the battle is
+        // drawn. The target always ends as the normal-speed animation left it: eight
+        // facings turned by the beam effect, then the rolled spin. (Antares: the legacy drawing only
+        // when the legacy battle draws; the native view gets the spin as an effect.)
         const bool draws = antares::combat::Legacy_Draws();
         if (MOX::apply_damage_to_planet == 1) {
             const int16_t start_facing = MOX::combat_data[target_idx].facing_dir;
             int16_t screen_x = 0;
             int16_t screen_y = 0;
             saved_dont_draw = MOX::dont_draw_ship;
+
             if (draws) {
                 if (!CMBTDRW1::Ship_Completely_On_Screen(target_idx)) {
                     COMBINIT::Snap_Center_Combat_Screen(MOX::combat_data[target_idx].x, MOX::combat_data[target_idx].y);
@@ -605,9 +607,8 @@ namespace CMBTSPEC {
                 graphics::Reset_Window();
 
                 RUSS::Mox_Sync_Update();
-                CMBTSPEC::Draw_Gyro_Special_Effect(source_idx, target_idx); // turns the ship as it draws
+                CMBTSPEC::Draw_Gyro_Special_Effect(source_idx, target_idx);
             }
-            MOX::combat_data[target_idx].facing_dir = (int8_t)((start_facing + 8) % 16);
 
             for (int i = 0; i < 19; ++i) {
                 rotations_left += (int16_t)game_random::Random(13);
@@ -619,12 +620,14 @@ namespace CMBTSPEC {
                 rotations_left += (int16_t)game_random::Random(13);
             }
 
+            const int16_t final_facing = (int16_t)((start_facing + 8 + rotations_left) % 16);
             antares::combat::Effect("gyro", {{"from", source_idx}, {"to", target_idx}, {"facing", start_facing}, {"steps", 8 + rotations_left}});
             if (!draws) {
-                MOX::combat_data[target_idx].facing_dir = (int8_t)((start_facing + 8 + rotations_left) % 16);
                 rotations_left = 0;
-            }
-            if (draws) {
+            } else {
+                // The beam effect turns the target only four facings at x2 speed; the spin
+                // animation turns the rest.
+                rotations_left += (int16_t)((start_facing + 8 - MOX::combat_data[target_idx].facing_dir + 32) % 16);
                 graphics::Set_Window(0, 0, 639, 350);
                 video::Clip_On();
                 sound_handle = ERICNET::Mox_Play_Sound(3);
@@ -650,6 +653,7 @@ namespace CMBTSPEC {
                 } while (rotations_left != 0);
             }
 
+            MOX::combat_data[target_idx].facing_dir = (int8_t)final_facing;
             if (draws) {
                 video::Clip_Off();
                 graphics::Reset_Window();
@@ -928,10 +932,10 @@ namespace CMBTSPEC {
         missile = &MOX::missile[missile_idx];
         target_unit_idx = missile->target_unit_idx;
 
-        // WP3.9d (B2): the flight steps 3 px whatever the speed setting (x2 and network games
-        // stepped 9, which changed the hit tests); x2 only draws every third step.
+        // The flight always takes normal-speed steps, because each step moves and hit-tests
+        // the missile. Faster animation settings draw every third step instead.
         step = 3;
-        const int16_t draw_every = (MOX::speedx2_flag == 1 || MOX::net_flag != 0) ? 3 : 1;
+        const int16_t draw_interval = (MOX::speedx2_flag == 1 || MOX::net_flag != 0) ? 3 : 1;
         int16_t step_count = 0;
         const bool draws = antares::combat::Legacy_Draws();
 
@@ -982,8 +986,9 @@ namespace CMBTSPEC {
                 }
 
                 hit_flag = (uint8_t)CMBTMIS::Move_Missile(missile_idx, tx, ty, step << 2);
+                ++step_count;
 
-                if (draws && (++step_count % draw_every == 0 || hit_flag != 0)) {
+                if (draws && (step_count % draw_interval == 0 || hit_flag != 0)) {
                     video::Set_Page_Off();
                     CMBTDRW1::Draw_Main_Combat_Screen();
                     RUSS::Mox_Sync_Update();
@@ -1504,7 +1509,7 @@ namespace CMBTSPEC {
     }
 
     void __cdecl Play_Ship_Explosion_SFX(int16_t size_class) {
-        int32_t random_val = antares::cosmetic_random::Random(3);
+        int32_t random_val = game_random::Cosmetic_Random(3);
         int16_t switch_idx = (int16_t)(random_val + size_class - 1);
 
         switch (switch_idx) {
@@ -1845,9 +1850,9 @@ namespace CMBTSPEC {
                                 (frame > 8 && ship_dist_ratios[j] == 4))) {
                             int16_t ship_idx = ship_indices[j];
                             int16_t cx = MOX::combat_data[ship_idx].x - MOX::cur_combat_x;
-                            cx = cx * 20 - 3 + (int16_t)antares::cosmetic_random::Random(5);
+                            cx = cx * 20 - 3 + (int16_t)game_random::Cosmetic_Random(5);
                             int16_t cy = MOX::combat_data[ship_idx].y - MOX::cur_combat_y;
-                            cy = cy * 20 - 3 + (int16_t)antares::cosmetic_random::Random(5);
+                            cy = cy * 20 - 3 + (int16_t)game_random::Cosmetic_Random(5);
                             CMBTDRW1::Draw_Ship(ship_idx, cx, cy);
                             draw_ship = false;
                         } else if (sfx_type != 0 && sfx_type != 1) {
@@ -1859,9 +1864,9 @@ namespace CMBTSPEC {
                                 if (frame_val < 85 || (frame_val >= 85 && dist_sq <= frame_val_sq - 625)) {
                                     int16_t ship_idx = ship_indices[j];
                                     int16_t cx = MOX::combat_data[ship_idx].x - MOX::cur_combat_x;
-                                    cx = cx * 20 - 3 + (int16_t)antares::cosmetic_random::Random(5);
+                                    cx = cx * 20 - 3 + (int16_t)game_random::Cosmetic_Random(5);
                                     int16_t cy = MOX::combat_data[ship_idx].y - MOX::cur_combat_y;
-                                    cy = cy * 20 - 3 + (int16_t)antares::cosmetic_random::Random(5);
+                                    cy = cy * 20 - 3 + (int16_t)game_random::Cosmetic_Random(5);
                                     CMBTDRW1::Draw_Ship(ship_idx, cx, cy);
                                     draw_ship = false;
                                 }

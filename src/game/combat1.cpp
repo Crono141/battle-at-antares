@@ -1187,31 +1187,24 @@ namespace COMBAT1 {
 
         s_combat_data* ship = &MOX::combat_data[ship_idx];
 
-        // WP3.9d (A4): the retreating ship turns to its side's edge as a rule (missiles chase and
-        // hit, defensive fire) in every battle; before, only the animation turned it.
         if (MOX::apply_damage_to_planet == 1) {
+            // Redone (merged WP3.9d A4): turning to the side's map edge is a rule, in super-fast
+            // mode too. The camera and the drawing only when the legacy battle draws.
             const bool draws = antares::combat::Legacy_Draws();
-            if (draws && CMBTDRW1::Ship_On_Screen(ship_idx) == 0) {
+            if (draws) {
                 COMBINIT::Snap_Center_Combat_Screen(ship->x, ship->y);
             }
             const int16_t exit_facing = (MOX::combat_attacker_player == ship->owner) ? 8 : 0;
             if (ship->facing_dir != exit_facing) {
-                if (draws) {
-                    COMBINIT::Snap_Center_Combat_Screen(ship->x, ship->y); // as Draw_Retreating_Ship did first
-                }
-                CMBTMOV1::Rotate_Ship(ship_idx, exit_facing, MOX::cur_combat_x * -20 + ship->x * 20, MOX::cur_combat_y * -20 + ship->y * 20);
+                CMBTMOV1::Rotate_Ship(
+                    ship_idx, exit_facing, MOX::cur_combat_x * -20 + ship->x * 20, MOX::cur_combat_y * -20 + ship->y * 20);
             }
-            // As Redone's 2b5bfd2: a ship immobilized, captured or destroyed while it turned does
-            // not leave (no effect, no warp-out).
             if (!Validate_Retreating_Ship(ship_idx)) {
                 return;
             }
             antares::combat::Effect("retreat", {{"ship", ship_idx}, {"facing", exit_facing}});
             if (draws) {
-                CMBTDRW1::Draw_Retreating_Ship(ship_idx); // facing already set: only the warp-out
-            }
-            if (!Validate_Retreating_Ship(ship_idx)) {
-                return;
+                CMBTDRW1::Draw_Retreating_Ship(ship_idx);
             }
         }
 

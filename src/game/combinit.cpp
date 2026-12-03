@@ -2118,7 +2118,6 @@ namespace COMBINIT {
                 struct_damage_total += arc_struct_damage;
             }
 
-            // WP3.9d (A7): cur_ship follows the damaged ship in every battle, as it did when drawn.
             if (MOX::apply_damage_to_planet == 1) {
                 MOX::cur_ship = i;
             }

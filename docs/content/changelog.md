@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.0.3
+
+### Interface and startup
+
+- Added project icons for game windows, Windows executables, macOS app bundles, and Linux launchers.
+- Restored numeric-keypad input with Num Lock enabled. Keypad Enter now works like the main Enter key in dialogs and other controls.
+- Made fast screen fade-outs consistently follow the configured screen-fade speed, including diplomacy, council meetings, Antaran visits, and cinematics.
+- Corrected strategic speed in the Ship Scan popup, including speeds for colony, outpost, and transport ships. Ship Scan and Design Dock now account for the configured Phase Shifter travel-speed multiplier.
+
+### Fixes
+
+- Decoupled tactical movement, missile launch steps, beam missile kills, gyro spins, and retreat turns from animation speed, including super-fast resolution and network combat. Cosmetic explosion and teleport effects no longer advance the gameplay random seed. These changes can alter battle outcomes, including at normal speed; existing saves remain loadable, but multiplayer peers must use the updated build.
+- Fixed a crash when firing beam weapons at the unshielded Antaran homeworld, caused by an invalid colony lookup in the shield-effect code. Corrected the same invalid lookup in its combat-map display.
+- Fixed overlapping ship explosions repeatedly triggering destruction of the same ship, which could crash tactical combat.
+- Fixed colony-slot reservations after loading saves so available colony ships can colonize without waiting for another turn.
+- Improved save, mod, and multiplayer compatibility errors to identify missing or incompatible mods, required and installed versions, load-order differences, and mismatched scripts or gameplay settings. Unsupported or incomplete save data now produces more specific explanations.
+
+### Multiplayer
+
+- Fixed mixed 32-bit and 64-bit multiplayer battle results, which could show a false colony mind-control message after a retreat. Lobby sync status now uses the same packet size on both builds. All players must update to the new multiplayer build.
+- Added a host prompt when a human player disconnects: continue with AI controlling that empire, or autosave and end the session for everyone. The autosave preserves human control of the disconnected empire; if the drop interrupts turn resolution, it saves from the start of resolution. Failed saves leave the prompt open. Set `multiplayer silent_player_drop = true;` on the host to restore automatic AI takeover without a prompt. See [Multiplayer](manual/multiplayer.md#disconnects-and-recovery).
+- Lost connections now return players to the main menu with a notice instead of leaving them in an interrupted session. When the host chooses to autosave and end after a disconnect, the other players are notified and return to the menu too.
+- Fixed turn synchronization when a player disconnects while orders are being collected, avoiding repeated counting of that player's orders or waiting for data that can no longer arrive.
+
+### Modding and configuration
+
+- Added the host-only `new_game.postprocess` Lua event after native map transformations. Bundled mirror mods now use it, restoring 1.50 ordering and preventing removed marooned heroes from becoming duplicate hiring candidates. Existing duplicated leaders in saves are not repaired.
+- Fixed new-game Lua setup and custom galaxy generation on Online multiplayer hosts. The host runs setup and shares the resulting game state with guests.
+- Added `colony lander_tech` lists for colony, outpost, and transport ships. Mods can equip newly created designs with a researched Phase Shifter and the strongest listed stealth device. Existing ships are not retrofitted, and the previous stealth flags remain supported as a fallback. See [Ships and fleets](manual/game-mechanics/ships-and-fleets.md#fleet-maintenance-and-landing-ships).
+
+### Bundled mods
+
+These changes apply when the named mod is enabled, not to every game profile.
+
+- **v1.50 (Basic):** Preserve the player's End of Turn Wait setting in multiplayer, also inherited by mods based on Basic unless overridden.
+- **Improved:** Revised satellite counts, planet placement, and climate-generation tables.
+- **Improved Multiplayer:** Disabled wormhole generation and removed its separate planet-special chance override so it inherits Improved's table.
+- **Improved Multiplayer:** Corrected race-creation text to show the multiplayer limit of -10 negative picks rather than the single-player limit of -12.
+- **ICE:** Increased the population freight limit from 50 to 100.
+- **VDC GM3:** Hid enemy-spy counts on the Races screen.
+- **v1.50 (Basic) and Improved:** Updated bundled help text, including multiplayer controls.
+
 ## 2.0.2
 
 Happy 30th anniversary, MOO2!
