@@ -221,6 +221,7 @@ namespace MOX2 {
                     MOX::previous_screen = SCREEN_TECH_CHANGE;
                     break;
                 case SCREEN_NET_NEXT_TURN:
+                    antares::net_chat::Announce(); // Antares (WP6.3): what this build reads, to the other humans
                     antares::native::Net_Wait_Begin(); // Antares (WP6.6): the turn's waits are native
                     NETTURN::Net_Next_Turn();
                     antares::native::Net_Wait_End(); // Antares (WP6.5): the native wait closes

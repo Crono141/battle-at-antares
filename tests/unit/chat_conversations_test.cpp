@@ -93,3 +93,16 @@ DOCTEST_TEST_CASE("a meeting's conversation is exactly its two leaders") {
     DOCTEST_CHECK(store.Invite(group, 5));
     DOCTEST_CHECK(store.Find(group)->members == (Bit(0) | Bit(3) | Bit(5)));
 }
+
+DOCTEST_TEST_CASE("cross-play: the hello packet, and lines for members who read only the original chat") {
+    const s_hello hello = Hello();
+    DOCTEST_CHECK(Hello_Caps(&hello, sizeof(hello)) == k_cap_conversations);
+    DOCTEST_CHECK(Hello_Caps(&hello, sizeof(hello) - 1) == 0);
+    s_hello other = hello;
+    other.magic = 0;
+    DOCTEST_CHECK(Hello_Caps(&other, sizeof(other)) == 0);
+    DOCTEST_CHECK(Fallback_Text({"Crono", "Seurak"}, "hi") == "(private: Crono, Seurak) hi");
+    DOCTEST_CHECK(Fallback_Text({}, "hi") == "(private) hi");
+    DOCTEST_CHECK(Fallback_Text({"A"}, std::string(200, 'x')).size() == k_text_max);
+    DOCTEST_CHECK(k_hello_packet != k_conversation_packet);
+}

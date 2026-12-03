@@ -53,6 +53,32 @@ namespace antares::chat {
         return (uint8_t)(members & playing_humans & ~Bit(sender));
     }
 
+    s_hello Hello() {
+        return {k_hello_magic, 1, k_cap_conversations};
+    }
+
+    uint16_t Hello_Caps(const void* payload, size_t len) {
+        if (payload == nullptr || len != sizeof(s_hello)) {
+            return 0;
+        }
+        s_hello hello;
+        memcpy(&hello, payload, sizeof(hello));
+        return hello.magic == k_hello_magic && hello.version >= 1 ? hello.caps : 0;
+    }
+
+    std::string Fallback_Text(const std::vector<std::string>& names, const std::string& text) {
+        std::string head = "(private";
+        for (size_t i = 0; i < names.size(); ++i) {
+            head += (i == 0 ? ": " : ", ") + names[i];
+        }
+        head += ") ";
+        std::string line = head + text;
+        if (line.size() > k_text_max) {
+            line.resize(k_text_max);
+        }
+        return line;
+    }
+
     s_conversation* Store::Find_(uint32_t conv) {
         for (s_conversation& c : conversations_) {
             if (c.id == conv) {

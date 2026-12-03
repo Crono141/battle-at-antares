@@ -362,4 +362,6 @@ namespace antares::net_chat {
     }
     void Receive_Packet(int32_t, const void*, uint32_t) {}
     void Note_Meeting_Line(int32_t, int32_t, const char*) {}
+    void Announce() {}
+    void Receive_Hello(int32_t, const void*, uint32_t) {}
 } // namespace antares::net_chat

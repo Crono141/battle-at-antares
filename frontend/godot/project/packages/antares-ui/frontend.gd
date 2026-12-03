@@ -9246,6 +9246,8 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 	var line_of := func(conv: int, text: String) -> bool:
 		return (_chat_state.get("lines", []) as Array).any(func(l: Dictionary) -> bool:
 			return int(l.get("conv", 0)) == conv and String(l.get("text", "")) == text)
+	if not is_host and OS.get_environment("ANTARES_DEV_NO_HELLO") != "":
+		mark.call("join_as_redone")
 	if is_host:
 		# The chat control's own buttons: "+", the joiner ticked, OK: one person opens the one-to-one.
 		var panel := _view("chat_panel")
@@ -9285,10 +9287,21 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 		group = int(started.get("r", {}).get("conv", 0))
 		_send({"verb": "net_chat", "conv": group, "text": "group line from host"})
 	waited = 0.0
+	# WP6.3: a joiner acting as a Redone build (no hello) gets the host's line as the original chat,
+	# marked private; it can't answer in the conversation, so the host doesn't wait for a reply.
+	var as_redone := OS.get_environment("ANTARES_DEV_NO_HELLO") != ""
+	var fallback_seen := false
 	while waited < 30.0 and not group_heard:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
-		if not is_host and group == 0:
+		if as_redone:
+			fallback_seen = (_chat_state.get("lines", []) as Array).any(func(l: Dictionary) -> bool:
+				return int(l.get("conv", 0)) == 0 and String(l.get("text", "")) == "(private) group line from host")
+			group_heard = fallback_seen
+			group = -1 if fallback_seen else 0
+		elif is_host and FileAccess.file_exists(sync + "/join_as_redone"):
+			group_heard = group != 0 # sent; the Redone-like joiner checks it got it
+		elif not is_host and group == 0:
 			for c: Dictionary in _chat_state.get("convs", []):
 				if not bool(c.get("pair", false)) and line_of.call(int(c.get("id", 0)), "group line from host"):
 					group = int(c.get("id", 0))
@@ -9298,6 +9311,8 @@ func _smoke_net_diplomacy(is_host: bool, sync: String, shots: String) -> bool:
 			group_heard = line_of.call(group, "group line from join")
 	var group_leaked: bool = (_chat_state.get("lines", []) as Array).any(func(l: Dictionary) -> bool:
 		return int(l.get("conv", 0)) == 0 and String(l.get("text", "")).begins_with("group line"))
+	if as_redone:
+		print("smoke: net-diplomacy: join (as Redone): the host's conversation line came as the original chat, marked private: %s" % fallback_seen)
 	print("smoke: net-diplomacy: %s: started conversation %d, heard the other side %s, leaked into global %s" % [role, group, group_heard, group_leaked])
 	if is_host and shots != "":
 		var chat := _view("chat_panel")

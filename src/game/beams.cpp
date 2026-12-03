@@ -1306,19 +1306,9 @@ namespace BEAMS {
                 special_timer[0] = 3;
             }
 
-            // WP3.9d (A3): the volley's hits on a missile stack are a rule. The loop below applied
-            // them as each beam reached the stack, so super-fast mode destroyed nothing; now they
-            // apply here, in the same order, in every battle; the loop only draws.
-            if (is_non_ship_target != 0 && first_pass) {
-                for (int16_t e = 0; e < 10 && fx_entries[e].weapon_id != 0; ++e) {
-                    if (fx_entries[e].accum_hit_x > 0) {
-                        MOX::missile[target_id].quantity -= fx_entries[e].accum_hit_x;
-                        if (MOX::missile[target_id].quantity <= 0) {
-                            CMBTMIS::Kill_Missile(target_id);
-                        }
-                    }
-                }
-            }
+            // The volley's hits on a missile stack are applied once, before this, by Redone's
+            // CMBTMIS::Apply_Beam_Volley_To_Missile (Fire_Ship): the loop below only draws.
+            // (WP6.3: our WP3.9d A3 subtraction here doubled them after the RM5 merge.)
 
             bool bExitLoop = false;
             const bool draws = antares::combat::Legacy_Draws(); // WP3.9d: the loop only draws

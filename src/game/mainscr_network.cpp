@@ -496,6 +496,11 @@ namespace MAINSCR {
                 }
                 break;
             }
+            case antares::chat::k_hello_packet: {
+                // WP6.3: an Antares build's capabilities (Redone builds never send it).
+                antares::net_chat::Receive_Hello((int32_t)from_player_id, payload, payload_len);
+                break;
+            }
             case antares::chat::k_conversation_packet: {
                 // WP6.13: a conversation line or member list (net_chat.cpp checks it).
                 antares::net_chat::Receive_Packet((int32_t)from_player_id, payload, payload_len);

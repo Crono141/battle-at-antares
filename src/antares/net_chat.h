@@ -33,6 +33,10 @@ namespace antares::net_chat {
     uint32_t Pair(int32_t other);
     // A conversation packet received (mainscr_network.cpp).
     void Receive_Packet(int32_t from_player, const void* payload, uint32_t len);
+    // WP6.3: this build's capabilities to the other humans (each network turn), and theirs
+    // received (mainscr_network.cpp). A member who never sent them reads only the original chat.
+    void Announce();
+    void Receive_Hello(int32_t from_player, const void* payload, uint32_t len);
     // A diplomacy meeting's own chat line (dip_scrn.cpp, either side), kept in the leaders' pair
     // conversation too, so a meeting has one history.
     void Note_Meeting_Line(int32_t speaker, int32_t partner, const char* text);

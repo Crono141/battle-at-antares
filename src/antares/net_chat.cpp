@@ -20,6 +20,7 @@ namespace antares::net_chat {
         constexpr size_t k_kept = 60; // per conversation
         chat::Store s_store;
         uint32_t s_counter = 0;
+        uint8_t s_reads_conversations = 0; // a bit per player whose hello said so (WP6.3)
 
         std::string Clean(const char* text) {
             std::string out;
@@ -66,12 +67,32 @@ namespace antares::net_chat {
             native::Post_Snapshot_Json("chat", Json());
         }
 
+        void Send_Hello_To(int32_t p) {
+            chat::s_hello hello = chat::Hello();
+            NETMOX::Mox_Send_Message(MOX::player[p].network_player_id, chat::k_hello_packet, &hello, sizeof(hello));
+        }
+
         void Send(const chat::s_packet& packet) {
             chat::s_packet copy = packet;
             const uint8_t to = chat::Recipients(packet.members, Playing_Humans(), MOX::PLAYER_NUM);
             for (int32_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
-                if ((to & chat::Bit(p)) != 0) {
+                if ((to & chat::Bit(p)) == 0) {
+                    continue;
+                }
+                if ((s_reads_conversations & chat::Bit(p)) != 0) {
                     NETMOX::Mox_Send_Message(MOX::player[p].network_player_id, chat::k_conversation_packet, &copy, sizeof(copy));
+                } else if (packet.kind == chat::k_line) {
+                    // WP6.3: a Redone player (or a build that hasn't said hello yet) reads only the
+                    // original chat: the line as one, to them only, marked with the other members.
+                    std::vector<std::string> names;
+                    for (int32_t m = 0; m < MOX::NUM_PLAYERS && m < MAX_PLAYERS; ++m) {
+                        if ((packet.members & chat::Bit(m)) != 0 && m != p && m != MOX::PLAYER_NUM) {
+                            names.push_back(MOX::player[m].name);
+                        }
+                    }
+                    char line[chat::k_text_max + 1] = {};
+                    strlcpy(line, chat::Fallback_Text(names, packet.text).c_str(), sizeof(line));
+                    NETMOX::Mox_Send_Message(MOX::player[p].network_player_id, NET_PACKET_CHAT, line, (uint32_t)(strlen(line) + 1));
                 }
             }
             RUSS::Mox_Update();
@@ -91,6 +112,7 @@ namespace antares::net_chat {
         s_lines.clear();
         s_store.Clear();
         s_counter = 0;
+        s_reads_conversations = 0;
         Post();
     }
 
@@ -225,6 +247,33 @@ namespace antares::net_chat {
             }
         }
         Post();
+    }
+
+    void Announce() {
+        if (!Network_Game() || antares::Get_Env("DEV_NO_HELLO") != nullptr) { // tests: act as a Redone build
+
+            return;
+        }
+        const uint8_t humans = Playing_Humans();
+        for (int32_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
+            if (p != MOX::PLAYER_NUM && (humans & chat::Bit(p)) != 0) {
+                Send_Hello_To(p);
+            }
+        }
+        RUSS::Mox_Update();
+    }
+
+    void Receive_Hello(int32_t from_player, const void* payload, uint32_t len) {
+        const uint16_t caps = chat::Hello_Caps(payload, len);
+        const uint8_t bit = chat::Bit(from_player);
+        if (bit == 0 || from_player == MOX::PLAYER_NUM || (caps & chat::k_cap_conversations) == 0 || antares::Get_Env("DEV_NO_HELLO") != nullptr) {
+            return;
+        }
+        const bool first = (s_reads_conversations & bit) == 0;
+        s_reads_conversations |= bit;
+        if (first && Network_Game()) {
+            Send_Hello_To(from_player); // a late or reloaded peer learns ours at once
+        }
     }
 
     void Note_Meeting_Line(int32_t speaker, int32_t partner, const char* text) {

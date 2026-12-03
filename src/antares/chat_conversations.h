@@ -51,6 +51,28 @@ namespace antares::chat {
     // Who gets a packet the sender sends: the members who are playing humans, not the sender.
     uint8_t Recipients(uint8_t members, uint8_t playing_humans, int sender);
 
+    // WP6.3 (owner, 2026-12-03: cross-play with Redone): each Antares build says what it reads,
+    // once a network turn, in this packet; Redone ignores it (its dispatchers drop unknown ids). A
+    // member who never said so gets conversation lines as the original chat line, sent to them
+    // only and marked with the members (Fallback_Text).
+    constexpr uint16_t k_hello_packet = 0x201;
+    constexpr uint32_t k_hello_magic = 0x52544E41; // "ANTR"
+    constexpr uint16_t k_cap_conversations = 1;
+#pragma pack(push, 1)
+    struct s_hello {
+        uint32_t magic;
+        uint16_t version; // 1
+        uint16_t caps;
+    };
+#pragma pack(pop)
+    static_assert(sizeof(s_hello) == 8, "the hello packet is part of the network protocol");
+    s_hello Hello();
+    // The capabilities in a received hello, 0 if it isn't one.
+    uint16_t Hello_Caps(const void* payload, size_t len);
+    // A conversation line for a member who reads only the original chat: "(private: A, B) text",
+    // cut to the original's 80 characters. `names`: the other members, as that member sees them.
+    std::string Fallback_Text(const std::vector<std::string>& names, const std::string& text);
+
     struct s_conversation {
         uint32_t id;
         uint8_t members;

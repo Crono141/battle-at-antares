@@ -1253,6 +1253,13 @@ namespace antares::combat {
             if (!Ship_Alive(target)) {
                 return "not a ship";
             }
+            // As the legacy Board button (combat1.cpp): once a turn (message 60). WP6.3: without it a
+            // native player could board twice where a Redone player can't.
+            if (CMBTFIR2::Already_Boarded(cur) != 0) {
+                char text[80] = {};
+                KEN::Ken_Get_Text_Message(60, text, sizeof(text));
+                return text[0] != '\0' ? std::string(text) : std::string("already boarded this turn");
+            }
             std::string warning_1, warning_2;
             if (!COMBAT1::Boarding_Check(cur, (int16_t)target, &warning_1, &warning_2)) {
                 std::string text = warning_1;
