@@ -5,7 +5,8 @@ extends PanelContainer
 ## BEAM / MISSILE / BOMB / SPECIAL WPN / SYSTEMS, FITS NOW), each line marked by its kind; the picked
 ## part's card at the bottom: a weapon's arc dial (a click turns it: left the next arc, right the
 ## one before) or a missile's shots, its mods, what it takes, ADD (REPLACE for a fitted one); a
-## special's group, effect, space and cost, ADD. Columns: name, description, damage, BC, space;
+## special's group, effect, space and cost, ADD. A fitted special stays in the list, greyed (its
+## card says so, ADD off). Columns: name, description, damage, BC, space;
 ## a click on a heading sorts by it (again: the other way). A right click on a line or a mod is
 ## its help, as the original picker's.
 ## The design panel owns it: it keeps it against its left edge and carries its commands.
@@ -229,8 +230,6 @@ func _show_rows() -> void:
 	if filter == "all" or filter == "systems":
 		for sp: Dictionary in specials:
 			var id := int(sp.special)
-			if sp.get("fitted", false) and not (picked_kind == "special" and picked == id):
-				continue
 			if not _matches(needle, String(sp.name), String(sp.description)):
 				continue
 			if fits_only and not sp.get("fits", false):
@@ -240,7 +239,7 @@ func _show_rows() -> void:
 				note = "⇄ " + String(sp.excluded_by)
 			entries.append({"kind": "systems", "name": String(sp.name), "note": note, "damage": "", "cost": int(sp.cost),
 				"space": int(sp.space), "app": int(sp.get("app", -1)), "special": id, "picked": picked_kind == "special" and picked == id,
-				"dim": sp.has("excluded_by") or not sp.get("fits", false)})
+				"dim": sp.get("fitted", false) or sp.has("excluded_by") or not sp.get("fits", false)})
 	if sort_key != "":
 		entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			var va: Variant = _sort_value(a)
