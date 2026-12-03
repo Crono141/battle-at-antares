@@ -8711,9 +8711,11 @@ func _smoke_todo(shots: String) -> bool:
 			await get_tree().create_timer(1.0).timeout
 			var again: Dictionary = await _query("todo")
 			var done := false
+			var next_base := false # another colony base waits here: the item stays for it
 			for other: Dictionary in again.get("items", []):
 				if int(other.item) == int(item.item):
 					done = bool(other.done)
+					next_base = String(other.text).begins_with("Colony base")
 			await get_tree().create_timer(1.5).timeout
 			print("smoke: to-do colonize '%s': asked %s, done %s, galaxy back after %.0f s, colony pane %s on %d" % [item.text, asked, done, back,
 				_view("colony_pane").visible, int(_view("colony_pane").colony_id)])
@@ -8721,7 +8723,9 @@ func _smoke_todo(shots: String) -> bool:
 				await host.shot(shots + "/native-todo-colonized.png")
 			_view("system_pane").close()
 			await get_tree().create_timer(0.8).timeout
-			if not done:
+			if not done and next_base:
+				print("smoke: to-do colonize: another colony base waits at the star, the item stays open")
+			elif not done:
 				await host.smoke_fail("colonising from the to-do list left the item open")
 				return false
 			break
@@ -8808,8 +8812,11 @@ func _smoke_clear_todo() -> bool:
 					await get_tree().create_timer(0.3).timeout
 					waited += 0.3
 					if overlay.visible:
-						# CANCEL / NO / REJECT (the colonise question's NO is its second button)
-						_views["dialog"]._answer(1 if _views["dialog"].popup_name == "colony_confirm" else 0)
+						# CANCEL / NO / REJECT (the colonise question's NO is its second button); a
+						# colony base's "trash it for a refund?" is answered YES, or its planet is
+						# asked again.
+						var box: Node = _views["dialog"]
+						box._answer(1 if box.popup_name == "colony_confirm" or box._kind == "confirm" else 0)
 						answered += 1
 					elif answered > 0 and native_screen == Screens.MAIN:
 						break

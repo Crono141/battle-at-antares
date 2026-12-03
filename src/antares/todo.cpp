@@ -520,9 +520,6 @@ namespace antares::todo {
                 }
             }
             const int8_t status = REPORT::Colonization_At_Star(MOX::PLAYER_NUM, (int16_t)star, 1, false);
-            if (s_item* item = Find(e_kind::colonize, (int16_t)star, -1)) {
-                item->done = true;
-            }
             int16_t founded = -1;
             for (const int16_t p : MOX::star[star].planet_index) {
                 if (p < 0 || p >= MOX::planet_count) {
@@ -535,6 +532,14 @@ namespace antares::todo {
                 }
             }
             MAINSCR::Update_Star_Owners(); // the star's name in the player's colour on the map
+            // A colony founded from a colony base with another base left and a planet still free
+            // stays to do: REPORT::Colonization asks for the next base in the same turn (colony
+            // bases aren't held back by ignore_colony_ships, which the new colony sets).
+            const bool next_base = founded >= 0 && Colony_Base_At((int16_t)star) &&
+                COLONIZE::Star_N_Colonizable_Planets_For_Player(&MOX::star[star], MOX::PLAYER_NUM) > 0;
+            if (s_item* item = Find(e_kind::colonize, (int16_t)star, -1)) {
+                item->done = !next_base;
+            }
             MOX::FULL_DRAW_SCREEN_FLAG = 1;
             out.Int("status", status);
             out.Int("colony", founded); // a colony founded here, or -1
