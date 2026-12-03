@@ -152,6 +152,8 @@ namespace SAVEGAME {
 
 namespace TEST_NATIVE {
     int helps = 0; // the game's help messages shown
+    int16_t confirmation_answer = 0; // the game's questions: No (leave_game), unless a test says Yes
+    int confirmations = 0;
 } // namespace TEST_NATIVE
 
 namespace GENDRAW {
@@ -160,7 +162,8 @@ namespace GENDRAW {
         ++TEST_NATIVE::helps;
     }
     int16_t __cdecl Do_Confirmation_Box(const char*) {
-        return 0; // the game menu's questions (leave_game): No
+        ++TEST_NATIVE::confirmations;
+        return TEST_NATIVE::confirmation_answer;
     }
 } // namespace GENDRAW
 

@@ -24,6 +24,8 @@ const REPORT_TAB_WIDTH := 30.0
 const MISSIONS := ["ESPIONAGE", "SABOTAGE", "HIDE"]
 const ELIMINATED_SIGN := 31 # races.lbx: the red Eliminated sign over a portrait
 const HOME := -1 # a spy strip's owner: the spies at home
+const MAX_SPIES := 63 # home and each empire hold 63 at most (the game's count is six bits)
+const FULL_COLOR := Color(1.0, 0.75, 0.3)
 
 var art: Node
 var races: Array = []
@@ -155,8 +157,8 @@ func show_races(answer: Dictionary) -> void:
 				break
 	_bonuses.text = "BONUSES   %s %d%%   %s %d%%" % [String(answer.spy_bonus_label).strip_edges().trim_suffix(":"), int(answer.spy_bonus),
 		String(answer.agent_bonus_label).strip_edges().trim_suffix(":"), int(answer.agent_bonus)]
-	_agents.text = "Spies at home: %d" % int(answer.agents)
 	_home_strip.setup(art, int(answer.get("spy_icon", -1)), int(answer.agents))
+	_show_home_count(int(answer.agents))
 	_home_strip.held = int(_carry.n) if not _carry.is_empty() and int(_carry.from) == HOME else 0
 	_clear(_slots)
 	_strips = [_home_strip]
@@ -412,20 +414,25 @@ func _after_command(_answer: Dictionary) -> void:
 	refresh()
 
 
-## Spies dragged from one strip to another: back home first, then out to the new empire (the
-## screen's commit, Update_Spy_Stuff, does the same through the agents' count).
+## Spies dragged from one strip to another, in one move (between two empires straight across,
+## never through home). Where they don't all fit (63 at most) the game asks first, as for
+## colonists sent to a full planet: Yes, they all go and the ones past 63 are lost; No, none move.
 func _move_spies(from: int, to: int, n: int) -> void:
 	if from == to or n <= 0:
 		return
-	if from != HOME:
-		var src := _race(from)
-		var home_cmd := {"verb": "set_spies", "player": from, "count": int(src.get("spies", 0)) - n}
-		if to == HOME:
-			home_cmd["_reply_to"] = "_after_command"
-		command.emit(home_cmd)
-	if to != HOME:
-		var dst := _race(to)
-		command.emit({"verb": "set_spies", "player": to, "count": int(dst.get("spies", 0)) + n, "_reply_to": "_after_command"})
+	command.emit({"verb": "move_spies", "from": from, "to": to, "count": n, "_reply_to": "_after_command"})
+
+
+## The home count, "63 / 63 · full" (amber) when no more fit.
+func _show_home_count(n: int) -> void:
+	var full := n >= MAX_SPIES
+	_agents.text = "Spies at home: %d / %d · full" % [n, MAX_SPIES] if full else "Spies at home: %d" % n
+	if full:
+		_agents.add_theme_color_override("font_color", FULL_COLOR)
+	else:
+		_agents.remove_theme_color_override("font_color")
+	_home_strip.tooltip_text = "Your spies at home: %d (%d at most%s)\nClick spies to pick them up, then click an empire to send them" % [
+		n, MAX_SPIES, ": full, spies built now are refunded half their cost" if full else ""]
 
 
 # ---- Spies on the pointer ----
@@ -526,12 +533,13 @@ func _input(event: InputEvent) -> void:
 
 
 ## The strips show the move at once (owner: the stack flashed back home until the game's answer
-## came); the refresh after the commands brings the game's own counts.
+## came); the refresh after the commands brings the game's own counts. A move that doesn't all
+## fit waits for the game's question instead.
 func _show_moved(from: int, to: int, n: int) -> void:
 	var moved := n
 	for strip: Control in _strips:
-		if is_instance_valid(strip) and strip.owner_player == to and to != HOME:
-			moved = mini(n, 63 - strip.count) # an empire holds 63 at most; the rest stay
+		if is_instance_valid(strip) and strip.owner_player == to and strip.count + n > MAX_SPIES:
+			return
 	for strip: Control in _strips:
 		if not is_instance_valid(strip):
 			continue
@@ -541,7 +549,7 @@ func _show_moved(from: int, to: int, n: int) -> void:
 			strip.count += moved
 		strip.queue_redraw()
 	if from == HOME or to == HOME:
-		_agents.text = "Spies at home: %d" % _home_strip.count
+		_show_home_count(_home_strip.count)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
