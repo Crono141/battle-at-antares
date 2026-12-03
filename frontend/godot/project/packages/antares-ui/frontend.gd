@@ -1668,6 +1668,7 @@ func _on_layer_child_visibility(view: Control) -> void:
 
 ## Closes the other flyouts and raises `view` over every view (the frame stays on top).
 func _bring_up(view: Control) -> void:
+	_set_aside_pinned(view)
 	for scene_name in FLYOUTS:
 		var other: Control = _views.get(scene_name)
 		if other != null and other != view and other.visible:
@@ -4129,6 +4130,53 @@ func _side_panel_area() -> Rect2:
 			if (b as Control).is_visible_in_tree():
 				right = minf(right, (b as Control).get_global_rect().position.x - gap)
 	return Rect2(0.0, area.position.y, right, area.size.y)
+
+
+## The menus that drop from the top bar. They close a pinned panel as any other flyout does, and it
+## comes back once they are all closed again.
+const BAR_MENUS := ["game_menu", "tax_panel", "command_points", "research_panel", "todo_panel"]
+## The pinned panel a top bar menu closed ("colonies" or "planets"), until it is back.
+var _pinned_aside := ""
+
+
+func _set_aside_pinned(view: Control) -> void:
+	if not BAR_MENUS.any(func(n: String) -> bool: return _views.get(n) == view):
+		_pinned_aside = "" # another flyout takes the panel's place: it stays closed
+		return
+	var pinned := _pinned_panel()
+	if pinned != null:
+		for key: String in ["colonies", "planets"]:
+			if _views.get(SIDE_PANELS[key]) == pinned:
+				_pinned_aside = key
+	if not view.visibility_changed.is_connected(_on_bar_menu_visibility):
+		view.visibility_changed.connect(_on_bar_menu_visibility)
+
+
+## A top bar menu closed: the pinned panel it closed comes back, once no other flyout is up (a
+## menu closed by the next one opening waits for that one).
+func _on_bar_menu_visibility() -> void:
+	_restore_pinned.call_deferred()
+
+
+func _restore_pinned() -> void:
+	if _pinned_aside == "" or _combat_lock or native_screen != Screens.MAIN:
+		return
+	for scene_name in FLYOUTS:
+		var open_view: Control = _views.get(scene_name)
+		if open_view != null and open_view.visible:
+			return
+	var key := _pinned_aside
+	_pinned_aside = ""
+	var panel := _view(SIDE_PANELS[key])
+	if not panel.pinned:
+		return
+	if key == "planets":
+		panel.width_like = _view("colonies_panel")
+	panel.move_to_front()
+	_raise_chrome()
+	panel.open_panel(_side_panel_area())
+	_view("side_tabs").show_open(key, true)
+	_fit_beside_panel(panel)
 
 
 ## The Colonies or Planets panel when it is open and pinned (WP3.12), or null.
