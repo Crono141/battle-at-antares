@@ -36,7 +36,7 @@ layout_mode = 2
 tooltip_text = "Previous colony system (F6)"
 focus_mode = 0
 script = ExtResource("2")
-label = "COLONY"
+label = "SYSTEM"
 metadata/key = "F6"
 metadata/action = "colony_previous"
 
@@ -66,7 +66,7 @@ layout_mode = 2
 tooltip_text = "Next colony system (F5)"
 focus_mode = 0
 script = ExtResource("2")
-label = "COLONY"
+label = "SYSTEM"
 points_left = false
 metadata/key = "F5"
 metadata/action = "colony_next"
