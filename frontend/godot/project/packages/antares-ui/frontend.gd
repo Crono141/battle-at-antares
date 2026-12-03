@@ -4098,6 +4098,8 @@ func _open_side_panel(action_name: String) -> void:
 		if action_name == "info":
 			if not side_view.item_chosen.is_connected(_on_info_summary_item):
 				side_view.item_chosen.connect(_on_info_summary_item) # (help_requested: connected by _view)
+		if action_name in ["colonies", "planets"]:
+			side_view.want_star = system_shown # as Leaders: the system whose pane was open, not the last row picked
 		side_view.open_panel(_side_panel_area())
 	_view("side_tabs").show_open(action_name, true)
 	_fit_beside_panel(side_view)
