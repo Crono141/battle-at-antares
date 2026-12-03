@@ -1227,6 +1227,204 @@ namespace antares::commands::internal {
             out.Int("cost", COLCALC::Colony_Product_Cost(&MOX::colony[c], (int16_t)id));
             out.Int("turns", Turns_If_Built_Next(c, (int16_t)id));
             out.Int("industry", MOX::colony[c].production[ECON_INDUSTRY]);
+            // What the turns come from, for the build time's tooltip.
+            const s_colony& colony = MOX::colony[c];
+            out.Bool("bought", id == colony.producing[0] && colony.bought_outright != 0);
+            out.Int("put_in", colony.production_spent);
+            out.Int("net_industry", (int32_t)colony.production[ECON_INDUSTRY] - (int32_t)(uint8_t)colony.maintenance[ECON_INDUSTRY]);
+        }
+
+        // A colony's numbers that a building can change, as the colony calculation gives them.
+        struct s_colony_numbers {
+            int64_t max_population;
+            int64_t growth;
+            int64_t food; // after the colonists eat
+            int64_t industry; // after the industry Cybernetic and Android colonists use (as the build time)
+            int64_t research;
+            int64_t morale; // percent
+            int64_t income; // after building upkeep
+            int64_t eaten; // food the colonists eat
+            int64_t industry_used; // industry Cybernetic and Android colonists use
+            int64_t upkeep; // BC the buildings cost
+        };
+
+        s_colony_numbers Colony_Numbers(int16_t c) {
+            s_colony* colony = &MOX::colony[c];
+            COLCALC::Pre_Import_Computing(colony);
+            COLCALC::Colony_Pop_Grows(colony);
+            s_colony_numbers n{};
+            n.max_population = COLCALC::Planet_Max_Population_For_Player(&MOX::planet[colony->planet], colony->owner);
+            for (int r = 0; r < 10; ++r) {
+                n.growth += colony->pop_growth[r];
+            }
+            n.food = (int64_t)colony->production[ECON_FOOD] - (uint8_t)colony->maintenance[ECON_FOOD];
+            n.industry = (int64_t)colony->production[ECON_INDUSTRY] - (uint8_t)colony->maintenance[ECON_INDUSTRY];
+            n.research = colony->production[ECON_RESEARCH];
+            n.income = (int64_t)colony->production[ECON_BC] - (uint8_t)colony->maintenance[ECON_BC];
+            n.morale = (int64_t)(int8_t)colony->morale * 5;
+            n.eaten = (uint8_t)colony->maintenance[ECON_FOOD];
+            n.industry_used = (uint8_t)colony->maintenance[ECON_INDUSTRY];
+            n.upkeep = (uint8_t)colony->maintenance[ECON_BC];
+            return n;
+        }
+
+        // The climates Terraforming can give the planet (ERICNET's completion: a barren planet in
+        // the middle orbit becomes tundra or desert at random).
+        std::vector<int8_t> Terraformed_Climates(int16_t p) {
+            const int8_t climate = (int8_t)MOX::planet[p].climate;
+            const auto& star = MOX::star[MOX::planet[p].star_index];
+            switch (climate) {
+                case PLANET_CLIMATE_BARREN:
+                    if (star.planet_index[0] == p || star.planet_index[1] == p) {
+                        return {PLANET_CLIMATE_DESERT};
+                    }
+                    if (star.planet_index[3] == p || star.planet_index[4] == p) {
+                        return {PLANET_CLIMATE_TUNDRA};
+                    }
+                    return {PLANET_CLIMATE_TUNDRA, PLANET_CLIMATE_DESERT};
+                case PLANET_CLIMATE_DESERT:
+                    return {PLANET_CLIMATE_ARID};
+                case PLANET_CLIMATE_TUNDRA:
+                    return {PLANET_CLIMATE_SWAMP};
+                case PLANET_CLIMATE_OCEAN:
+                case PLANET_CLIMATE_SWAMP:
+                case PLANET_CLIMATE_ARID:
+                    return {PLANET_CLIMATE_TERRAN};
+                default:
+                    return {};
+            }
+        }
+
+        // An effect's breakdown with the item: the legacy right-click text, then what the colony
+        // takes off its total (when anything) and the net figure left.
+        struct s_effect_breakdown {
+            std::string text;
+            const char* less_label = nullptr;
+            int64_t less = 0;
+            const char* net_label = nullptr;
+            int64_t net = 0;
+        };
+
+        // The legacy breakdowns of the colony as it is now (the calculators rewrite it; it is put
+        // back after each).
+        std::string Breakdown_Text(int16_t c, void (*calculate)(s_colony*, STRBUILD::s_builder*)) {
+            const s_colony computed = MOX::colony[c];
+            char buffer[3000] = {};
+            STRBUILD::s_builder builder = STRBUILD::Init(buffer, sizeof(buffer));
+            calculate(&MOX::colony[c], &builder);
+            MOX::colony[c] = computed;
+            return buffer;
+        }
+
+        void Add_Effect(s_out& list, const char* key, int64_t before, int64_t after, const s_effect_breakdown* breakdown = nullptr) {
+            if (before == after) {
+                return;
+            }
+            s_out e = list.Append_Object();
+            e.Str("key", key);
+            e.Int("before", before);
+            e.Int("after", after);
+            if (breakdown == nullptr || breakdown->text.empty()) {
+                return;
+            }
+            s_out rows = e.Add_Object("breakdown").Add_List("rows");
+            Breakdown_Rows(breakdown->text.c_str(), rows);
+            if (breakdown->less != 0) {
+                char value[32];
+                s_out less = rows.Append_Object();
+                less.Bool("total", false);
+                snprintf(value, sizeof(value), "%+lld", (long long)-breakdown->less);
+                less.Str("value", value);
+                less.Str("label", breakdown->less_label);
+                s_out net = rows.Append_Object();
+                net.Bool("total", true);
+                snprintf(value, sizeof(value), "%+lld", (long long)breakdown->net);
+                net.Str("value", value);
+                net.Str("label", breakdown->net_label);
+            }
+        }
+
+        // What a building, or Trade Goods or Housing in place of what's building now, would change at a colony, worked out by the colony calculation on the
+        // colony as it would be with it, then put back: {outcomes: [{climate?, effects: [{key,
+        // before, after}]}]}. More than one outcome when the result is random. The build pane asks
+        // on hover.
+        void Query_Building_Effects(int16_t, const s_args& args, s_out& out) {
+            if (!Have_Game(out)) {
+                return;
+            }
+            int64_t colony_id = -1;
+            int64_t id = -1;
+            if (!args.Int("colony", &colony_id) || !args.Int("item", &id) || id < INT16_MIN || id > INT16_MAX) {
+                out.Fail("bad_args", "colony: one of the player's colonies; item: a build item");
+                return;
+            }
+            if (!Player_Colony(colony_id, out)) {
+                return;
+            }
+            const int16_t c = (int16_t)colony_id;
+            out.Int("colony", c);
+            out.Int("item", id);
+            s_out outcomes = out.Add_List("outcomes");
+            const bool instead = id == COLONY_PRODUCTION_TRADE_GOODS || id == COLONY_PRODUCTION_HOUSING; // in place of what's building
+            if ((!instead && (id <= BUILDING_NO_BUILDING || id >= BUILDING_COUNT)) || MOX::colony[c].outpost_flag != 0) {
+                return;
+            }
+            const int16_t p = MOX::colony[c].planet;
+            const s_colony saved_colony = MOX::colony[c];
+            const s_planet_data saved_planet = MOX::planet[p];
+            const s_colony_numbers before = Colony_Numbers(c);
+
+            // Each outcome: a climate to give the planet (-1: none), applied with the building.
+            std::vector<int8_t> climates{-1};
+            if (id == BUILDING_TERRAFORMING) {
+                climates = Terraformed_Climates(p);
+            } else if (id == BUILDING_GAIA_TRANSFORMATION) {
+                climates.clear();
+                if (MOX::planet[p].climate == PLANET_CLIMATE_TERRAN) {
+                    climates.push_back(PLANET_CLIMATE_GAIA);
+                }
+            }
+            for (int8_t climate : climates) {
+                s_planet_data& planet = MOX::planet[p];
+                if (climate >= 0) {
+                    planet.food_per_farmer += MOX::food_per_farmer_table[climate] - MOX::food_per_farmer_table[planet.climate];
+                    planet.climate = climate;
+                } else if (instead) {
+                    MOX::colony[c].producing[0] = (int16_t)id;
+                } else if (id == BUILDING_SOIL_ENRICHMENT) {
+                    planet.food_per_farmer += COLCALC::food_farmer_bonus.soil_enrichment;
+                } else {
+                    MOX::colony[c].buildings[id] = 1;
+                }
+                const s_colony_numbers after = Colony_Numbers(c);
+                const s_effect_breakdown food{Breakdown_Text(c, COLCALC::Colony_Food_Production), "Eaten by colonists", after.eaten, "Net food", after.food};
+                const s_effect_breakdown industry{Breakdown_Text(c, COLCALC::Colony_Industry_Production),
+                    "Used by Cybernetic and Android colonists", after.industry_used, "Net industry", after.industry};
+                const s_effect_breakdown research{Breakdown_Text(c, COLCALC::Colony_Research_Production)};
+                const s_effect_breakdown income{Breakdown_Text(c, COLCALC::Colony_BC_Production), "Building upkeep", after.upkeep, "Net income", after.income};
+                const s_effect_breakdown morale{Breakdown_Text(c, COLCALC::Colony_Morale)};
+                MOX::colony[c] = saved_colony;
+                MOX::planet[p] = saved_planet;
+
+                s_out outcome = outcomes.Append_Object();
+                if (climate >= 0) {
+                    outcome.Int("climate_before", saved_planet.climate);
+                    outcome.Int("climate", climate);
+                    outcome.Str("climate_before_name", Utf8(MOX::planet_climate_string[saved_planet.climate], 40));
+                    outcome.Str("climate_name", Utf8(MOX::planet_climate_string[climate], 40));
+                }
+                s_out effects = outcome.Add_List("effects");
+                Add_Effect(effects, "morale", before.morale, after.morale, &morale);
+                Add_Effect(effects, "max_population", before.max_population, after.max_population);
+                Add_Effect(effects, "growth", before.growth, after.growth);
+                Add_Effect(effects, "food", before.food, after.food, &food);
+                Add_Effect(effects, "industry", before.industry, after.industry, &industry);
+                Add_Effect(effects, "research", before.research, after.research, &research);
+                Add_Effect(effects, "income", before.income, after.income, &income);
+            }
+            // The "before" pass recomputed the colony in place too.
+            MOX::colony[c] = saved_colony;
+            MOX::planet[p] = saved_planet;
         }
 
         void Query_Build_Options(int16_t, const s_args& args, s_out& out) {
@@ -1513,6 +1711,7 @@ namespace antares::commands::internal {
         table->push_back({"set_occupation", e_kind::command, galaxy, 0, "colony, annihilate", Set_Occupation});
         table->push_back({"build_options", e_kind::query, ANY_SCREEN, 1, "colony", Query_Build_Options});
         table->push_back({"build_turns", e_kind::query, ANY_SCREEN, 1, "colony, item", Query_Build_Turns});
+        table->push_back({"building_effects", e_kind::query, ANY_SCREEN, 1, "colony, item", Query_Building_Effects});
         table->push_back({"build_commit", e_kind::command, galaxy, 0, "colony, edits [{add, repeat} / {delete} / {move} / {refit, design}], auto", Build_Commit});
     }
 

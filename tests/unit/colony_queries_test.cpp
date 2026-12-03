@@ -162,6 +162,33 @@ DOCTEST_TEST_CASE("colony_breakdowns gives the legacy right-click breakdowns and
     DOCTEST_CHECK(food_after == food_before);
 }
 
+DOCTEST_TEST_CASE("building_effects gives each changed number's breakdown with the building, down to the net") {
+    Set_Up_();
+    c_colonies_[0].production[ECON_FOOD] = 5;
+    c_colonies_[0].maintenance[ECON_FOOD] = 7;
+    const std::string e = Run_("{\"verb\":\"query\",\"what\":\"building_effects\",\"colony\":0,\"item\":" + std::to_string(BUILDING_HYDROPONIC_FARM) + "}");
+    // -2 food before, 0 after: the legacy rows, then what the colonists eat and the net.
+    DOCTEST_CHECK(Has_(e, "{\"key\":\"food\",\"before\":-2,\"after\":0,\"breakdown\":{\"rows\":[{\"total\":false,\"value\":\"+3\",\"label\":\"Produced by food\"},"
+                          "{\"total\":false,\"value\":\"-1\",\"label\":\"Gravity penalty\"},{\"total\":true,\"value\":\"+2\",\"label\":\"Total food\"},"
+                          "{\"total\":false,\"value\":\"-7\",\"label\":\"Eaten by colonists\"},{\"total\":true,\"value\":\"+0\",\"label\":\"Net food\"}]}}"));
+    DOCTEST_CHECK_FALSE(Has_(e, "\"key\":\"income\"")); // unchanged: no row
+    const int32_t food_after = c_colonies_[0].production[ECON_FOOD]; // put back (s_colony is packed)
+    DOCTEST_CHECK(food_after == 5);
+}
+
+DOCTEST_TEST_CASE("build_turns gives what the turns come from: production put in, net industry, bought") {
+    Set_Up_();
+    c_colonies_[0].production[ECON_INDUSTRY] = 12;
+    c_colonies_[0].maintenance[ECON_INDUSTRY] = 2;
+    c_colonies_[0].production_spent = 45;
+    const std::string t = Run_("{\"verb\":\"query\",\"what\":\"build_turns\",\"colony\":0,\"item\":2}");
+    DOCTEST_CHECK(Has_(t, "\"cost\":200,\"turns\":16,"));
+    DOCTEST_CHECK(Has_(t, "\"bought\":false,\"put_in\":45,\"net_industry\":10"));
+    c_colonies_[0].producing[0] = 2;
+    c_colonies_[0].bought_outright = 1;
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"query\",\"what\":\"build_turns\",\"colony\":0,\"item\":2}"), "\"turns\":1,\"industry\":12,\"bought\":true"));
+}
+
 DOCTEST_TEST_CASE("the occupation policy: shown for captured people, set by set_occupation (owner, 2026-11-19)") {
     Set_Up_();
     TEST_COLONY::captured_people = false;
