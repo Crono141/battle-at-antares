@@ -213,6 +213,7 @@ func show_colonies(result: Dictionary) -> void:
 	_clear(scan_lines) # fresh figures: the info column is filled again
 	_show_info(_shown)
 	_show_empire()
+	_hover_row_at.call_deferred(get_global_mouse_position()) # the rows may have moved under the pointer
 
 
 ## Selects the first colony at `star` (a click on the galaxy), scrolled into view; false if the
@@ -784,7 +785,28 @@ func _drop_carry() -> void:
 		_show_rows()
 
 
+## The info column follows the row under the pointer, found from where the pointer is on each move,
+## after a wheel scroll and after the list refreshes (a row's mouse_entered misses moves between its
+## buttons and rows moving under a pointer that stays still).
+func _hover_row_at(point: Vector2) -> void:
+	if not is_visible_in_tree() or not scroll.get_global_rect().has_point(point):
+		return
+	var hovered := get_viewport().gui_get_hovered_control()
+	if hovered == null or not is_ancestor_of(hovered):
+		return # something over the panel (a popup, a tooltip's window) has the pointer
+	for id: int in _rows:
+		var row: Control = _rows[id]
+		if row.is_visible_in_tree() and row.get_global_rect().has_point(point):
+			if id != _shown:
+				_show_info(id)
+			return
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_hover_row_at((event as InputEventMouseMotion).global_position)
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_hover_row_at.call_deferred((event as InputEventMouseButton).global_position) # once the list has moved
 	if _carry.is_empty():
 		return
 	if event is InputEventMouseMotion:
