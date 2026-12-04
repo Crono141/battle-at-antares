@@ -49,6 +49,7 @@ const DESCENDING_FIRST := ["climate", "minerals", "size"]
 
 var art: Node
 var planets: Array = [] # the rows the toggles let through, in the shown order
+var want_star := -1 # a system to select once the rows come (the one whose pane was open), or -1
 var _all: Array = [] # every row of the last query
 var _result := {}
 var sort_key := "climate" # the screen's default sort
@@ -130,6 +131,10 @@ func show_planets(result: Dictionary) -> void:
 	_all = result.planets
 	_apply()
 	_show_send_buttons()
+	if want_star >= 0:
+		var star := want_star
+		want_star = -1
+		select_star(star)
 
 
 ## Selects the first shown planet at `star` (a click on the galaxy); false if none is shown there.
