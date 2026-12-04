@@ -4873,8 +4873,8 @@ func _build_console() -> void:
 	# A click on a weapon steps its setting, as on the Bridge and the chips.
 	var table := VBoxContainer.new()
 	table.add_theme_constant_override("separation", 2)
-	# At least the width it had with its MODS column (all of it the names' now), and all the spare
-	# width: the systems column beside it keeps its own.
+	# At least the width it had with its MODS column (all of it the names' now), and a share of the
+	# spare width.
 	table.custom_minimum_size.x = 438
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(table)
@@ -4905,8 +4905,11 @@ func _build_console() -> void:
 	# Systems and specials.
 	_console_systems = _label("", 11, DIM)
 	_console_systems.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_console_systems.custom_minimum_size = Vector2(190, 0) # its own width: the weapon table takes the spare
-	_console_systems.size_flags_horizontal = Control.SIZE_FILL
+	# A small share of the spare width: the weapon table and the log take most of it, and at 1280 px
+	# the row still fits the window.
+	_console_systems.custom_minimum_size = Vector2(100, 0)
+	_console_systems.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_console_systems.size_flags_stretch_ratio = 0.5
 	_console_systems.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	row.add_child(_console_systems)
 	# A thick partition, the screen frame's bar (drawn by _draw_frame), between the ship's side and
