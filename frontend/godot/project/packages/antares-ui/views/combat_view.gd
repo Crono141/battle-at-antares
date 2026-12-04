@@ -1071,7 +1071,8 @@ func _draw_marks() -> void:
 		var hovered := _ship(_hover_ship)
 		var enemy_stack := _missile(_hover_enemy_missile())
 		if _alive(hovered) and not _mine(hovered):
-			_draw_channel(_ship_body(acting), _ship_body(_hover_ship), aim, aim == FIRE_AIM, width, _ring_radius(acting))
+			_draw_channel(_ship_body(acting), _ship_body(_hover_ship), aim, aim == FIRE_AIM, width, _ring_radius(acting),
+					aim == FIRE_AIM and _some_hold_back(acting_ship, _hover_ship))
 		elif not enemy_stack.is_empty():
 			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), aim, true, width, _ring_radius(acting))
 		elif _hover_ship < 0 and _square_legal(_hover_square):
@@ -1251,14 +1252,26 @@ func _aim_color(acting_ship: Dictionary) -> Color:
 	return Color(0, 0, 0, 0)
 
 
+## Whether some of the acting ship's ready weapons (switched on, not used up this turn) can't
+## reach `target` while others can: the channel then shows it (dashed rails, every second chevron
+## dim).
+func _some_hold_back(acting_ship: Dictionary, target: int) -> bool:
+	var ready := 0
+	for weapon: Dictionary in acting_ship.get("weapons", []):
+		if int(weapon.get("count", 0)) > 0 and int(weapon.get("active", 1)) == 1 and not bool(weapon.get("spent", false)):
+			ready += 1
+	return _slots_against(target).size() < ready
+
+
 ## An aim channel from `src` to `dst` (owner 2026-12-03): two rails from the source's outline
 ## flaring into an arrowhead at the target, chevrons running along between them (still when
 ## `animated` is false). The outline is the acting ship's ring when `ring` > 0 (drawn with the
 ## ring), else a rounded box drawn here; each rail starts exactly on it. `k` is one screen pixel in
 ## field units. Close together the box, the gap at the target and the head shrink and the chevrons
 ## give way to a pulsing head; with no room left (touching or overlapping) a solid arrowhead sits
-## between the two bodies.
-func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: float, ring := 0.0) -> void:
+## between the two bodies. `partial`: only some of the ready weapons will fire, shown as dashed
+## rails and every second chevron dim.
+func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: float, ring := 0.0, partial := false) -> void:
 	var a := src.get_center()
 	var b := dst.get_center()
 	var length := a.distance_to(b)
@@ -1301,31 +1314,46 @@ func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: floa
 	var base := tip - head_len
 	for side: float in [1.0, -1.0]:
 		var from_outline := start_left if side > 0.0 else start_right
-		_channel_stroke(PackedVector2Array([at.call(from_outline, side * hw), at.call(base, side * hw),
-				at.call(base, side * head_half), at.call(tip, 0.0)]), color, 1.0, 1.8 * k)
-	var gap := 20.0 * k
-	var c := 5.5 * k
+		if partial:
+			var d := from_outline
+			while d < base:
+				_channel_stroke(PackedVector2Array([at.call(d, side * hw), at.call(minf(d + 8.0 * k, base), side * hw)]), color, 1.0, 1.8 * k)
+				d += 14.0 * k
+			_channel_stroke(PackedVector2Array([at.call(base, side * hw), at.call(base, side * head_half), at.call(tip, 0.0)]),
+					color, 1.0, 1.8 * k)
+		else:
+			_channel_stroke(PackedVector2Array([at.call(from_outline, side * hw), at.call(base, side * hw),
+					at.call(base, side * head_half), at.call(tip, 0.0)]), color, 1.0, 1.8 * k)
 	var first := start + 6.0 * k
 	var last := base - 2.0 * k
+	# Close-set chevrons; for a partial channel tighter still on a short run, so a solid and a dim
+	# one show together as often as possible.
+	var gap := 14.0 * k
+	if partial:
+		gap = clampf((last - first) / 2.5, 9.0 * k, 14.0 * k)
+	var c := minf(5.5 * k, gap * 0.4)
 	if last - first < c * 2.0:
 		if animated:
 			_aim_animating = true
 		_marks.draw_colored_polygon(PackedVector2Array([at.call(base, head_half), at.call(tip, 0.0),
 				at.call(base, -head_half)]), Color(color, 0.1 + 0.45 * pulse))
 		return
-	var offset := gap * 0.5
+	# Chevron j sits at j * gap + shift; counting from a fixed origin keeps "every second one" on
+	# the same chevrons as they run.
+	var shift := gap * 0.5
 	if animated:
 		_aim_animating = true
-		offset = fmod(Time.get_ticks_msec() / 1000.0 * 60.0 * k, gap)
+		shift = fmod(Time.get_ticks_msec() / 1000.0 * 60.0 * k, gap * 2.0)
 	var fade_span := minf(18.0 * k, (last - first) / 2.0)
-	var t := first - gap + offset
-	while t < last:
-		if t >= first:
-			var fade := clampf(minf(t - first, last - t) / fade_span, 0.0, 1.0)
-			if fade > 0.0:
-				_channel_stroke(PackedVector2Array([at.call(t - c, -c * 1.1), at.call(t + c * 0.6, 0.0),
-						at.call(t - c, c * 1.1)]), color, fade, 2.2 * k)
-		t += gap
+	var j := ceili((first - shift) / gap)
+	while j * gap + shift < last:
+		var t := j * gap + shift
+		var fade := clampf(minf(t - first, last - t) / fade_span, 0.0, 1.0)
+		if fade > 0.0:
+			var dim := partial and posmod(j, 2) == 1
+			_channel_stroke(PackedVector2Array([at.call(t - c, -c * 1.1), at.call(t + c * 0.6, 0.0),
+					at.call(t - c, c * 1.1)]), color, fade * (0.3 if dim else 1.0), (1.2 if dim else 2.2) * k)
+		j += 1
 
 
 ## How far along `u` from the source's centre a line `side` off the centre line leaves its outline:
