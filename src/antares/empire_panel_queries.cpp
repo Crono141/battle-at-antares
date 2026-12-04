@@ -306,8 +306,11 @@ namespace antares::commands::internal {
             return true;
         }
 
+        // A spy count is six bits (BILL::Set_Their_Spy_Number): home and each empire hold 63 at most.
+        constexpr int64_t k_max_spies = 0x3F;
+
         // set_spies {player, count, mission}: spies move between home (agents) and an empire, as
-        // the screen's drag moves them (Update_Spy_Stuff), never more than 63 there; and that
+        // the screen's drag moves them (Update_Spy_Stuff), never more than 63 at either; and that
         // empire's mission (0 espionage, 1 sabotage, 2 hide).
         void Set_Spies(int16_t, const s_args& args, s_out& out) {
             if (!Have_Game(out)) {
@@ -322,7 +325,9 @@ namespace antares::commands::internal {
             const int16_t now = BILL::Get_My_Spy_Number((int16_t)p);
             const int16_t home = BILL::Get_My_Agent_Number();
             if (args.Int("count", &count)) {
-                const int64_t wanted = std::min<int64_t>(std::max<int64_t>(count, 0), std::min<int64_t>(63, now + home));
+                // Home keeps at most k_max_spies too: the ones that don't fit there stay out.
+                const int64_t fewest = std::max<int64_t>(0, now + home - k_max_spies);
+                const int64_t wanted = std::clamp<int64_t>(count, fewest, std::min<int64_t>(k_max_spies, now + home));
                 BILL::Set_My_Spy_Number((int16_t)p, (uint8_t)wanted);
                 BILL::Set_My_Agent_Number((uint8_t)(home + now - wanted));
             }
@@ -332,6 +337,46 @@ namespace antares::commands::internal {
             out.Int("spies", BILL::Get_My_Spy_Number((int16_t)p));
             out.Int("agents", BILL::Get_My_Agent_Number());
             out.Int("mission", BILL::Get_My_Spy_Mission((int16_t)p));
+        }
+
+        // move_spies {from, to, count}: spies from one strip to another (-1 is home); between two
+        // empires straight across, never through home. Home and each empire hold 63 at most: only
+        // what fits moves, the rest stay where they were (`kept`), as the original's drop leaves
+        // them on the mouse (RACESCRN::Move_Spy_Group_From_Mouse). None is ever lost.
+        void Move_Spies(int16_t, const s_args& args, s_out& out) {
+            if (!Have_Game(out)) {
+                return;
+            }
+            int64_t from = -2;
+            int64_t to = -2;
+            int64_t count = -1;
+            if (!args.Int("from", &from) || !args.Int("to", &to) || !args.Int("count", &count) || count < 0 || from == to) {
+                out.Fail("bad_args", "from, to (-1 home, or an empire met), count");
+                return;
+            }
+            if ((from != -1 && !Other_Player(from, out)) || (to != -1 && !Other_Player(to, out))) {
+                return;
+            }
+            const auto spies = [](int64_t p) -> int64_t {
+                return p == -1 ? BILL::Get_My_Agent_Number() : BILL::Get_My_Spy_Number((int16_t)p);
+            };
+            const auto set = [](int64_t p, int64_t n) {
+                if (p == -1) {
+                    BILL::Set_My_Agent_Number((uint8_t)n);
+                } else {
+                    BILL::Set_My_Spy_Number((int16_t)p, (uint8_t)n);
+                }
+            };
+            const int64_t wanted = std::min(count, spies(from));
+            const int64_t room = std::max<int64_t>(0, k_max_spies - spies(to));
+            const int64_t moved = std::min(wanted, room);
+            set(from, spies(from) - moved);
+            set(to, spies(to) + moved);
+            out.Int("moved", moved);
+            out.Int("kept", wanted - moved);
+            out.Int("from_spies", spies(from));
+            out.Int("to_spies", spies(to));
+            out.Int("agents", BILL::Get_My_Agent_Number());
         }
 
         void Toggle_Ignore(int16_t, const s_args& args, s_out& out) {
@@ -539,6 +584,7 @@ namespace antares::commands::internal {
         table->push_back({"assign_officer", e_kind::command, galaxy, 0, "leader, ship", Assign_Officer});
         table->push_back({"races", e_kind::query, ANY_SCREEN, 2, "", Query_Races});
         table->push_back({"set_spies", e_kind::command, galaxy, 0, "player, count, mission (0-2)", Set_Spies});
+        table->push_back({"move_spies", e_kind::command, galaxy, 0, "from, to (-1 home), count", Move_Spies});
         table->push_back({"toggle_ignore", e_kind::command, galaxy, 0, "player", Toggle_Ignore});
         table->push_back({"declare_war", e_kind::command, galaxy, 0, "player", Declare_War});
         table->push_back({"audience", e_kind::command, galaxy, 0, "player", Audience});

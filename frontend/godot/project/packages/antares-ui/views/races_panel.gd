@@ -26,6 +26,8 @@ const REPORT_TAB_WIDTH := 30.0
 const MISSIONS := ["ESPIONAGE", "SABOTAGE", "HIDE"]
 const ELIMINATED_SIGN := 31 # races.lbx: the red Eliminated sign over a portrait
 const HOME := -1 # a spy strip's owner: the spies at home
+const MAX_SPIES := 63 # home and each empire hold 63 at most (the game's count is six bits)
+const FULL_COLOR := Color(1.0, 0.75, 0.3)
 
 var art: Node
 var races: Array = []
@@ -62,6 +64,7 @@ func _ready() -> void:
 	header.add_child(close_button)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.clip_contents = true # (the default) _strip_at relies on it
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
 	_slots = VBoxContainer.new()
@@ -157,8 +160,8 @@ func show_races(answer: Dictionary) -> void:
 				break
 	_bonuses.text = "BONUSES   %s %d%%   %s %d%%" % [String(answer.spy_bonus_label).strip_edges().trim_suffix(":"), int(answer.spy_bonus),
 		String(answer.agent_bonus_label).strip_edges().trim_suffix(":"), int(answer.agent_bonus)]
-	_agents.text = "Spies at home: %d" % int(answer.agents)
 	_home_strip.setup(art, int(answer.get("spy_icon", -1)), int(answer.agents))
+	_show_home_count(int(answer.agents))
 	_home_strip.held = int(_carry.n) if not _carry.is_empty() and int(_carry.from) == HOME else 0
 	_clear(_slots)
 	_strips = [_home_strip]
@@ -414,20 +417,24 @@ func _after_command(_answer: Dictionary) -> void:
 	refresh()
 
 
-## Spies dragged from one strip to another: back home first, then out to the new empire (the
-## screen's commit, Update_Spy_Stuff, does the same through the agents' count).
+## Spies dragged from one strip to another, in one move (between two empires straight across,
+## never through home). The game moves only what fits (63 at most); the rest stay where they were.
 func _move_spies(from: int, to: int, n: int) -> void:
 	if from == to or n <= 0:
 		return
-	if from != HOME:
-		var src := _race(from)
-		var home_cmd := {"verb": "set_spies", "player": from, "count": int(src.get("spies", 0)) - n}
-		if to == HOME:
-			home_cmd["_reply_to"] = "_after_command"
-		command.emit(home_cmd)
-	if to != HOME:
-		var dst := _race(to)
-		command.emit({"verb": "set_spies", "player": to, "count": int(dst.get("spies", 0)) + n, "_reply_to": "_after_command"})
+	command.emit({"verb": "move_spies", "from": from, "to": to, "count": n, "_reply_to": "_after_command"})
+
+
+## The home count, "63 / 63 · full" (amber) when no more fit.
+func _show_home_count(n: int) -> void:
+	var full := n >= MAX_SPIES
+	_agents.text = "Spies at home: %d / %d · full" % [n, MAX_SPIES] if full else "Spies at home: %d" % n
+	if full:
+		_agents.add_theme_color_override("font_color", FULL_COLOR)
+	else:
+		_agents.remove_theme_color_override("font_color")
+	_home_strip.tooltip_text = "Your spies at home: %d (%d at most%s)\nClick spies to pick them up, then click an empire to send them" % [
+		n, MAX_SPIES, ": full, spies built now are refunded half their cost" if full else ""]
 
 
 # ---- Spies on the pointer ----
@@ -469,11 +476,29 @@ func _follow_pointer() -> void:
 	var view: Control = _carry.get("view")
 	if is_instance_valid(view):
 		view.global_position = get_global_mouse_position() + PointerCarry.offset(self)
-	var at := get_global_mouse_position()
+	var under := _strip_at(get_global_mouse_position())
 	for strip: Control in _strips:
 		if is_instance_valid(strip):
-			strip.set_target(not _carry.is_empty() and strip.owner_player != int(_carry.from) \
-				and strip.is_visible_in_tree() and strip.get_global_rect().has_point(at))
+			strip.set_target(not _carry.is_empty() and strip == under and strip.owner_player != int(_carry.from))
+
+
+## The spy strip under `point` where it can be seen: a strip scrolled out of the empires' list is
+## still laid out beyond the list's edge, over the home row, and took drops meant for home (the
+## spies went to an empire out of view).
+func _strip_at(point: Vector2) -> Control:
+	for strip: Control in _strips:
+		if not is_instance_valid(strip) or not strip.is_visible_in_tree() or not strip.get_global_rect().has_point(point):
+			continue
+		var shown := true
+		var up := strip.get_parent() as Control
+		while up != null:
+			if up.clip_contents and not up.get_global_rect().has_point(point):
+				shown = false
+				break
+			up = up.get_parent() as Control
+		if shown:
+			return strip
+	return null
 
 
 func _drop_carry() -> void:
@@ -518,22 +543,34 @@ func _input(event: InputEvent) -> void:
 	var n := int(_carry.n)
 	var to := from
 	if mb.button_index == MOUSE_BUTTON_LEFT:
-		for strip: Control in _strips:
-			if is_instance_valid(strip) and strip.is_visible_in_tree() and strip.get_global_rect().has_point(mb.global_position):
-				to = strip.owner_player
-	if to != from:
-		_show_moved(from, to, n)
+		var under := _strip_at(mb.global_position)
+		if under != null:
+			to = under.owner_player
+	if to == from:
+		_drop_carry()
+		return
+	# Only what fits goes (63 at most); the rest stay on the pointer to put somewhere else, as the
+	# original's drop (RACESCRN::Move_Spy_Group_From_Mouse).
+	var fit := mini(n, maxi(0, MAX_SPIES - _strip_count(to)))
+	if fit <= 0:
+		return # full: they all stay on the pointer
+	_show_moved(from, to, fit)
 	_drop_carry()
-	_move_spies(from, to, n)
+	_move_spies(from, to, fit)
+	if n > fit:
+		_pick_up(from, n - fit)
+
+
+func _strip_count(player: int) -> int:
+	for strip: Control in _strips:
+		if is_instance_valid(strip) and strip.owner_player == player:
+			return int(strip.count)
+	return 0
 
 
 ## The strips show the move at once (owner: the stack flashed back home until the game's answer
 ## came); the refresh after the commands brings the game's own counts.
-func _show_moved(from: int, to: int, n: int) -> void:
-	var moved := n
-	for strip: Control in _strips:
-		if is_instance_valid(strip) and strip.owner_player == to and to != HOME:
-			moved = mini(n, 63 - strip.count) # an empire holds 63 at most; the rest stay
+func _show_moved(from: int, to: int, moved: int) -> void:
 	for strip: Control in _strips:
 		if not is_instance_valid(strip):
 			continue
@@ -543,7 +580,7 @@ func _show_moved(from: int, to: int, n: int) -> void:
 			strip.count += moved
 		strip.queue_redraw()
 	if from == HOME or to == HOME:
-		_agents.text = "Spies at home: %d" % _home_strip.count
+		_show_home_count(_home_strip.count)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

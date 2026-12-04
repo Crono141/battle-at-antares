@@ -38,3 +38,19 @@ DOCTEST_TEST_CASE("population history includes freighted population") {
     DOCTEST_CHECK(MOX::player[0].population_history[7] == 15);
     DOCTEST_CHECK(MOX::bill_savegame[1] == 8);
 }
+DOCTEST_TEST_CASE("a spy count stops at 63, never wrapping, and keeps the mission") {
+    s_player players[2] = {};
+    s_player* saved_players = MOX::player;
+    MOX::player = players;
+    players[0].spies[1] = (int8_t)(2 << 6); // the mission: hide
+
+    BILL::Set_Their_Spy_Number(0, 1, 82); // 63 + 19: six bits would have kept 18
+    DOCTEST_CHECK(BILL::Get_Their_Spy_Number(0, 1) == 63);
+    DOCTEST_CHECK(((uint8_t)players[0].spies[1] >> 6) == 2);
+    BILL::Set_Their_Spy_Number(0, 1, -3);
+    DOCTEST_CHECK(BILL::Get_Their_Spy_Number(0, 1) == 0);
+    BILL::Set_Their_Spy_Number(0, 0, 40);
+    DOCTEST_CHECK(BILL::Get_Their_Spy_Number(0, 0) == 40);
+
+    MOX::player = saved_players;
+}
