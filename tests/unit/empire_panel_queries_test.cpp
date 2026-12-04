@@ -7,11 +7,6 @@
 
 // WP3.7: the Leaders and Races panels' queries and commands (src/antares/empire_panel_queries.cpp).
 
-namespace TEST_NATIVE {
-    extern int16_t confirmation_answer;
-    extern int confirmations;
-} // namespace TEST_NATIVE
-
 namespace TEST_EMPIRE_PANEL {
     extern int dismissed;
     extern int assigned;
@@ -59,22 +54,15 @@ DOCTEST_TEST_CASE("the Races panel's spies, ignore and war, the Leaders panel's 
     e_players_[0].spies[2] = 41;
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"set_spies\",\"player\":1,\"count\":0}"), "\"spies\":0,\"agents\":63"));
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"set_spies\",\"player\":2,\"count\":0}"), "\"spies\":41,\"agents\":63"));
-    // move_spies into a full home asks first; No: nothing moves.
-    TEST_NATIVE::confirmation_answer = 0;
-    TEST_NATIVE::confirmations = 0;
-    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"move_spies\",\"from\":2,\"to\":-1,\"count\":41}"), "\"moved\":0,\"lost\":0,\"cancelled\":true"));
-    DOCTEST_CHECK(TEST_NATIVE::confirmations == 1);
+    // move_spies into a full home: nothing moves, all kept where they were.
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"move_spies\",\"from\":2,\"to\":-1,\"count\":41}"), "\"moved\":0,\"kept\":41"));
     DOCTEST_CHECK(e_players_[0].spies[0] == 63);
     DOCTEST_CHECK(e_players_[0].spies[2] == 41);
-    // Between empires: straight across, home untouched; what fits asks nothing.
-    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"move_spies\",\"from\":2,\"to\":1,\"count\":30}"), "\"moved\":30,\"lost\":0,\"cancelled\":false,\"from_spies\":11,\"to_spies\":30,\"agents\":63"));
-    DOCTEST_CHECK(TEST_NATIVE::confirmations == 1);
-    // Yes: they all go, the ones past 63 lost (never wrapped).
-    TEST_NATIVE::confirmation_answer = 1;
-    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"move_spies\",\"from\":-1,\"to\":1,\"count\":40}"), "\"moved\":40,\"lost\":7,\"cancelled\":false,\"from_spies\":23,\"to_spies\":63"));
-    DOCTEST_CHECK(TEST_NATIVE::confirmations == 2);
+    // Between empires: straight across, home untouched.
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"move_spies\",\"from\":2,\"to\":1,\"count\":30}"), "\"moved\":30,\"kept\":0,\"from_spies\":11,\"to_spies\":30,\"agents\":63"));
+    // Only what fits moves; the rest stay at home (never lost, never wrapped).
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"move_spies\",\"from\":-1,\"to\":1,\"count\":40}"), "\"moved\":33,\"kept\":7,\"from_spies\":30,\"to_spies\":63"));
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"move_spies\",\"from\":1,\"to\":1,\"count\":1}"), "bad_args"));
-    TEST_NATIVE::confirmation_answer = 0;
     e_players_[0].contact[2] = 0;
     // Ignore toggles; war is an order for the next turn, not twice.
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"toggle_ignore\",\"player\":1}"), "\"ignoring\":true"));

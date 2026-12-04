@@ -415,8 +415,7 @@ func _after_command(_answer: Dictionary) -> void:
 
 
 ## Spies dragged from one strip to another, in one move (between two empires straight across,
-## never through home). Where they don't all fit (63 at most) the game asks first, as for
-## colonists sent to a full planet: Yes, they all go and the ones past 63 are lost; No, none move.
+## never through home). The game moves only what fits (63 at most); the rest stay where they were.
 func _move_spies(from: int, to: int, n: int) -> void:
 	if from == to or n <= 0:
 		return
@@ -526,20 +525,31 @@ func _input(event: InputEvent) -> void:
 		for strip: Control in _strips:
 			if is_instance_valid(strip) and strip.is_visible_in_tree() and strip.get_global_rect().has_point(mb.global_position):
 				to = strip.owner_player
-	if to != from:
-		_show_moved(from, to, n)
+	if to == from:
+		_drop_carry()
+		return
+	# Only what fits goes (63 at most); the rest stay on the pointer to put somewhere else, as the
+	# original's drop (RACESCRN::Move_Spy_Group_From_Mouse).
+	var fit := mini(n, maxi(0, MAX_SPIES - _strip_count(to)))
+	if fit <= 0:
+		return # full: they all stay on the pointer
+	_show_moved(from, to, fit)
 	_drop_carry()
-	_move_spies(from, to, n)
+	_move_spies(from, to, fit)
+	if n > fit:
+		_pick_up(from, n - fit)
+
+
+func _strip_count(player: int) -> int:
+	for strip: Control in _strips:
+		if is_instance_valid(strip) and strip.owner_player == player:
+			return int(strip.count)
+	return 0
 
 
 ## The strips show the move at once (owner: the stack flashed back home until the game's answer
-## came); the refresh after the commands brings the game's own counts. A move that doesn't all
-## fit waits for the game's question instead.
-func _show_moved(from: int, to: int, n: int) -> void:
-	var moved := n
-	for strip: Control in _strips:
-		if is_instance_valid(strip) and strip.owner_player == to and strip.count + n > MAX_SPIES:
-			return
+## came); the refresh after the commands brings the game's own counts.
+func _show_moved(from: int, to: int, moved: int) -> void:
 	for strip: Control in _strips:
 		if not is_instance_valid(strip):
 			continue

@@ -340,9 +340,9 @@ namespace antares::commands::internal {
         }
 
         // move_spies {from, to, count}: spies from one strip to another (-1 is home); between two
-        // empires straight across, never through home. Home and each empire hold 63 at most: when
-        // they don't all fit the game asks first, as for colonists sent to a full planet (Yes: they
-        // all go and the ones past 63 are lost; No: none move).
+        // empires straight across, never through home. Home and each empire hold 63 at most: only
+        // what fits moves, the rest stay where they were (`kept`), as the original's drop leaves
+        // them on the mouse (RACESCRN::Move_Spy_Group_From_Mouse). None is ever lost.
         void Move_Spies(int16_t, const s_args& args, s_out& out) {
             if (!Have_Game(out)) {
                 return;
@@ -367,30 +367,13 @@ namespace antares::commands::internal {
                     BILL::Set_My_Spy_Number((int16_t)p, (uint8_t)n);
                 }
             };
-            const int64_t moved = std::min(count, spies(from));
+            const int64_t wanted = std::min(count, spies(from));
             const int64_t room = std::max<int64_t>(0, k_max_spies - spies(to));
-            int64_t lost = 0;
-            bool cancelled = false;
-            if (moved > room) {
-                const std::string where = to == -1 ? std::string("Home") : std::string(MOX::player[to].race_name);
-                char text[240] = {};
-                if (room == 0) {
-                    snprintf(text, sizeof(text), "%s already holds %d spies, the most it can: these %d would be lost. Move them anyway?",
-                        where.c_str(), (int)k_max_spies, (int)moved);
-                } else {
-                    snprintf(text, sizeof(text), "%s holds %d spies at most. Only %d of these %d fit: the other %d would be lost. Move them anyway?",
-                        where.c_str(), (int)k_max_spies, (int)room, (int)moved, (int)(moved - room));
-                }
-                cancelled = GENDRAW::Do_Confirmation_Box(text) != 1;
-                lost = cancelled ? 0 : moved - room;
-            }
-            if (!cancelled) {
-                set(from, spies(from) - moved);
-                set(to, spies(to) + moved - lost);
-            }
-            out.Int("moved", cancelled ? 0 : moved);
-            out.Int("lost", lost);
-            out.Bool("cancelled", cancelled);
+            const int64_t moved = std::min(wanted, room);
+            set(from, spies(from) - moved);
+            set(to, spies(to) + moved);
+            out.Int("moved", moved);
+            out.Int("kept", wanted - moved);
             out.Int("from_spies", spies(from));
             out.Int("to_spies", spies(to));
             out.Int("agents", BILL::Get_My_Agent_Number());
