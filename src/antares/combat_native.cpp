@@ -231,8 +231,15 @@ namespace antares::combat {
                 // left, a launcher without ammo, a torpedo loading (owner 2026-11-22: fired weapons
                 // still showed ready).
                 const uint8_t kind = TECHDATA::weapons[slot.weapon_id].type;
-                weapon.Bool("spent", ((kind == WEAPON_TYPE_MISSILE || kind == WEAPON_TYPE_BOMB || kind == WEAPON_TYPE_FIGHTER) && slot.ammo == 0) ||
-                    (kind == WEAPON_TYPE_TORPEDO && slot.ammo > 0) || (slot.shots_left == 0 && slot.status != 1));
+                const bool empty = (kind == WEAPON_TYPE_MISSILE || kind == WEAPON_TYPE_BOMB || kind == WEAPON_TYPE_FIGHTER) && slot.ammo == 0;
+                const bool recharging = kind == WEAPON_TYPE_TORPEDO && slot.ammo > 0; // ammo: turns until it can fire
+                const bool fired = slot.shots_left == 0 && slot.status != 1;
+                weapon.Bool("spent", empty || recharging || fired);
+                // Which of those: out of ammo for the battle, a torpedo reloading, or its shots used this turn.
+                weapon.Str("spent_kind", empty ? "empty" : recharging ? "recharging" : fired ? "fired" : "");
+                // Charged (Hyper-X Capacitors, Fast Missile Racks: from the battle's start, or after a turn
+                // without firing): a second volley after this one (combat_firing.cpp refills its shots).
+                weapon.Bool("charged", slot.status == 1);
             }
             item.Int("marines", ship.marine_count);
             item.Int("crew", ship.crew_quality);
@@ -493,6 +500,51 @@ namespace antares::combat {
             }
             return !(slot.shots_left == 0 && slot.status != 1);
         };
+        // Why a weapon may not fire at a target (CMBTFIRE::Target_Is_Legal_For_Weapon's cases, in its
+        // order), for the frontend's weapon rows and card; asked only where that says no.
+        const auto illegal_reason = [](const s_combat_weapon_slot& slot, int16_t target, int16_t is_missile) -> std::string {
+            const int16_t weapon = slot.weapon_id;
+            if (is_missile != 0) {
+                const s_missile& stack = MOX::missile[target];
+                const uint8_t kind = TECHDATA::weapons[stack.type].type;
+                if (kind == WEAPON_TYPE_TORPEDO) {
+                    return "can't target torpedoes";
+                }
+                if (kind == WEAPON_TYPE_FIGHTER) {
+                    std::string name = commands::internal::Utf8(TECHDATA::weapons[stack.type].name_plural, 40);
+                    for (char& c : name) {
+                        c = (char)SDL_tolower((unsigned char)c);
+                    }
+                    return "can't target " + name;
+                }
+                return "can't target missiles";
+            }
+            const s_combat_data& ship = MOX::combat_data[target];
+            if (CMBTMOV1::Ship_Is_In_Stasis(target)) {
+                return "target in stasis";
+            }
+            if ((TECHDATA::weapons[weapon].natural_mods & WEAPON_NATURAL_FLAG_IGNORES_ARMOR_STRUCTURE) != 0 &&
+                ship.previous_owner >= MAX_PLAYERS && ship.previous_owner != NONPLAYER_SHIP_TYPE_GUARDIAN &&
+                (ship.previous_owner != NONPLAYER_SHIP_TYPE_ANTARAN || CMBTFIRE::ion_affects_antarans == 0)) {
+                return "no effect on monsters";
+            }
+            if (TECHDATA::weapons[weapon].type == WEAPON_TYPE_BOMB && target != 0) {
+                return "only hits planets";
+            }
+            if (weapon == WEAPON_ANTI_MISSILE_ROCKET) {
+                return "only hits missiles";
+            }
+            if (target == 0) {
+                return weapon == WEAPON_ASSAULT_SHUTTLE ? "can't board planets" : "no effect on planets";
+            }
+            if (weapon == WEAPON_ASSAULT_SHUTTLE) {
+                return "can't board monsters";
+            }
+            if (ship.black_hole_flag != 0 && weapon == WEAPON_BLACK_HOLE_GENERATOR) {
+                return "already in a black hole";
+            }
+            return "can't target this";
+        };
         s_out targets = out.Add_List("targets");
         // The same for each enemy missile, torpedo or fighter stack (`missile_targets`, by stack i),
         // as the original lights the list for a hovered stack: its bearing from the stack's point,
@@ -500,13 +552,14 @@ namespace antares::combat {
         s_out missile_targets = out.Add_List("missile_targets");
         if (MOX::cur_ship >= 0 && MOX::cur_ship < MOX::combat_total_ship_count && MOX::combat_data[MOX::cur_ship].unit_status == 0) {
             const s_combat_data& shooter = MOX::combat_data[MOX::cur_ship];
-            const auto add_weapons = [&](s_out& entry, uint8_t required_arc, int16_t target, int16_t is_missile) {
+            const auto add_weapons = [&, illegal_reason](s_out& entry, uint8_t required_arc, int16_t target, int16_t is_missile) {
                 s_out slots = entry.Add_List("slots");
                 s_out spent = entry.Add_List("spent");
                 s_out off = entry.Add_List("off");
-                // Those that can't hit it, and why: not at this kind of target (a missile launcher at
-                // a missile), out of their arc, out of range.
+                // Those that can't hit it, and why: not at this kind of target (with the rule's reason,
+                // `why`), out of their arc, out of range.
                 s_out wrong = entry.Add_List("wrong_target");
+                s_out why = entry.Add_List("why");
                 s_out out_of_arc = entry.Add_List("out_of_arc");
                 s_out out_of_range = entry.Add_List("out_of_range");
                 for (int16_t w = 0; w < 8; ++w) {
@@ -516,6 +569,9 @@ namespace antares::combat {
                     }
                     if (CMBTFIRE::Target_Is_Legal_For_Weapon(slot.weapon_id, slot.specials, target, is_missile) == 0) {
                         wrong.Append_Int(w);
+                        s_out reason = why.Append_Object();
+                        reason.Int("slot", w);
+                        reason.Str("text", illegal_reason(slot, target, is_missile));
                         continue;
                     }
                     if ((slot.arc & required_arc) == 0) {

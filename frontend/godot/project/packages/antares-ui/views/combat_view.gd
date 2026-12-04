@@ -2867,7 +2867,7 @@ func _refresh_strip() -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		chip.add_child(v)
-		v.add_child(_label("%d × %s" % [count, String(weapon.get("name", ""))], 11))
+		v.add_child(_label("%d × %s" % [count, _weapon_name_text(weapon)], 11))
 		var info := _weapon_status(weapon, targeted, lit)
 		var status := String(info[0])
 		var line := _arc_name(int(weapon.get("arc", 0))) + " · " + status
@@ -2899,6 +2899,23 @@ func _slots_in(list: String, key: String, target: int, kind: String) -> Dictiona
 	return slots
 
 
+## Why each weapon may not fire at the hovered enemy at all ({slot: text}, the state's "why").
+func _hover_why() -> Dictionary:
+	var list := "targets"
+	var key := "ship"
+	var target := _hover_ship
+	if not (_hover_ship >= 0 and not _mine(_ship(_hover_ship))):
+		list = "missile_targets"
+		key = "stack"
+		target = _hover_enemy_missile()
+	var why := {}
+	for entry: Dictionary in state.get(list, []):
+		if int(entry.get(key, -1)) == target:
+			for reason: Dictionary in entry.get("why", []):
+				why[int(reason.get("slot", -1))] = String(reason.get("text", ""))
+	return why
+
+
 ## Whether the pointer is on an enemy ship or an enemy stack (the weapon rows light for it).
 func _hover_targeted() -> bool:
 	return (_hover_ship >= 0 and not _mine(_ship(_hover_ship))) or _hover_enemy_missile() >= 0
@@ -2921,10 +2938,10 @@ func _fire_line() -> String:
 	for weapon: Dictionary in acting.get("weapons", []):
 		if slots.has(int(weapon.get("slot", -1))):
 			can.append("%d %s" % [int(weapon.get("count", 0)), String(weapon.get("name", ""))])
-	# The first that applies: something can fire at it; nothing on the ship can fire at all (used
-	# up this turn, or held and off); the weapons that could hit it are used up, or switched off;
-	# the ready ones can't hit it (out of arc or range, or not at this kind of target: a missile
-	# launcher at a missile).
+	# One line, the first that applies: something can fire at it; nothing on the ship can fire at
+	# all; the weapons that could hit it are used up, or switched off; it's in stasis (a click
+	# offers to release it); every ready weapon is barred for the same reason (a torpedo, a
+	# monster); otherwise in general (the rows say why for each).
 	if not can.is_empty():
 		return "Click to fire: " + ", ".join(can)
 	if _ready_count(acting) == 0:
@@ -2936,17 +2953,18 @@ func _fire_line() -> String:
 				return "Every weapon is held or switched off"
 		return "No weapons left"
 	if not _hover_reach("spent").is_empty():
-		return "What could hit it has fired this turn"
+		return "Weapons that could hit it have fired"
 	if not _hover_reach("off").is_empty():
 		return "Weapons that could hit it are switched off"
-	var wrong := _hover_reach("wrong_target")
-	var all_wrong := true
+	var why := _hover_why()
+	var reasons := {}
 	for weapon: Dictionary in acting.get("weapons", []):
-		var ready := int(weapon.get("count", 0)) > 0 and int(weapon.get("active", 1)) == 1 and not bool(weapon.get("spent", false))
-		if ready and not wrong.has(int(weapon.get("slot", -1))):
-			all_wrong = false
-	if all_wrong:
-		return "No ready weapon can target missiles" if _hover_enemy_missile() >= 0 else "No ready weapon can target it"
+		if int(weapon.get("count", 0)) > 0 and int(weapon.get("active", 1)) == 1 and not bool(weapon.get("spent", false)):
+			reasons[String(why.get(int(weapon.get("slot", -1)), ""))] = true
+	if reasons.has("target in stasis"):
+		return "In stasis: click to release it"
+	if reasons.size() == 1 and String(reasons.keys()[0]) != "":
+		return "No ready weapon fires: " + String(reasons.keys()[0])
 	return "No ready weapon can hit it from here"
 
 
@@ -4902,7 +4920,7 @@ func _refresh_bridge() -> void:
 		glyph.custom_minimum_size = Vector2(20, 20)
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(glyph)
-		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 12, SYSTEMS_COLOR if count == 0 else TEXT)
+		var name := _label("%d × %s" % [count, _weapon_name_text(weapon)], 12, SYSTEMS_COLOR if count == 0 else TEXT)
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name.clip_text = true
 		line.add_child(name)
@@ -4935,11 +4953,14 @@ func _weapon_status(weapon: Dictionary, targeted: bool, lit: bool) -> Array:
 	# 2026-11-24: a held weapon read "fired").
 	var active := int(weapon.get("active", 1))
 	var spent := bool(weapon.get("spent", false))
-	var ammo := int(weapon.get("ammo", 0))
-	var shots := int(weapon.get("shots_left", 0))
+	var kind := String(weapon.get("spent_kind", ""))
 	var status := ""
 	if count == 0:
 		status = "destroyed"
+	elif spent and kind == "empty":
+		status = "empty"
+	elif spent and kind == "recharging":
+		status = "reload %d" % int(weapon.get("ammo", 0)) # a torpedo's ammo counts the turns
 	elif spent:
 		status = "fired"
 	elif active == -1:
@@ -4947,23 +4968,42 @@ func _weapon_status(weapon: Dictionary, targeted: bool, lit: bool) -> Array:
 	elif active == 0:
 		status = "held"
 	elif targeted:
-		status = "in arc" if lit else _miss_reason(int(weapon.get("slot", -1)))
+		status = "can hit" if lit else _miss_reason(int(weapon.get("slot", -1)))
+	elif bool(weapon.get("charged", false)) and int(weapon.get("shots_left", 0)) > 0:
+		status = "ready ×2" # charged: a second volley after this one
 	else:
-		status = "ready" + (" · %d shots" % shots if shots > 1 and shots != count else "")
-	if ammo > 0 and ammo < 99:
-		status += " · %d left" % ammo
+		status = "ready"
 	return [status, count == 0 or active != 1 or spent or (targeted and not lit)]
 
 
 ## Why a ready weapon can't hit the hovered enemy (the state's per-target lists).
 func _miss_reason(slot: int) -> String:
 	if _hover_reach("wrong_target").has(slot):
-		return "can't target missiles" if _hover_enemy_missile() >= 0 else "can't target this"
+		return _short_reason(String(_hover_why().get(slot, "")))
 	if _hover_reach("out_of_arc").has(slot):
 		return "out of arc"
 	if _hover_reach("out_of_range").has(slot):
-		return "out of range"
-	return "out of reach"
+		return "too far"
+	return "can't hit"
+
+
+## A target-kind reason (the state's "why") as the rows' short status: the target in stasis, the
+## weapon would do nothing to it, or it may not aim at it at all.
+func _short_reason(why: String) -> String:
+	if why == "target in stasis":
+		return "in stasis"
+	if why.begins_with("no effect") or why == "already in a black hole":
+		return "no effect"
+	return "can't target"
+
+
+## A weapon's name, with its ammo as the original's list showed it ("Merculite Missile x4").
+func _weapon_name_text(weapon: Dictionary) -> String:
+	var ammo := int(weapon.get("ammo", 0))
+	var name := String(weapon.get("name", ""))
+	if ammo > 0 and ammo < 99 and String(weapon.get("spent_kind", "")) != "recharging":
+		name += " x%d" % ammo
+	return name
 
 
 ## The minimap (Bridge): the field, every ship in its side's colour, the planet, the camera's view.
@@ -5300,7 +5340,7 @@ func _refresh_console() -> void:
 		fire.mouse_filter = Control.MOUSE_FILTER_PASS # the wheel still scrolls the table
 		Themes.glowing(fire)
 		line.add_child(fire)
-		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
+		var name := _label("%d × %s" % [count, _weapon_name_text(weapon)], 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name.clip_text = true
 		line.add_child(name)
