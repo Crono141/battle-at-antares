@@ -682,6 +682,19 @@ func _my_turn() -> bool:
 	return _request_id >= 0
 
 
+## For drawing only: still the player's turn just after an order that leaves the ship acting
+## (a weapon set ready, held or off; the missile warning cleared), until the game asks again. The
+## request ends when the order is sent, so the move grid, the ring and the buttons blinked off and
+## on with every weapon toggle (owner 2026-12-03).
+func _turn_shown() -> bool:
+	return _request_id >= 0 or Time.get_ticks_msec() < _turn_shown_until
+
+
+var _turn_shown_until := 0
+const QUICK_ORDERS := ["toggle_weapon", "missile_warning"]
+const QUICK_ORDER_HOLD_MS := 1500
+
+
 func _ships_list() -> Array:
 	return state.get("ships", [])
 
@@ -1141,7 +1154,7 @@ func _draw_marks() -> void:
 	# The acting ship's legal squares lit as the original lights its grid (owner 2026-11-22), each
 	# where the ship would stand (its centre), not the square's own centre: the dots drew a big
 	# ship's squares half a ship off. Shown always (Options) or while the pointer is on the field.
-	if _my_turn() and _alive(acting_ship) and (_always_moves or _pointer_on_field()):
+	if _turn_shown() and _alive(acting_ship) and (_always_moves or _pointer_on_field()):
 		var half := Vector2(SQUARE, SQUARE) / 2.0
 		for code in state.get("legal", []):
 			var square := Vector2i(int(code) / 1000, int(code) % 1000)
@@ -1153,7 +1166,7 @@ func _draw_marks() -> void:
 	if _alive(acting_ship) and _ships.has(acting):
 		var e: Dictionary = _ships[acting]
 		var radius := _radius(acting)
-		_dashed_circle(e.shown, radius + 6.0, Color(AMBER, 0.85 if _my_turn() else 0.45), 2.0 * width)
+		_dashed_circle(e.shown, radius + 6.0, Color(AMBER, 0.85 if _turn_shown() else 0.45), 2.0 * width)
 	# Hull crescents: the hovered ship, or every ship with "Always show health" (or Alt held).
 	for index in _ships.keys():
 		var ship := _ship(index)
@@ -1162,7 +1175,7 @@ func _draw_marks() -> void:
 		if _always_health or _alt_held or index == _hover_ship:
 			_draw_crescent(_ships[index].shown, _radius(index) + 9.0 * maxf(1.0, 1.2 / _zoom), _view_ship(ship), width)
 	# Previews: a move to the hovered square, or fire at the hovered enemy.
-	if _my_turn() and _alive(acting_ship) and _ships.has(acting):
+	if _turn_shown() and _alive(acting_ship) and _ships.has(acting):
 		var from: Vector2 = _ships[acting].shown
 		var hovered := _ship(_hover_ship)
 		var stack_at := _missile_point(_hover_missile) if _hover_missile >= 0 else Vector2.INF
@@ -1539,7 +1552,7 @@ func _update_hover() -> void:
 ## a torpedo, which the original's warning skips (the battle state's torpedo_squares); the move
 ## still goes ahead, so no button.
 func _update_warning() -> void:
-	var my_turn := _my_turn()
+	var my_turn := _turn_shown()
 	var warning := 0
 	if my_turn and int(state.get("missile_warning", 0)) == 1:
 		warning = 1
@@ -1879,6 +1892,7 @@ func _act(action: Dictionary) -> void:
 		return
 	var id := _request_id
 	_request_id = -1
+	_turn_shown_until = Time.get_ticks_msec() + QUICK_ORDER_HOLD_MS if QUICK_ORDERS.has(String(action.get("action", ""))) else 0
 	_close_menu()
 	game.answer_request_text(id, 1, JSON.stringify(action))
 	_refresh_hud()
@@ -2699,7 +2713,7 @@ func _refresh_hud() -> void:
 		their_owner = int(state.get("defender", -1)) if me == int(state.get("attacker", -1)) else int(state.get("attacker", -1))
 	_strength_label.text = "%s  %d ships          %s  %d%s" % [_side_name(me), my_count, _side_name(their_owner), their_count,
 		" + colony" if planet else ""]
-	var my_turn := _my_turn()
+	var my_turn := _turn_shown()
 	_wait_button.disabled = not my_turn or not bool(state.get("can_wait", true))
 	_done_button.disabled = not my_turn
 	_end_button.disabled = not my_turn
@@ -2981,7 +2995,7 @@ func _place_card() -> void:
 		lines.append("%d moves" % int(ship.get("moves", 0)))
 	_card_body.text = "\n".join(lines)
 	_card_fire.text = ""
-	if _my_turn() and not _mine(ship) and shown == _hover_ship:
+	if _turn_shown() and not _mine(ship) and shown == _hover_ship:
 		var acting := _ship(int(state.get("ship", -1)))
 		var slots := _slots_against(_hover_ship)
 		var can := []
