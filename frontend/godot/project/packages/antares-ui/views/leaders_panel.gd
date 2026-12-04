@@ -224,6 +224,13 @@ func select_fleet(ship_id: int) -> bool:
 
 
 ## A star clicked on the galaxy: the cycler goes to that system (or that fleet's).
+## The system the cycler shows (colony leaders), or -1.
+func selected_star() -> int:
+	if tab != "colony" or place < 0 or place >= places.size():
+		return -1
+	return int(places[place].get("star", -1))
+
+
 func select_star(star: int) -> bool:
 	for i in places.size():
 		if int(places[i].get("star", -1)) == star:

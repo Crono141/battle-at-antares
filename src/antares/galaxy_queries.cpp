@@ -6,6 +6,8 @@
 #include "game/string_overrides.h"
 
 #include <algorithm>
+#include <cctype>
+#include <string>
 #include <vector>
 
 // WP3.3a: the native galaxy's queries and commands (contract: notes/antares/native-bridge.md,
@@ -1126,6 +1128,46 @@ namespace antares::commands::internal {
 
         // F5 / F6: the next or previous star with one of the player's colonies, from the last
         // system shown (mainscr.cpp, the -1006 and -1005 keys).
+        // The player's colony systems by name (case-insensitive, then star index), and the one after
+        // (`next`) or before `star` in that order, wrapping; from a star that isn't one of them, the
+        // first after or last before its name.
+        int16_t Colony_Star_By_Name(int16_t star, bool next) {
+            const auto key = [](int16_t s) {
+                std::string name(MOX::star[s].name, strnlen(MOX::star[s].name, sizeof(MOX::star[s].name)));
+                std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+                return std::make_pair(name, s);
+            };
+            std::vector<int16_t> stars;
+            for (int16_t s = 0; s < MOX::NUM_STARS; ++s) {
+                if (HAROLD::Player_Has_Colony(MOX::PLAYER_NUM, s)) {
+                    stars.push_back(s);
+                }
+            }
+            if (stars.empty()) {
+                return -1;
+            }
+            std::sort(stars.begin(), stars.end(), [&](int16_t a, int16_t b) { return key(a) < key(b); });
+            const int n = (int)stars.size();
+            if (!Valid_Star(star)) {
+                return next ? stars.front() : stars.back();
+            }
+            const auto here = key(star);
+            if (next) {
+                for (int i = 0; i < n; ++i) {
+                    if (here < key(stars[i])) {
+                        return stars[i];
+                    }
+                }
+                return stars.front();
+            }
+            for (int i = n - 1; i >= 0; --i) {
+                if (key(stars[i]) < here) {
+                    return stars[i];
+                }
+            }
+            return stars.back();
+        }
+
         void Cycle_Colony_Star(int16_t, const s_args& args, s_out& out) {
             if (!Have_Game(out)) {
                 return;
@@ -1135,8 +1177,18 @@ namespace antares::commands::internal {
                 out.Fail("bad_args", "dir: 0 next, 1 previous");
                 return;
             }
-            MAINSCR::Cycle_Star_Icons(&MOX::system_star_id_for_auto_select, MOX::PLAYER_NUM, (int16_t)direction);
-            const int16_t star = MOX::system_star_id_for_auto_select;
+            // From the system the player has selected (`from`, the frontend's: a map click, a
+            // Colonies row), else the last one shown. By name (issue #52), not the original's
+            // star-list order (MAINSCR::Cycle_Star_Icons), which jumps about the map.
+            int64_t from = -1;
+            if (args.Int("from", &from) && Valid_Star(from)) {
+                MOX::system_star_id_for_auto_select = (int16_t)from;
+            }
+            const int16_t found = Colony_Star_By_Name(MOX::system_star_id_for_auto_select, direction == 0);
+            if (found >= 0) {
+                MOX::system_star_id_for_auto_select = found;
+            }
+            const int16_t star = found;
             if (!Valid_Star(star)) {
                 out.Str("opened", "none");
                 return;
@@ -1487,7 +1539,7 @@ namespace antares::commands::internal {
         table->push_back({"select_star", e_kind::command, galaxy, 0, "star: star id", Select_Star});
         table->push_back({"open_colony", e_kind::command, galaxy, 0, "planet: planet id, landscape (only the landscape)", Open_Colony});
         table->push_back({"close_system", e_kind::command, galaxy, 0, "", Close_System});
-        table->push_back({"cycle_colony_star", e_kind::command, galaxy, 0, "dir: 0 next, 1 previous", Cycle_Colony_Star});
+        table->push_back({"cycle_colony_star", e_kind::command, galaxy, 0, "dir: 0 next, 1 previous; from: the selected star", Cycle_Colony_Star});
         table->push_back({"toggle_option", e_kind::command, galaxy, 0, "option: 0-7 (Alt+F1..F8), not 3", Toggle_Option});
         table->push_back({"galaxy", e_kind::query, ANY_SCREEN, 1, "", Query_Galaxy});
         table->push_back({"fleets", e_kind::query, ANY_SCREEN, 2, "", Query_Fleets});

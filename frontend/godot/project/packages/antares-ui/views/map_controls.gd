@@ -1,7 +1,7 @@
 extends PanelContainer
 ## The galaxy's own controls along the bottom (WP3.3a; laid out by the owner, WP3.3f; themed,
-## WP3.3g): the previous and next fleets (F1 / F2) outside the previous and next colony systems
-## (F6 / F5), side by side in a pocket of the theme's screen frame. Each is a legacy key made
+## WP3.3g): the previous and next fleets (F1 / F2) outside the previous and next colony systems by
+## name (F6 / F5), side by side in a pocket of the theme's screen frame. Each is a legacy key made
 ## visible (owner, 2026-11-05: every hidden key gets a control, its key in the tooltip); a button's
 ## key is its shortcut, set from its "key" metadata. Turn is on the top bar; influence, merge
 ## relocations, the distance tool and the game options are in the Options flyout; zoom is the

@@ -1992,7 +1992,7 @@ func _on_view_action(action_name: String) -> void:
 			if galaxy.system_star >= 0 and native_screen == Screens.MAIN:
 				_frame_system(galaxy.system_star)
 		"colony_next", "colony_previous":
-			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1}, _on_colony_cycled)
+			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1, "from": _cycle_from()}, _on_colony_cycled)
 		"influence":
 			$Galaxy/Influence.cycle()
 			_view("options_menu").show_influence(galaxy.influence_mode)
@@ -4856,6 +4856,20 @@ func _on_colony_cycled(result: Dictionary) -> void:
 	if result.get("ok", false) and result.has("star"):
 		_side_panel_select_star(int(result.star), true)
 	_on_star_selected(result)
+
+
+## Where the previous/next colony system buttons step from: the open Colonies or Leaders panel's
+## selected row (a click picks it; hovering a row only marks its star), else the system whose pane
+## is open, else -1 (the game's last one shown). Not the Planets panel's: its rows are planets
+## still free, which most of the player's systems don't have, so its selection can't follow the steps.
+func _cycle_from() -> int:
+	for panel_name: String in ["colonies_panel", "leaders_panel"]:
+		var side_view: Control = _views.get(panel_name)
+		if side_view != null and side_view.visible and side_view.has_method("selected_star"):
+			var star: int = side_view.selected_star()
+			if star >= 0:
+				return star
+	return _panel_star
 
 
 func _on_star_selected(result: Dictionary) -> void:
