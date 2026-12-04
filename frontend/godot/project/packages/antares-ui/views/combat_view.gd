@@ -4873,10 +4873,10 @@ func _build_console() -> void:
 	# A click on a weapon steps its setting, as on the Bridge and the chips.
 	var table := VBoxContainer.new()
 	table.add_theme_constant_override("separation", 2)
-	table.custom_minimum_size.x = 320
-	# Twice the systems column's share of the spare width: the weapon names read in full where they can.
+	# At least the width it had with its MODS column (all of it the names' now), and all the spare
+	# width: the systems column beside it keeps its own.
+	table.custom_minimum_size.x = 438
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	table.size_flags_stretch_ratio = 2.0
 	row.add_child(table)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
@@ -4891,7 +4891,7 @@ func _build_console() -> void:
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(l)
 	_console_head_pad = Control.new()
-	_console_head_pad.custom_minimum_size.x = 0.0
+	_console_head_pad.visible = false # shown only over a scroll bar: hidden, it adds no gap either
 	head.add_child(_console_head_pad)
 	_console_scroll = ScrollContainer.new()
 	_console_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -4905,8 +4905,8 @@ func _build_console() -> void:
 	# Systems and specials.
 	_console_systems = _label("", 11, DIM)
 	_console_systems.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_console_systems.custom_minimum_size = Vector2(100, 0)
-	_console_systems.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_console_systems.custom_minimum_size = Vector2(190, 0) # its own width: the weapon table takes the spare
+	_console_systems.size_flags_horizontal = Control.SIZE_FILL
 	_console_systems.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	row.add_child(_console_systems)
 	# A thick partition, the screen frame's bar (drawn by _draw_frame), between the ship's side and
@@ -5061,7 +5061,10 @@ func _fit_console_head() -> void:
 	if _console_head_pad == null or _console_scroll == null:
 		return
 	var bar := _console_scroll.get_v_scroll_bar()
-	_console_head_pad.custom_minimum_size.x = bar.size.x if bar.visible else 0.0
+	_console_head_pad.visible = bar.visible
+	# The row's gap before the pad comes with it: the pad itself is the bar's width less that gap.
+	var gap := float((_console_head_pad.get_parent() as Control).get_theme_constant("separation"))
+	_console_head_pad.custom_minimum_size.x = maxf(bar.size.x - gap, 0.0)
 
 
 ## A weapon's fire setting: the game's toggle steps On -> Once -> Off -> On, one step a message.
