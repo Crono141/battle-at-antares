@@ -4299,11 +4299,15 @@ func _on_star_clicked(star_id: int) -> void:
 
 
 ## The open side panel (if any) moves to a star's row: a star click's, or the previous/next
-## colony's. Returns that panel, or null.
-func _side_panel_select_star(star_id: int) -> Control:
+## colony's. Returns that panel, or null. `stepping`: the previous/next buttons, which only move
+## the selection: an armed Planets panel (COLONY / OUTPOST) sends a ship to a star given it, and
+## stepping past a system mustn't.
+func _side_panel_select_star(star_id: int, stepping := false) -> Control:
 	for panel_name: String in SIDE_PANELS.values():
 		var side_view: Control = _views.get(panel_name)
 		if side_view != null and side_view.visible:
+			if stepping and "send_kind" in side_view and String(side_view.send_kind) != "":
+				return null
 			if "fleets" in side_view:
 				side_view.fleets = galaxy.fleets
 			side_view.select_star(star_id)
@@ -4315,7 +4319,7 @@ func _side_panel_select_star(star_id: int) -> Control:
 ## star click does, so Leaders shows the system the map moved to.
 func _on_colony_cycled(result: Dictionary) -> void:
 	if result.get("ok", false) and result.has("star"):
-		_side_panel_select_star(int(result.star))
+		_side_panel_select_star(int(result.star), true)
 	_on_star_selected(result)
 
 
