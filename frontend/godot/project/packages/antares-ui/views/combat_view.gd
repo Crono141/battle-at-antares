@@ -4796,6 +4796,7 @@ var _console_arcs: Control
 var _console_bars: Control
 var _console_weapons: VBoxContainer
 var _console_scroll: ScrollContainer
+var _console_head_pad: Control # the header's room over the rows' scroll bar, so the columns line up
 var _console_systems: Label
 var _console_buttons: VBoxContainer
 var _console_target: MarginContainer
@@ -4815,7 +4816,8 @@ var _log_lines: Array = []
 const CONSOLE_HEIGHT := 150.0
 ## The Command Console's MODS column: room for the tags of a weapon with every modification its kind
 ## takes (a missile's six: "MV EC HA FS EG OV").
-const CONSOLE_MODS_WIDTH := 112.0
+const CONSOLE_ARC_WIDTH := 28.0
+const CONSOLE_STATUS_WIDTH := 100.0
 const LOG_SHOWN := 6
 
 
@@ -4867,27 +4869,33 @@ func _build_console() -> void:
 	_console_buttons.custom_minimum_size = Vector2(110, 0)
 	row.add_child(_console_buttons)
 	row.add_child(VSeparator.new())
-	# The weapon table: each weapon's fire setting in front of its name.
+	# The weapon table: name (with its modification tags, as select combat shows them), arc, status.
+	# A click on a weapon steps its setting, as on the Bridge and the chips.
 	var table := VBoxContainer.new()
 	table.add_theme_constant_override("separation", 2)
-	table.custom_minimum_size.x = 320 + CONSOLE_MODS_WIDTH + 6
+	table.custom_minimum_size.x = 320
 	row.add_child(table)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	table.add_child(head)
-	for col: Array in [["FIRE", 64.0], ["WEAPON", 0.0], ["MODS", CONSOLE_MODS_WIDTH], ["ARC", 28.0], ["STATUS", 100.0]]:
+	for col: Array in [["WEAPON", 0.0, HORIZONTAL_ALIGNMENT_LEFT], ["ARC", CONSOLE_ARC_WIDTH, HORIZONTAL_ALIGNMENT_CENTER],
+			["STATUS", CONSOLE_STATUS_WIDTH, HORIZONTAL_ALIGNMENT_RIGHT]]:
 		var l := _label(String(col[0]), 11, DIM)
+		l.horizontal_alignment = col[2]
 		if float(col[1]) > 0.0:
 			l.custom_minimum_size.x = float(col[1])
 		else:
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(l)
+	_console_head_pad = Control.new()
+	_console_head_pad.custom_minimum_size.x = 0.0
+	head.add_child(_console_head_pad)
 	_console_scroll = ScrollContainer.new()
 	_console_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_console_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	table.add_child(_console_scroll)
 	_console_weapons = VBoxContainer.new()
-	_console_weapons.add_theme_constant_override("separation", 2)
+	_console_weapons.add_theme_constant_override("separation", 0) # rows as tight as their text: more weapons in view
 	_console_weapons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_console_scroll.add_child(_console_weapons)
 	row.add_child(VSeparator.new())
@@ -4997,44 +5005,38 @@ func _refresh_console() -> void:
 		var info := _weapon_status(weapon, targeted, lit)
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 6)
-		# One button that steps through the game's settings: Ready -> Held -> Off (owner 2026-11-24).
-		var active := int(weapon.get("active", 1))
-		var fire := _flat_button({1: "Ready", 0: "Held", -1: "Off"}.get(active, "Ready"), "", func(): _act({"action": "toggle_weapon", "slot": slot}))
-		fire.tooltip_text = "Click: ready, held (skips the next volley), off"
-		fire.theme_type_variation = &"Toggle"
-		fire.toggle_mode = true
-		fire.button_pressed = active == 1
-		fire.disabled = count == 0
-		fire.custom_minimum_size = Vector2(64, 24)
-		fire.add_theme_font_size_override("font_size", 12)
-		fire.mouse_filter = Control.MOUSE_FILTER_PASS # the wheel still scrolls the table
-		Themes.glowing(fire)
-		line.add_child(fire)
-		# The name, then its tags in a column of their own (owner 2026-12-02: a missile with every
-		# modification left only "2 × Merc" of its name when they shared the cell).
-		var name := _label("%d × %s" % [count, _weapon_title(weapon)], 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
+		# A click steps the game's setting: Ready -> Held -> Off (the status shows which); the wheel
+		# still scrolls the table (PASS).
+		line.mouse_filter = Control.MOUSE_FILTER_PASS
+		line.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		line.tooltip_text = _weapon_tip(weapon) + "\n\nClick: ready, held (skips the next volley), off"
+		line.gui_input.connect(func(event: InputEvent):
+			var b := event as InputEventMouseButton
+			if b != null and b.button_index == MOUSE_BUTTON_LEFT and not b.pressed and count > 0:
+				_act({"action": "toggle_weapon", "slot": slot})
+			if b != null and b.button_index == MOUSE_BUTTON_LEFT:
+				line.accept_event())
+		# The name with its modification tags after it, as select combat shows them.
+		var tags := _weapon_tags(weapon)
+		var name := _label("%d × %s" % [count, _weapon_title(weapon)] + ((" " + tags) if tags != "" else ""), 13,
+				FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name.clip_text = true
 		name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		name.tooltip_text = _weapon_tip(weapon)
-		name.mouse_filter = Control.MOUSE_FILTER_PASS
 		line.add_child(name)
-		var tags := _label(_weapon_tags(weapon), 11, DIM)
-		tags.custom_minimum_size.x = CONSOLE_MODS_WIDTH
-		tags.clip_text = true
-		tags.tooltip_text = _weapon_tip(weapon)
-		tags.mouse_filter = Control.MOUSE_FILTER_PASS
-		line.add_child(tags)
 		var glyph := preload("arc_glyph.gd").new()
 		glyph.arc = _arc_glyph_index(int(weapon.get("arc", 0)))
-		glyph.custom_minimum_size = Vector2(28, 20)
+		glyph.custom_minimum_size = Vector2(CONSOLE_ARC_WIDTH, 20)
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(glyph)
 		var status := _label(String(info[0]), 12, FIRE if lit else DIM)
-		status.custom_minimum_size.x = 100
+		status.custom_minimum_size.x = CONSOLE_STATUS_WIDTH
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		status.clip_text = true
 		line.add_child(status)
 		_console_weapons.add_child(line)
+	_fit_console_head.call_deferred()
 	var lines := []
 	var armor: Dictionary = acting.get("armor", {})
 	var structure: Dictionary = acting.get("structure", {})
@@ -5048,6 +5050,15 @@ func _refresh_console() -> void:
 	if not specials.is_empty():
 		lines.append(", ".join(specials))
 	_console_systems.text = "\n".join(lines)
+
+
+## The header keeps the rows' scroll bar's width at its end while the bar shows, so its ARC and
+## STATUS sit over their columns.
+func _fit_console_head() -> void:
+	if _console_head_pad == null or _console_scroll == null:
+		return
+	var bar := _console_scroll.get_v_scroll_bar()
+	_console_head_pad.custom_minimum_size.x = bar.size.x if bar.visible else 0.0
 
 
 ## A weapon's fire setting: the game's toggle steps On -> Once -> Off -> On, one step a message.
