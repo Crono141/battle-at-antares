@@ -166,6 +166,8 @@ var _strip_bars: Control
 var _strip_info: Label
 var _weapon_chips := {} # slot -> chip
 var _strip_weapons: HBoxContainer
+var _wp_left: Button # the weapons' scroll arrows: only while they don't all fit
+var _wp_right: Button
 var _actions: HBoxContainer
 var _top_right: Control # the pocket under the initiative bar: Show Health and the move speed
 var _bottom: Control # the actions row (Wait, Done, End turn, Auto), framed with the weapons in one bottom pocket
@@ -1966,7 +1968,7 @@ func _build_hud() -> void:
 	_actions_grid.hide()
 	actions_pad.add_child(_actions_grid)
 
-	# The weapons pocket on the bottom edge, about half the screen wide; its weapons scroll.
+	# The weapons pocket on the bottom edge; its weapons scroll when they don't fit (_layout).
 	_strip = _panel(&"BottomPocket")
 	add_child(_strip)
 	var row := HBoxContainer.new()
@@ -1987,7 +1989,8 @@ func _build_hud() -> void:
 	_strip_bars = _bars_control(Vector2(130, 8))
 	who.add_child(_strip_bars)
 	row.add_child(VSeparator.new())
-	row.add_child(_arrow(true, "More weapons", func(): _scroll_by(_wp_scroll, -200)))
+	_wp_left = _arrow(true, "More weapons", func(): _scroll_by(_wp_scroll, -200))
+	row.add_child(_wp_left)
 	_wp_scroll = ScrollContainer.new()
 	_wp_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_wp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -1996,7 +1999,8 @@ func _build_hud() -> void:
 	_strip_weapons = HBoxContainer.new()
 	_strip_weapons.add_theme_constant_override("separation", 4)
 	_wp_scroll.add_child(_strip_weapons)
-	row.add_child(_arrow(false, "More weapons", func(): _scroll_by(_wp_scroll, 200)))
+	_wp_right = _arrow(false, "More weapons", func(): _scroll_by(_wp_scroll, 200))
+	row.add_child(_wp_right)
 	var pad_right := Control.new()
 	pad_right.custom_minimum_size = Vector2(6, 0)
 	row.add_child(pad_right)
@@ -2038,6 +2042,9 @@ func _build_hud() -> void:
 	_frame_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_frame_overlay.draw.connect(_draw_frame)
 	add_child(_frame_overlay)
+
+
+const STRIP_GAP := 12.0 # between the weapons pocket and the hover card's or round box's corner
 
 
 ## Where the edge pockets sit (the galaxy's offsets: map_controls.gd, galaxy_bar.gd).
@@ -2083,11 +2090,25 @@ func _layout() -> void:
 	var ko := clampf(_options_anim, 0.0, 1.0)
 	_options_panel.position = Vector2(roundf((size.x - _options_panel.size.x) / 2.0), lerpf(out_y - _options_panel.size.y * 0.6, out_y, ko))
 	_options_panel.modulate.a = ko
-	# The weapons pocket: at most half the screen, centred, on the bottom edge.
-	var wp_chrome := _strip.get_combined_minimum_size().x - _wp_scroll.get_combined_minimum_size().x
-	var wp_room := maxf(half_screen - wp_chrome, 120.0)
+	# The weapons pocket, centred on the bottom edge: as wide as the room between the hover card's
+	# corner and the round box's (the wider of the two, on both sides, with a gap), so every weapon's
+	# status shows when it can. The arrows only come when they still don't all fit (owner
+	# 2026-12-03: they showed even when the weapons fitted, and took the room that would have).
+	var arrows := 0.0
+	for a: Button in [_wp_left, _wp_right]:
+		arrows += a.get_combined_minimum_size().x + float(_strip_row.get_theme_constant("separation"))
+	var wp_chrome := _strip.get_combined_minimum_size().x - _wp_scroll.get_combined_minimum_size().x - (arrows if _wp_left.visible else 0.0)
+	var side := maxf(_card.get_combined_minimum_size().x, _top_left.get_combined_minimum_size().x)
+	# A narrow window: never below a usable width (the corner boxes overlap it then, as before).
+	var strip_max := maxf(size.x - 2.0 * (edge + side + STRIP_GAP), minf(half_screen, 360.0))
 	var wp_content := _strip_weapons.get_combined_minimum_size()
+	var fits := wp_content.x <= strip_max - wp_chrome
+	_wp_left.visible = not fits
+	_wp_right.visible = not fits
+	var wp_room := maxf(strip_max - wp_chrome - (0.0 if fits else arrows), 120.0)
 	_wp_scroll.custom_minimum_size = Vector2(minf(wp_content.x, wp_room), wp_content.y)
+	if fits:
+		_wp_scroll.scroll_horizontal = 0
 	_strip.reset_size()
 	_strip.position = Vector2(roundf((size.x - _strip.size.x) / 2.0), size.y - edge - _strip.size.y)
 	# The buttons' tab steps up from it (drawn under it).
