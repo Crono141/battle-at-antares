@@ -4,13 +4,15 @@ extends PanelContainer
 ## landscape view draws (Draw_Landscape_View), back to front, at their places in its 640x480
 ## screen, scaled to the frame; animated buildings cycle. The frontend places it (after the colony
 ## pane, or the build pane when that is out) and opens it with the colony pane on screens wide
-## enough for it; VIEW COLONY shows or hides it; a right click on it hides it.
+## enough for it; VIEW COLONY shows or hides it; a right click on it (or its X) hides it, as
+## VIEW COLONY does (`hidden_by_hand`: the toggle goes off).
 ## It is shown whole (owner, 2026-11-20: it filled in a picture at a time for seconds): a colony's
 ## layers load out of sight and it slides in, or swaps to the next colony, once all have come;
 ## prefetch() starts that when the colony pane opens, so VIEW COLONY usually finds it ready.
 
 signal command(dict: Dictionary)
 signal closed
+signal hidden_by_hand # a right click or the X: the player turned it off
 
 const SCREEN := Vector2(640, 480)
 const FPS := 15.0 # the colony screen's animation pace, about a frame a tick
@@ -53,14 +55,14 @@ func _ready() -> void:
 	_close_button.offset_left = -16.0 - 34.0
 	_close_button.offset_top = 14.0
 	_close_button.offset_bottom = 14.0 + 30.0
-	_close_button.pressed.connect(close)
+	_close_button.pressed.connect(_hide_by_hand)
 	_close_button.hide()
 	_stage.add_child(_close_button)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE # until it is in
 	gui_input.connect(func(event: InputEvent):
 		var click := event as InputEventMouseButton
 		if click and click.pressed and click.button_index == MOUSE_BUTTON_RIGHT:
-			close()
+			_hide_by_hand()
 			accept_event())
 	if art:
 		art.loaded.connect(func(_key: String):
@@ -149,6 +151,12 @@ func close() -> void:
 		set_meta("_closing", true)
 		_tween.finished.connect(func(): remove_meta("_closing"))
 		closed.emit()
+
+
+func _hide_by_hand() -> void:
+	if shown():
+		close()
+		hidden_by_hand.emit()
 
 
 func _closing() -> bool:

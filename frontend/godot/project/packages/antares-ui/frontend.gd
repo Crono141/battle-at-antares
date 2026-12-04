@@ -1348,6 +1348,8 @@ func _view(scene_name: String) -> Control:
 				var build: Control = _views.get("build_pane")
 				if build != null and build.colony_id == id:
 					build.refresh_choices())
+		if view.has_signal("hidden_by_hand"):
+			view.hidden_by_hand.connect(func(): _set_landscape_on(false)) # a right click or its X: as VIEW COLONY
 		if view.has_signal("colony_shown"):
 			view.colony_shown.connect(_on_colony_shown)
 		if view.has_signal("designs_changed"):
@@ -2163,11 +2165,12 @@ func _on_view_closed(scene_name: String) -> void:
 		var landscape_view: Control = _views.get("colony_landscape")
 		if landscape_view != null and landscape_view.visible:
 			landscape_view.close()
-		_landscape_hidden_for = -1
 		if _panel_star >= 0 and _view("system_pane").visible:
 			_frame_system(_panel_star) # the free area widened again
 	elif scene_name == "colony_landscape":
-		_landscape_hidden_for = int(_views.colony_landscape.colony_id) # hidden by hand: not opened again for it
+		var pane: Control = _views.get("colony_pane")
+		if pane != null:
+			pane.show_landscape_on(false)
 	elif scene_name == "design_list" or scene_name == "design_panel":
 		_view("side_tabs").show_open("designs", false)
 	elif scene_name in SIDE_PANELS.values():
@@ -5132,17 +5135,25 @@ func _on_colony_pane_resized() -> void:
 ## under the side tabs).
 ## The colony's landscape (owner, 2026-11-20): a 4:3 frame as tall as the colony pane, after it,
 ## or after the build pane when that is out (pushed right); against the side tabs the build pane
-## overlaps it by the difference. On screens with room for it beside the colony pane it opens with
-## the pane; VIEW COLONY shows or hides it; hidden by hand it stays hidden for that colony.
-var _landscape_hidden_for := -1
+## overlaps it by the difference. VIEW COLONY is a toggle, saved with the interface settings: on,
+## each colony's landscape opens with the colony pane where it fits beside it (and stays up from
+## one colony to the next); off, only VIEW COLONY opens it. Hiding it by hand (VIEW COLONY, a right
+## click, its X) turns the toggle off; closing the colony pane or leaving the galaxy doesn't.
+var _landscape_on: bool = Themes.saved_value("colony", "landscape", true)
+
+
+func _set_landscape_on(on: bool) -> void:
+	_landscape_on = on
+	Themes.save_value("colony", "landscape", on)
 
 
 func _toggle_landscape(colony_id: int) -> void:
 	var land := _view("colony_landscape")
 	if land.shown() and int(land.colony_id) == colony_id:
 		land.close()
+		_set_landscape_on(false)
 		return
-	_landscape_hidden_for = -1
+	_set_landscape_on(true)
 	_show_landscape(colony_id)
 
 
@@ -5152,7 +5163,7 @@ func _on_colony_shown(colony_id: int) -> void:
 		if int(land.colony_id) != colony_id:
 			land.open(colony_id)
 		_place_landscape.call_deferred()
-	elif colony_id != _landscape_hidden_for and _landscape_fits_beside():
+	elif _landscape_on and _landscape_fits_beside():
 		_show_landscape(colony_id)
 	else:
 		_view("colony_landscape").prefetch(colony_id) # VIEW COLONY finds it ready
@@ -5161,6 +5172,7 @@ func _on_colony_shown(colony_id: int) -> void:
 func _show_landscape(colony_id: int) -> void:
 	var land := _view("colony_landscape")
 	land.open(colony_id)
+	_view("colony_pane").show_landscape_on(true)
 	_place_landscape.call_deferred()
 
 
@@ -5847,8 +5859,20 @@ func _smoke_native() -> void:
 			pane.landscape_toggled.emit(int(source.colony)) # VIEW COLONY: shown
 			await get_tree().create_timer(1.0).timeout
 			var shown_again: bool = land.visible
-			print("smoke: landscape back after the build pane %s; VIEW COLONY hid it %s, stayed hidden %s, showed it again %s" % [back, hidden_now,
-				stays_hidden, shown_again])
+			# VIEW COLONY is a toggle: lit while it's up; hidden by hand (VIEW COLONY, a right click)
+			# it is off, and saved off; on again with VIEW COLONY.
+			var view_button: Button = pane.get_node("Scroll/Box/View")
+			var lit_when_shown: bool = view_button.button_pressed and _landscape_on
+			land._hide_by_hand() # as a right click on it
+			await get_tree().create_timer(0.5).timeout
+			var right_click_off: bool = not land.shown() and not _landscape_on and not view_button.button_pressed and \
+				not bool(Themes.saved_value("colony", "landscape", true))
+			pane.landscape_toggled.emit(int(source.colony)) # VIEW COLONY: on again
+			await get_tree().create_timer(1.0).timeout
+			var toggle_back: bool = land.visible and _landscape_on and view_button.button_pressed
+			print("smoke: landscape back after the build pane %s; VIEW COLONY hid it %s, stayed hidden %s, showed it again %s; toggle lit %s, right click turned it off %s, on again %s" % [back, hidden_now,
+				stays_hidden, shown_again, lit_when_shown, right_click_off, toggle_back])
+			shown_again = shown_again and lit_when_shown and right_click_off and toggle_back
 			get_window().size = window_before
 			await get_tree().create_timer(0.5).timeout
 			if not shown_by_itself or layers < 3 or not beside or (not pushed and not narrow) or not back or not hidden_now or not stays_hidden or not shown_again \
