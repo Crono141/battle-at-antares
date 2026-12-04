@@ -4,6 +4,8 @@ extends Control
 ## map). Players still to play their turn are buttons in their banner colour; those done are
 ## listed greyed. A digit key picks player N, as in the original. The game leaves this screen by
 ## itself when one human is left or everyone has played (hotseat.cpp Enter).
+## WP6.14 (owner, 2026-12-04): each player a section (leader_section.gd): the button, then the
+## leader's portrait and banner side by side, as the original shows the banners.
 
 signal command(dict: Dictionary)
 signal closed
@@ -13,9 +15,12 @@ var art: Node
 const BANNER_COLORS := [Color(0.86, 0.2, 0.18), Color(0.95, 0.85, 0.25), Color(0.3, 0.8, 0.3), Color(0.78, 0.8, 0.84),
 	Color(0.35, 0.45, 0.95), Color(0.65, 0.42, 0.25), Color(0.7, 0.35, 0.85), Color(1.0, 0.6, 0.15)]
 
+const Section := preload("leader_section.gd")
+
 var _players: Array = []
 var _busy := false
 var _box: VBoxContainer
+var _scroll: ScrollContainer
 var _panel: PanelContainer
 var _note: Label
 
@@ -39,9 +44,13 @@ func _ready() -> void:
 	title.text = "SELECT NEXT PLAYER"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outer.add_child(title)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(_scroll)
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 8)
-	outer.add_child(_box)
+	_box.add_theme_constant_override("separation", 10)
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_box)
 	_note = Label.new()
 	_note.add_theme_color_override("font_color", Color(1, 0.55, 0.4))
 	_note.hide()
@@ -66,24 +75,15 @@ func show_players(result: Dictionary) -> void:
 	if not result.get("ok", false):
 		return
 	_players = result.get("players", [])
-	for child in _box.get_children():
-		_box.remove_child(child)
-		child.queue_free()
+	var sections: Array = []
 	for p: Dictionary in _players:
-		var row := Button.new()
 		var player := int(p.get("player", -1))
 		var done: bool = p.get("done", false)
-		row.text = "%d.  %s, %s     Score %d%s" % [player + 1, str(p.get("name", "")), str(p.get("race", "")),
+		var label := "%d.  %s, %s     Score %d%s" % [player + 1, str(p.get("name", "")), str(p.get("race", "")),
 			int(p.get("score", 0)), "     (turn played)" if done else ""]
-		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.focus_mode = Control.FOCUS_NONE
-		row.custom_minimum_size = Vector2(560, 48)
-		row.disabled = done
 		var colour: Color = BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)]
-		row.add_theme_color_override("font_color", colour)
-		row.add_theme_color_override("font_hover_color", colour.lightened(0.3))
-		row.pressed.connect(func(): _pick(player))
-		_box.add_child(row)
+		sections.append(Section.build(art, p, label, colour, not done, func(): _pick(player)))
+	Section.fill(_box, sections)
 	_fit.call_deferred()
 
 
@@ -102,6 +102,7 @@ func _picked(result: Dictionary) -> void:
 
 
 func _fit() -> void:
+	Section.fit_scroll(_scroll, _box, size.y - 200.0)
 	_panel.reset_size()
 	_panel.position = (size - _panel.size) * 0.5
 

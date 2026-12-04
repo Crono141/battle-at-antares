@@ -1321,7 +1321,7 @@ namespace MULTPLAY {
                         continue;
                     }
                     json += std::string(first ? "" : ",") + "{\"player\":" + std::to_string(i) + ",\"name\":" +
-                        antares::native::Quote(p.name) + ",\"race\":" + antares::native::Quote(p.race_name) + ",\"color\":" +
+                        antares::native::Quote(p.name) + ",\"race\":" + antares::native::Quote(p.race_name) + ",\"race_id\":" + std::to_string((int)p.race) + ",\"color\":" +
                         std::to_string((int)p.color) + ",\"taken\":" + (MOX::mp_screen->player_connected_flags[i] != 0 ? "true" : "false") + "}";
                     first = false;
                 }

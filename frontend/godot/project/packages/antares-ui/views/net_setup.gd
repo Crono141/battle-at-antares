@@ -21,6 +21,10 @@ var _start: Button
 var _games: VBoxContainer
 var _cancel: Button
 var _games_key := ""
+# WP6.14: a loaded game's empires as leader sections (leader_section.gd), scrolling when many.
+const Section := preload("leader_section.gd")
+var _leaders_scroll: ScrollContainer
+var _leaders_box: VBoxContainer
 var _since := 0.0 # seconds since the last snapshot
 
 
@@ -121,17 +125,25 @@ func show_state(st: Dictionary) -> void:
 		for child in _games.get_children():
 			_games.remove_child(child)
 			child.queue_free()
+		# WP6.14 (owner, 2026-12-04): each empire a section: its button, then the leader's portrait
+		# and banner side by side; a taken one is shown dimmed (another player has it).
+		_leaders_scroll = ScrollContainer.new()
+		_leaders_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_leaders_scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_games.add_child(_leaders_scroll)
+		_leaders_box = VBoxContainer.new()
+		_leaders_box.add_theme_constant_override("separation", 10)
+		_leaders_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_leaders_scroll.add_child(_leaders_box)
+		var sections: Array = []
 		for p: Dictionary in players:
-			var b := Button.new()
-			b.text = "%s, %s" % [str(p.get("name", "")), str(p.get("race", ""))]
-			b.focus_mode = Control.FOCUS_NONE
-			b.custom_minimum_size = Vector2(360, 36)
-			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			b.disabled = bool(p.get("taken", false))
-			b.add_theme_color_override("font_color", BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)])
+			var taken := bool(p.get("taken", false))
+			var label := "%s, %s%s" % [str(p.get("name", "")), str(p.get("race", "")), "  (taken)" if taken else ""]
+			var colour: Color = BANNER_COLORS[clampi(int(p.get("color", 0)), 0, 7)]
 			var index := int(p.get("player", -1))
-			b.pressed.connect(func(): command.emit({"verb": "net_setup_choose", "action": "player", "index": index}))
-			_games.add_child(b)
+			sections.append(Section.build(art, p, label, colour, not taken,
+				func(): command.emit({"verb": "net_setup_choose", "action": "player", "index": index})))
+		Section.fill(_leaders_box, sections)
 		if bool(st.get("begin", false)):
 			var begin := Button.new()
 			begin.text = "BEGIN GAME"
@@ -180,6 +192,8 @@ func _process(delta: float) -> void:
 
 
 func _fit() -> void:
+	if is_instance_valid(_leaders_scroll) and _leaders_scroll.is_inside_tree():
+		Section.fit_scroll(_leaders_scroll, _leaders_box, size.y - 260.0)
 	_panel.reset_size()
 	_panel.position = (size - _panel.size) * 0.5
 
