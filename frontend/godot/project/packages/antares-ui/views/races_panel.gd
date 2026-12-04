@@ -62,6 +62,7 @@ func _ready() -> void:
 	header.add_child(close_button)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.clip_contents = true # (the default) _strip_at relies on it
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
 	_slots = VBoxContainer.new()
@@ -473,11 +474,29 @@ func _follow_pointer() -> void:
 	var view: Control = _carry.get("view")
 	if is_instance_valid(view):
 		view.global_position = get_global_mouse_position() + Vector2(10, 6)
-	var at := get_global_mouse_position()
+	var under := _strip_at(get_global_mouse_position())
 	for strip: Control in _strips:
 		if is_instance_valid(strip):
-			strip.set_target(not _carry.is_empty() and strip.owner_player != int(_carry.from) \
-				and strip.is_visible_in_tree() and strip.get_global_rect().has_point(at))
+			strip.set_target(not _carry.is_empty() and strip == under and strip.owner_player != int(_carry.from))
+
+
+## The spy strip under `point` where it can be seen: a strip scrolled out of the empires' list is
+## still laid out beyond the list's edge, over the home row, and took drops meant for home (the
+## spies went to an empire out of view).
+func _strip_at(point: Vector2) -> Control:
+	for strip: Control in _strips:
+		if not is_instance_valid(strip) or not strip.is_visible_in_tree() or not strip.get_global_rect().has_point(point):
+			continue
+		var shown := true
+		var up := strip.get_parent() as Control
+		while up != null:
+			if up.clip_contents and not up.get_global_rect().has_point(point):
+				shown = false
+				break
+			up = up.get_parent() as Control
+		if shown:
+			return strip
+	return null
 
 
 func _drop_carry() -> void:
@@ -522,9 +541,9 @@ func _input(event: InputEvent) -> void:
 	var n := int(_carry.n)
 	var to := from
 	if mb.button_index == MOUSE_BUTTON_LEFT:
-		for strip: Control in _strips:
-			if is_instance_valid(strip) and strip.is_visible_in_tree() and strip.get_global_rect().has_point(mb.global_position):
-				to = strip.owner_player
+		var under := _strip_at(mb.global_position)
+		if under != null:
+			to = under.owner_player
 	if to == from:
 		_drop_carry()
 		return
