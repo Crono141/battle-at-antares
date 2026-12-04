@@ -60,6 +60,7 @@ const BAD_COLOR := Color(1.0, 0.4, 0.35)
 
 var art: Node
 var colonies: Array = [] # the `colonies` query's rows, in the shown order
+var want_star := -1 # a system to select once the rows come (the one whose pane was open), or -1
 ## The colony whose BUY waits for its open build list's OK (-1: none; set_buy_locked).
 var buy_locked := -1
 var _buy_buttons := {} # colony -> its row's BUY
@@ -213,6 +214,11 @@ func show_colonies(result: Dictionary) -> void:
 	_clear(scan_lines) # fresh figures: the info column is filled again
 	_show_info(_shown)
 	_show_empire()
+	if want_star >= 0:
+		var star := want_star
+		want_star = -1
+		select_star(star)
+	_hover_row_at.call_deferred(get_global_mouse_position()) # the rows may have moved under the pointer
 
 
 ## Selects the first colony at `star` (a click on the galaxy), scrolled into view; false if the
@@ -239,6 +245,11 @@ func select_planet(planet_id: int) -> bool:
 				scroll.ensure_control_visible.call_deferred(row)
 			return true
 	return false
+
+
+## The selected row's system (a click picks it; hovering only shows the info), or -1.
+func selected_star() -> int:
+	return int(_row_data(selected).get("star", -1))
 
 
 func _select(colony_id: int) -> void:
@@ -784,7 +795,28 @@ func _drop_carry() -> void:
 		_show_rows()
 
 
+## The info column follows the row under the pointer, found from where the pointer is on each move,
+## after a wheel scroll and after the list refreshes (a row's mouse_entered misses moves between its
+## buttons and rows moving under a pointer that stays still).
+func _hover_row_at(point: Vector2) -> void:
+	if not is_visible_in_tree() or not scroll.get_global_rect().has_point(point):
+		return
+	var hovered := get_viewport().gui_get_hovered_control()
+	if hovered == null or not is_ancestor_of(hovered):
+		return # something over the panel (a popup, a tooltip's window) has the pointer
+	for id: int in _rows:
+		var row: Control = _rows[id]
+		if row.is_visible_in_tree() and row.get_global_rect().has_point(point):
+			if id != _shown:
+				_show_info(id)
+			return
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_hover_row_at((event as InputEventMouseMotion).global_position)
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_hover_row_at.call_deferred((event as InputEventMouseButton).global_position) # once the list has moved
 	if _carry.is_empty():
 		return
 	if event is InputEventMouseMotion:

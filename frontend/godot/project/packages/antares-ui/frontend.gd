@@ -53,6 +53,7 @@ const SIDE_PANELS := {"colonies": "colonies_panel", "planets": "planets_panel", 
 ## Side panels the galaxy isn't fitted for (owner, 2026-11-14: "The galaxy is not moved" for Races).
 const SIDE_PANELS_UNFITTED := ["races_panel", "info_panel"]
 var _switching_panel := false # one side panel replaces another: the camera stays fitted
+var _smoke_cycled_star := -1 # the leaders smoke: the star the next-colony step went to
 var _side_panel_opens := 0 # side panels opened so far: a system asked for before one opened stays shut
 ## The camera's view of an open system: the legacy scale it flies to, and how much of the free
 ## area the system's orbits take.
@@ -305,9 +306,10 @@ func _input(event: InputEvent) -> void:
 			return
 	# A click outside an open flyout closes it (owner, 2026-11-13); on the map it does only that.
 	# The bar and the side tabs keep their own clicks (they switch or close flyouts themselves),
-	# and an open help pane takes the click first (info_tip.gd).
+	# and an open help pane takes the click first (info_tip.gd). A click on the game's question
+	# (the overlay) is the answer: the panel that asked it stays.
 	var press := event as InputEventMouseButton
-	if press and press.pressed and press.button_index == MOUSE_BUTTON_LEFT and native_screen == Screens.MAIN:
+	if press and press.pressed and press.button_index == MOUSE_BUTTON_LEFT and native_screen == Screens.MAIN and not overlay.visible:
 		if _close_flyouts_outside(press.position):
 			get_viewport().set_input_as_handled()
 			return
@@ -1347,6 +1349,8 @@ func _view(scene_name: String) -> Control:
 				var build: Control = _views.get("build_pane")
 				if build != null and build.colony_id == id:
 					build.refresh_choices())
+		if view.has_signal("hidden_by_hand"):
+			view.hidden_by_hand.connect(func(): _set_landscape_on(false)) # a right click or its X: as VIEW COLONY
 		if view.has_signal("colony_shown"):
 			view.colony_shown.connect(_on_colony_shown)
 		if view.has_signal("designs_changed"):
@@ -1991,7 +1995,7 @@ func _on_view_action(action_name: String) -> void:
 			if galaxy.system_star >= 0 and native_screen == Screens.MAIN:
 				_frame_system(galaxy.system_star)
 		"colony_next", "colony_previous":
-			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1}, _on_star_selected)
+			_send({"verb": "cycle_colony_star", "dir": 0 if action_name == "colony_next" else 1, "from": _cycle_from()}, _on_colony_cycled)
 		"influence":
 			$Galaxy/Influence.cycle()
 			_view("options_menu").show_influence(galaxy.influence_mode)
@@ -2162,11 +2166,12 @@ func _on_view_closed(scene_name: String) -> void:
 		var landscape_view: Control = _views.get("colony_landscape")
 		if landscape_view != null and landscape_view.visible:
 			landscape_view.close()
-		_landscape_hidden_for = -1
 		if _panel_star >= 0 and _view("system_pane").visible:
 			_frame_system(_panel_star) # the free area widened again
 	elif scene_name == "colony_landscape":
-		_landscape_hidden_for = int(_views.colony_landscape.colony_id) # hidden by hand: not opened again for it
+		var pane: Control = _views.get("colony_pane")
+		if pane != null:
+			pane.show_landscape_on(false)
 	elif scene_name == "design_list" or scene_name == "design_panel":
 		_view("side_tabs").show_open("designs", false)
 	elif scene_name in SIDE_PANELS.values():
@@ -3271,6 +3276,15 @@ func _smoke_fleets_panel(shots: String) -> bool:
 	return not tab.button_pressed and absf(galaxy.camera.zoom.x - zoom_before) < zoom_before * 0.01 and galaxy.selected_fleet == -1
 
 
+## The design smoke: whether the parts list shows a row named `part_name`, greyed.
+func _smoke_part_row_dimmed(parts: Control, part_name: String) -> bool:
+	for key: String in parts._row_keys:
+		var fields := key.split("|")
+		if fields.size() > 7 and fields[1] == part_name:
+			return fields[7] == "true"
+	return false
+
+
 ## WP3.7 (`--leaders`): the Leaders panel opens with its tab armed on the colony leaders and a
 ## system shown, a star click moves the cycler, a governor goes to the pool and is assigned back
 ## (the game's questions answered), the Ship Officers tab lists fleets, and the panel follows a
@@ -3292,6 +3306,16 @@ func _smoke_leaders_panel(shots: String) -> bool:
 		await get_tree().create_timer(0.4).timeout
 		print("smoke: leaders: star %d clicked: shown '%s' (wanted '%s')" % [star, panel._place_label.text, panel.places[1].name])
 		if panel.place != 1:
+			return false
+		# The next-colony button moves the panel too, to the system the game cycled to.
+		_send({"verb": "cycle_colony_star", "dir": 0}, func(result: Dictionary):
+			_on_colony_cycled(result)
+			_smoke_cycled_star = int(result.get("star", -1)))
+		await get_tree().create_timer(0.6).timeout
+		var cycled := _smoke_cycled_star
+		var shown_star := int(panel.places[panel.place].get("star", -1)) if panel.place >= 0 and panel.place < panel.places.size() else -1
+		print("smoke: leaders: next colony: star %d, panel shows star %d ('%s')" % [cycled, shown_star, panel._place_label.text])
+		if cycled < 0 or shown_star != cycled:
 			return false
 	# A governor to the pool and back.
 	for leader: Dictionary in panel.leaders:
@@ -3393,6 +3417,14 @@ func _smoke_carry_spy(panel: Control, from: int, to: int) -> void:
 	await get_tree().create_timer(0.4).timeout
 
 
+## The races smoke: the player's spies in all, home and on every empire.
+func _smoke_spy_total(panel: Control) -> int:
+	var n := int(panel.result.get("agents", 0))
+	for r: Dictionary in panel.races:
+		n += int(r.get("spies", 0))
+	return n
+
+
 ## WP3.7 (`--races`): the Race Relations panel opens with its tab armed and the galaxy not moved,
 ## a met empire picked, a spy goes there and comes home, the mission changes and back, IGNORE
 ## toggles twice, and the panel follows a window drag.
@@ -3417,6 +3449,51 @@ func _smoke_races_panel(shots: String) -> bool:
 		var spies := int(r.spies)
 		var mission := int(r.mission)
 		var agents := int(panel.result.agents)
+		# Every spy called home and sent back out: none lost. Home holds 63: past that only what
+		# fits comes home (the rest stay out), and an empire-to-empire move leaves home alone.
+		var placed := {}
+		for other: Dictionary in panel.races:
+			if other.contact and not other.eliminated:
+				placed[int(other.player)] = int(other.spies)
+		var before := _smoke_spy_total(panel)
+		for other_player: int in placed:
+			panel._move_spies(other_player, panel.HOME, 63)
+			await get_tree().create_timer(0.3).timeout
+			if overlay.visible:
+				return false # moving spies never asks
+		var home_all := int(panel.result.agents)
+		var gathered := _smoke_spy_total(panel)
+		for other_player: int in placed:
+			var short := int(placed[other_player]) - int(panel._race(other_player).spies)
+			if short > 0:
+				panel._move_spies(panel.HOME, other_player, short)
+				await get_tree().create_timer(0.3).timeout
+		var restored := _smoke_spy_total(panel)
+		var across := "skipped"
+		var a := -1
+		for other_player: int in placed:
+			if int(placed[other_player]) > 0:
+				a = other_player
+				break
+		var b := -1
+		for other_player: int in placed:
+			if other_player != a:
+				b = other_player
+				break
+		if a >= 0 and b >= 0:
+			var home_before := int(panel.result.agents)
+			panel._move_spies(a, b, 1)
+			await get_tree().create_timer(0.3).timeout
+			var home_between := int(panel.result.agents)
+			panel._move_spies(b, a, 1)
+			await get_tree().create_timer(0.3).timeout
+			across = "home %d -> %d" % [home_before, home_between]
+			if home_between != home_before:
+				return false
+		print("smoke: races: spies %d, all called home %d (home %d), back out %d; across: %s" % [before, gathered, home_all,
+			restored, across])
+		if gathered != before or restored != before or home_all > 63:
+			return false
 		if agents > 0:
 			# A spy picked up at home with a click and put down on the empire with another, and back.
 			await _smoke_carry_spy(panel, panel.HOME, panel.picked)
@@ -3788,6 +3865,29 @@ func _smoke_design_panel(shots: String) -> bool:
 		(panel.design.specials as Array).size()])
 	if not special.is_empty() and (panel.design.specials as Array).size() != specials_before + 1:
 		return false
+	# A fitted special stays in the list, greyed: after ADD (or, with no room for one, a special
+	# already on the ship opened from its row), and once another part is picked.
+	var fitted := special
+	if special.is_empty():
+		for sp: Dictionary in panel._specials:
+			if sp.get("fitted", false):
+				fitted = sp
+				break
+		if not fitted.is_empty():
+			panel._open_parts_on_special(int(fitted.special))
+			await get_tree().create_timer(0.3).timeout
+	if not fitted.is_empty():
+		var greyed_first := _smoke_part_row_dimmed(parts, String(fitted.name))
+		for sp: Dictionary in panel._specials:
+			if int(sp.special) != int(fitted.special):
+				parts._pick_special(int(sp.special))
+				break
+		await get_tree().create_timer(0.3).timeout
+		var greyed_after_pick := _smoke_part_row_dimmed(parts, String(fitted.name))
+		print("smoke: design: fitted '%s' greyed in the list: %s %s, after another pick %s" % [fitted.name,
+			"after ADD" if not special.is_empty() else "opened from the ship", greyed_first, greyed_after_pick])
+		if not greyed_first or not greyed_after_pick:
+			return false
 	# Battle Pods (negative space): the bar shows them as more hull, its parts add up to what is used.
 	var pods := {}
 	for sp: Dictionary in panel._specials:
@@ -4599,6 +4699,8 @@ func _open_side_panel(action_name: String) -> void:
 		if action_name == "info":
 			if not side_view.item_chosen.is_connected(_on_info_summary_item):
 				side_view.item_chosen.connect(_on_info_summary_item) # (help_requested: connected by _view)
+		if action_name in ["colonies", "planets"]:
+			side_view.want_star = system_shown # as Leaders: the system whose pane was open, not the last row picked
 		side_view.open_panel(_side_panel_area())
 	_view("side_tabs").show_open(action_name, true)
 	_fit_beside_panel(side_view)
@@ -4770,15 +4872,9 @@ func _on_star_clicked(star_id: int) -> void:
 	if not galaxy.relocation_pick.is_empty():
 		_relocation_pick_star(star_id)
 		return
-	for panel_name: String in SIDE_PANELS.values():
-		var side_view: Control = _views.get(panel_name)
-		if side_view != null and side_view.visible:
-			if "fleets" in side_view:
-				side_view.fleets = galaxy.fleets
-			side_view.select_star(star_id) # the panel's row; the map stays (owner, 2026-11-14)
-			if not side_view.pinned:
-				return
-			break # pinned (WP3.12): the system opens too, over the panel
+	var side_view := _side_panel_select_star(star_id)
+	if side_view != null and not side_view.pinned:
+		return # the panel's row; the map stays (owner, 2026-11-14). Pinned (WP3.12): the system opens too
 	if galaxy.relocating:
 		_end_relocating()
 		_send({"verb": "merge_relocations", "star": star_id})
@@ -4792,6 +4888,45 @@ func _on_star_clicked(star_id: int) -> void:
 				fleet_panel.order_done(result))
 		return
 	_send({"verb": "select_star", "star": star_id}, _on_star_selected)
+
+
+## The open side panel (if any) moves to a star's row: a star click's, or the previous/next
+## colony's. Returns that panel, or null. `stepping`: the previous/next buttons, which only move
+## the selection: an armed Planets panel (COLONY / OUTPOST) sends a ship to a star given it, and
+## stepping past a system mustn't.
+func _side_panel_select_star(star_id: int, stepping := false) -> Control:
+	for panel_name: String in SIDE_PANELS.values():
+		var side_view: Control = _views.get(panel_name)
+		if side_view != null and side_view.visible:
+			if stepping and "send_kind" in side_view and String(side_view.send_kind) != "":
+				return null
+			if "fleets" in side_view:
+				side_view.fleets = galaxy.fleets
+			side_view.select_star(star_id)
+			return side_view
+	return null
+
+
+## The previous/next colony buttons: the open side panel follows to the colony's system, as a
+## star click does, so Leaders shows the system the map moved to.
+func _on_colony_cycled(result: Dictionary) -> void:
+	if result.get("ok", false) and result.has("star"):
+		_side_panel_select_star(int(result.star), true)
+	_on_star_selected(result)
+
+
+## Where the previous/next colony system buttons step from: the open Colonies or Leaders panel's
+## selected row (a click picks it; hovering a row only marks its star), else the system whose pane
+## is open, else -1 (the game's last one shown). Not the Planets panel's: its rows are planets
+## still free, which most of the player's systems don't have, so its selection can't follow the steps.
+func _cycle_from() -> int:
+	for panel_name: String in ["colonies_panel", "leaders_panel"]:
+		var side_view: Control = _views.get(panel_name)
+		if side_view != null and side_view.visible and side_view.has_method("selected_star"):
+			var star: int = side_view.selected_star()
+			if star >= 0:
+				return star
+	return _panel_star
 
 
 func _on_star_selected(result: Dictionary) -> void:
@@ -5054,17 +5189,25 @@ func _on_colony_pane_resized() -> void:
 ## under the side tabs).
 ## The colony's landscape (owner, 2026-11-20): a 4:3 frame as tall as the colony pane, after it,
 ## or after the build pane when that is out (pushed right); against the side tabs the build pane
-## overlaps it by the difference. On screens with room for it beside the colony pane it opens with
-## the pane; VIEW COLONY shows or hides it; hidden by hand it stays hidden for that colony.
-var _landscape_hidden_for := -1
+## overlaps it by the difference. VIEW COLONY is a toggle, saved with the interface settings: on,
+## each colony's landscape opens with the colony pane where it fits beside it (and stays up from
+## one colony to the next); off, only VIEW COLONY opens it. Hiding it by hand (VIEW COLONY, a right
+## click, its X) turns the toggle off; closing the colony pane or leaving the galaxy doesn't.
+var _landscape_on: bool = Themes.saved_value("colony", "landscape", true)
+
+
+func _set_landscape_on(on: bool) -> void:
+	_landscape_on = on
+	Themes.save_value("colony", "landscape", on)
 
 
 func _toggle_landscape(colony_id: int) -> void:
 	var land := _view("colony_landscape")
 	if land.shown() and int(land.colony_id) == colony_id:
 		land.close()
+		_set_landscape_on(false)
 		return
-	_landscape_hidden_for = -1
+	_set_landscape_on(true)
 	_show_landscape(colony_id)
 
 
@@ -5074,7 +5217,7 @@ func _on_colony_shown(colony_id: int) -> void:
 		if int(land.colony_id) != colony_id:
 			land.open(colony_id)
 		_place_landscape.call_deferred()
-	elif colony_id != _landscape_hidden_for and _landscape_fits_beside():
+	elif _landscape_on and _landscape_fits_beside():
 		_show_landscape(colony_id)
 	else:
 		_view("colony_landscape").prefetch(colony_id) # VIEW COLONY finds it ready
@@ -5083,6 +5226,7 @@ func _on_colony_shown(colony_id: int) -> void:
 func _show_landscape(colony_id: int) -> void:
 	var land := _view("colony_landscape")
 	land.open(colony_id)
+	_view("colony_pane").show_landscape_on(true)
 	_place_landscape.call_deferred()
 
 
@@ -5769,8 +5913,20 @@ func _smoke_native() -> void:
 			pane.landscape_toggled.emit(int(source.colony)) # VIEW COLONY: shown
 			await get_tree().create_timer(1.0).timeout
 			var shown_again: bool = land.visible
-			print("smoke: landscape back after the build pane %s; VIEW COLONY hid it %s, stayed hidden %s, showed it again %s" % [back, hidden_now,
-				stays_hidden, shown_again])
+			# VIEW COLONY is a toggle: lit while it's up; hidden by hand (VIEW COLONY, a right click)
+			# it is off, and saved off; on again with VIEW COLONY.
+			var view_button: Button = pane.get_node("Scroll/Box/View")
+			var lit_when_shown: bool = view_button.button_pressed and _landscape_on
+			land._hide_by_hand() # as a right click on it
+			await get_tree().create_timer(0.5).timeout
+			var right_click_off: bool = not land.shown() and not _landscape_on and not view_button.button_pressed and \
+				not bool(Themes.saved_value("colony", "landscape", true))
+			pane.landscape_toggled.emit(int(source.colony)) # VIEW COLONY: on again
+			await get_tree().create_timer(1.0).timeout
+			var toggle_back: bool = land.visible and _landscape_on and view_button.button_pressed
+			print("smoke: landscape back after the build pane %s; VIEW COLONY hid it %s, stayed hidden %s, showed it again %s; toggle lit %s, right click turned it off %s, on again %s" % [back, hidden_now,
+				stays_hidden, shown_again, lit_when_shown, right_click_off, toggle_back])
+			shown_again = shown_again and lit_when_shown and right_click_off and toggle_back
 			get_window().size = window_before
 			await get_tree().create_timer(0.5).timeout
 			if not shown_by_itself or layers < 3 or not beside or (not pushed and not narrow) or not back or not hidden_now or not stays_hidden or not shown_again \

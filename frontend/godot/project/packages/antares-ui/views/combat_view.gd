@@ -176,6 +176,8 @@ var _strip_bars: Control
 var _strip_info: Label
 var _weapon_chips := {} # slot -> chip
 var _strip_weapons: HBoxContainer
+var _wp_left: Button # the weapons' scroll arrows: only while they don't all fit
+var _wp_right: Button
 var _actions: HBoxContainer
 var _top_right: Control # the pocket under the initiative bar: Show Health and the move speed
 var _bottom: Control # the actions row (Wait, Done, End turn, Auto), framed with the weapons in one bottom pocket
@@ -680,6 +682,19 @@ func _my_turn() -> bool:
 	return _request_id >= 0
 
 
+## For drawing only: still the player's turn just after an order that leaves the ship acting
+## (a weapon set ready, held or off; the missile warning cleared), until the game asks again. The
+## request ends when the order is sent, so the move grid, the ring and the buttons blinked off and
+## on with every weapon toggle (owner 2026-12-03).
+func _turn_shown() -> bool:
+	return _request_id >= 0 or Time.get_ticks_msec() < _turn_shown_until
+
+
+var _turn_shown_until := 0
+const QUICK_ORDERS := ["toggle_weapon", "missile_warning"]
+const QUICK_ORDER_HOLD_MS := 1500
+
+
 func _ships_list() -> Array:
 	return state.get("ships", [])
 
@@ -1139,7 +1154,7 @@ func _draw_marks() -> void:
 	# The acting ship's legal squares lit as the original lights its grid (owner 2026-11-22), each
 	# where the ship would stand (its centre), not the square's own centre: the dots drew a big
 	# ship's squares half a ship off. Shown always (Options) or while the pointer is on the field.
-	if _my_turn() and _alive(acting_ship) and (_always_moves or _pointer_on_field()):
+	if _turn_shown() and _alive(acting_ship) and (_always_moves or _pointer_on_field()):
 		var half := Vector2(SQUARE, SQUARE) / 2.0
 		for code in state.get("legal", []):
 			var square := Vector2i(int(code) / 1000, int(code) % 1000)
@@ -1151,7 +1166,7 @@ func _draw_marks() -> void:
 	if _alive(acting_ship) and _ships.has(acting):
 		var e: Dictionary = _ships[acting]
 		var radius := _radius(acting)
-		_dashed_circle(e.shown, radius + 6.0, Color(AMBER, 0.85 if _my_turn() else 0.45), 2.0 * width)
+		_dashed_circle(e.shown, radius + 6.0, Color(AMBER, 0.85 if _turn_shown() else 0.45), 2.0 * width)
 	# Hull crescents: the hovered ship, or every ship with "Always show health" (or Alt held).
 	for index in _ships.keys():
 		var ship := _ship(index)
@@ -1160,13 +1175,16 @@ func _draw_marks() -> void:
 		if _always_health or _alt_held or index == _hover_ship:
 			_draw_crescent(_ships[index].shown, _radius(index) + 9.0 * maxf(1.0, 1.2 / _zoom), _view_ship(ship), width)
 	# Previews: a move to the hovered square, or fire at the hovered enemy.
-	if _my_turn() and _alive(acting_ship) and _ships.has(acting):
+	if _turn_shown() and _alive(acting_ship) and _ships.has(acting):
 		var from: Vector2 = _ships[acting].shown
 		var hovered := _ship(_hover_ship)
 		var stack_at := _missile_point(_hover_missile) if _hover_missile >= 0 else Vector2.INF
 		if _alive(hovered) and not _mine(hovered):
 			var at: Vector2 = _ships[_hover_ship].shown
-			_marks.draw_dashed_line(from, at, Color(FIRE, 0.8), 2.0 * width, 8.0 * width)
+			# Fire colour when something can fire at it; the weapon chips' dim grey when nothing can
+			# (fired this turn, switched off, or out of reach).
+			var can_fire := not _slots_against(_hover_ship).is_empty()
+			_marks.draw_dashed_line(from, at, Color(FIRE, 0.8) if can_fire else Color(DIM, 0.55), 2.0 * width, 8.0 * width)
 		elif stack_at != Vector2.INF:
 			_marks.draw_dashed_line(from, stack_at, Color(FIRE, 0.8), 2.0 * width, 8.0 * width)
 			_dashed_circle(stack_at, 18.0, Color(FIRE, 0.85), 2.0 * width)
@@ -1537,7 +1555,7 @@ func _update_hover() -> void:
 ## a torpedo, which the original's warning skips (the battle state's torpedo_squares); the move
 ## still goes ahead, so no button.
 func _update_warning() -> void:
-	var my_turn := _my_turn()
+	var my_turn := _turn_shown()
 	var warning := 0
 	if my_turn and int(state.get("missile_warning", 0)) == 1:
 		warning = 1
@@ -1877,6 +1895,7 @@ func _act(action: Dictionary) -> void:
 		return
 	var id := _request_id
 	_request_id = -1
+	_turn_shown_until = Time.get_ticks_msec() + QUICK_ORDER_HOLD_MS if QUICK_ORDERS.has(String(action.get("action", ""))) else 0
 	_close_menu()
 	game.answer_request_text(id, 1, JSON.stringify(action))
 	_refresh_hud()
@@ -2069,7 +2088,7 @@ func _build_hud() -> void:
 	_actions_grid.hide()
 	actions_pad.add_child(_actions_grid)
 
-	# The weapons pocket on the bottom edge, about half the screen wide; its weapons scroll.
+	# The weapons pocket on the bottom edge; its weapons scroll when they don't fit (_layout).
 	_strip = _panel(&"BottomPocket")
 	add_child(_strip)
 	var row := HBoxContainer.new()
@@ -2090,7 +2109,8 @@ func _build_hud() -> void:
 	_strip_bars = _bars_control(Vector2(130, 8))
 	who.add_child(_strip_bars)
 	row.add_child(VSeparator.new())
-	row.add_child(_arrow(true, "More weapons", func(): _scroll_by(_wp_scroll, -200)))
+	_wp_left = _arrow(true, "More weapons", func(): _scroll_by(_wp_scroll, -200))
+	row.add_child(_wp_left)
 	_wp_scroll = ScrollContainer.new()
 	_wp_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_wp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -2099,7 +2119,8 @@ func _build_hud() -> void:
 	_strip_weapons = HBoxContainer.new()
 	_strip_weapons.add_theme_constant_override("separation", 4)
 	_wp_scroll.add_child(_strip_weapons)
-	row.add_child(_arrow(false, "More weapons", func(): _scroll_by(_wp_scroll, 200)))
+	_wp_right = _arrow(false, "More weapons", func(): _scroll_by(_wp_scroll, 200))
+	row.add_child(_wp_right)
 	var pad_right := Control.new()
 	pad_right.custom_minimum_size = Vector2(6, 0)
 	row.add_child(pad_right)
@@ -2141,6 +2162,9 @@ func _build_hud() -> void:
 	_frame_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_frame_overlay.draw.connect(_draw_frame)
 	add_child(_frame_overlay)
+
+
+const STRIP_GAP := 12.0 # between the weapons pocket and the hover card's or round box's corner
 
 
 ## Where the edge pockets sit (the galaxy's offsets: map_controls.gd, galaxy_bar.gd).
@@ -2186,11 +2210,25 @@ func _layout() -> void:
 	var ko := clampf(_options_anim, 0.0, 1.0)
 	_options_panel.position = Vector2(roundf((size.x - _options_panel.size.x) / 2.0), lerpf(out_y - _options_panel.size.y * 0.6, out_y, ko))
 	_options_panel.modulate.a = ko
-	# The weapons pocket: at most half the screen, centred, on the bottom edge.
-	var wp_chrome := _strip.get_combined_minimum_size().x - _wp_scroll.get_combined_minimum_size().x
-	var wp_room := maxf(half_screen - wp_chrome, 120.0)
+	# The weapons pocket, centred on the bottom edge: as wide as the room between the hover card's
+	# corner and the round box's (the wider of the two, on both sides, with a gap), so every weapon's
+	# status shows when it can. The arrows only come when they still don't all fit (owner
+	# 2026-12-03: they showed even when the weapons fitted, and took the room that would have).
+	var arrows := 0.0
+	for a: Button in [_wp_left, _wp_right]:
+		arrows += a.get_combined_minimum_size().x + float(_strip_row.get_theme_constant("separation"))
+	var wp_chrome := _strip.get_combined_minimum_size().x - _wp_scroll.get_combined_minimum_size().x - (arrows if _wp_left.visible else 0.0)
+	var side := maxf(_card.get_combined_minimum_size().x, _top_left.get_combined_minimum_size().x)
+	# A narrow window: never below a usable width (the corner boxes overlap it then, as before).
+	var strip_max := maxf(size.x - 2.0 * (edge + side + STRIP_GAP), minf(half_screen, 360.0))
 	var wp_content := _strip_weapons.get_combined_minimum_size()
+	var fits := wp_content.x <= strip_max - wp_chrome
+	_wp_left.visible = not fits
+	_wp_right.visible = not fits
+	var wp_room := maxf(strip_max - wp_chrome - (0.0 if fits else arrows), 120.0)
 	_wp_scroll.custom_minimum_size = Vector2(minf(wp_content.x, wp_room), wp_content.y)
+	if fits:
+		_wp_scroll.scroll_horizontal = 0
 	_strip.reset_size()
 	_strip.position = Vector2(roundf((size.x - _strip.size.x) / 2.0), size.y - edge - _strip.size.y)
 	# Play-test item 49 (owner, 2026-12-01, clearviewborderbroke.png): with no ship of the player's
@@ -2678,7 +2716,7 @@ func _refresh_hud() -> void:
 		their_owner = int(state.get("defender", -1)) if me == int(state.get("attacker", -1)) else int(state.get("attacker", -1))
 	_strength_label.text = "%s  %d ships          %s  %d%s" % [_side_name(me), my_count, _side_name(their_owner), their_count,
 		" + colony" if planet else ""]
-	var my_turn := _my_turn()
+	var my_turn := _turn_shown()
 	_wait_button.disabled = not my_turn or not bool(state.get("can_wait", true))
 	_done_button.disabled = not my_turn
 	_end_button.disabled = not my_turn
@@ -2758,11 +2796,11 @@ func _refresh_strip() -> void:
 
 
 ## The acting ship's weapon slots that can hit `target` now (the state's "targets").
-func _slots_against(target: int) -> Dictionary:
+func _slots_against(target: int, kind := "slots") -> Dictionary:
 	var slots := {}
 	for entry: Dictionary in state.get("targets", []):
 		if int(entry.get("ship", -1)) == target:
-			for slot in entry.get("slots", []):
+			for slot in entry.get(kind, []):
 				slots[int(slot)] = true
 	return slots
 
@@ -2960,14 +2998,23 @@ func _place_card() -> void:
 		lines.append("%d moves" % int(ship.get("moves", 0)))
 	_card_body.text = "\n".join(lines)
 	_card_fire.text = ""
-	if _my_turn() and not _mine(ship) and shown == _hover_ship:
+	if _turn_shown() and not _mine(ship) and shown == _hover_ship:
 		var acting := _ship(int(state.get("ship", -1)))
 		var slots := _slots_against(_hover_ship)
 		var can := []
 		for weapon: Dictionary in acting.get("weapons", []):
 			if slots.has(int(weapon.get("slot", -1))):
 				can.append("%d %s" % [int(weapon.get("count", 0)), String(weapon.get("name", ""))])
-		_card_fire.text = ("Click to fire: " + ", ".join(can)) if not can.is_empty() else "No weapon can reach it from here"
+		# The first that applies: something can fire; the weapons that reach it have fired (or
+		# are out of ammo, or a torpedo recharges); they're all switched off; nothing reaches it.
+		if not can.is_empty():
+			_card_fire.text = "Click to fire: " + ", ".join(can)
+		elif not _slots_against(_hover_ship, "spent").is_empty():
+			_card_fire.text = "Nothing left to fire this turn"
+		elif not _slots_against(_hover_ship, "off").is_empty():
+			_card_fire.text = "Weapons that reach it are switched off"
+		else:
+			_card_fire.text = "No weapon can reach it from here"
 	_card_fire.visible = _card_fire.text != ""
 	if was_hidden:
 		_refresh_strip() # the chips (and the Bridge's and console's weapon rows) light for this target
