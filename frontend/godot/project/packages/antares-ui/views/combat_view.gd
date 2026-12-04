@@ -734,9 +734,28 @@ func _apply_shield(index: int, ship: Dictionary) -> void:
 	e.sprite.modulate = Color(1, 1, 1, 0.62) if _acted(index) and not e.planet else Color.WHITE
 
 
+## Alt shows every ship's hull arcs and every stack's aim channel while held.
+func _set_alt_held(held: bool) -> void:
+	if held == _alt_held:
+		return
+	_alt_held = held
+	for index in _ships.keys():
+		_apply_shield(index, _ship(index))
+	_marks.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_set_alt_held(false)
+
+
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	# Alt let go where this window didn't hear it (Alt+Tab, or another window had focus): the key's
+	# own state wins, or the hull arcs and channels stayed shown (owner 2026-12-03).
+	if _alt_held and not Input.is_key_pressed(KEY_ALT):
+		_set_alt_held(false)
 	_check_hold()
 	if _flyers_moving() or _aim_animating:
 		_marks.queue_redraw()
@@ -1914,11 +1933,7 @@ func _input(event: InputEvent) -> void:
 	if key == null:
 		return
 	if key.keycode == KEY_ALT:
-		if key.pressed != _alt_held:
-			_alt_held = key.pressed
-			for index in _ships.keys():
-				_apply_shield(index, _ship(index))
-			_marks.queue_redraw()
+		_set_alt_held(key.pressed)
 		return
 	if not key.pressed or key.echo:
 		return
