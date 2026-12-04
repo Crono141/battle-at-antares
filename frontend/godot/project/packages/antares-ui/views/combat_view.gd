@@ -1085,18 +1085,19 @@ func _draw_marks() -> void:
 			continue
 		if _always_health or _alt_held or index == _hover_ship:
 			_draw_crescent(_ships[index].shown, _radius(index) + 9.0 * maxf(1.0, 1.2 / _zoom), _view_ship(ship), width)
-	# Previews: a move to the hovered square, or fire at the hovered enemy.
+	# Previews: a move to the hovered square, or fire at the hovered enemy (its channel is drawn
+	# below, with the stacks', once their lanes are known).
+	var fire := {}
 	if _my_turn() and _alive(acting_ship) and _ships.has(acting):
 		var from: Vector2 = _ships[acting].shown
 		var hovered := _ship(_hover_ship)
 		var enemy_stack := _missile(_hover_enemy_missile())
 		if _alive(hovered) and not _mine(hovered):
-			_draw_channel(_ship_body(acting), _ship_body(_hover_ship), aim, aim == FIRE_AIM, width, _ring_radius(acting),
-					aim == FIRE_AIM and _some_hold_back(acting_ship, _slots_against(_hover_ship)))
+			fire = {"src": _ship_body(acting), "dst": _ship_body(_hover_ship), "animated": aim == FIRE_AIM,
+				"partial": aim == FIRE_AIM and _some_hold_back(acting_ship, _slots_against(_hover_ship))}
 		elif not enemy_stack.is_empty():
-			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), aim, aim == FIRE_AIM, width, _ring_radius(acting),
-					aim == FIRE_AIM and _some_hold_back(acting_ship, _slots_against_stack(_hover_enemy_missile())),
-					_two_way_lane(enemy_stack, width))
+			fire = {"src": _ship_body(acting), "dst": _stack_body(enemy_stack), "animated": aim == FIRE_AIM,
+				"partial": aim == FIRE_AIM and _some_hold_back(acting_ship, _slots_against_stack(_hover_enemy_missile()))}
 		elif _hover_ship < 0 and _square_legal(_hover_square):
 			var to := _square_center(_hover_square, acting_ship)
 			_marching_dashes(from, to, Color(AMBER, 0.9), 2.5 * width, 6.0 * width, width)
@@ -1117,14 +1118,37 @@ func _draw_marks() -> void:
 	# a stack without its art yet as a marker in the owner's colour.
 	# Where flying stacks are going: the hovered one, or all of them while Alt is held. The player's
 	# in blue, the enemy's in red.
+	var stack_channels: Array = []
 	for missile: Dictionary in state.get("missiles", []):
 		if not _alt_held and int(missile.get("i", -1)) != _hover_missile:
 			continue
 		var goal := _stack_target_body(missile)
 		if goal.has_area():
-			var mine := int(missile.get("owner", -1)) == int(state.get("player", -2))
-			_draw_channel(_stack_body(missile), goal, MINE_AIM if mine else ENEMY_AIM, true, width, 0.0, false,
-					_two_way_lane(missile, width))
+			stack_channels.append({"missile": missile, "src": _stack_body(missile), "dst": goal, "lane": 0.0})
+	# Lanes (owner 2026-12-03): a stack's channel that would lie along the fire channel (one coming
+	# for the acting ship, or passing it on the way to a ship behind) runs beside it instead: the
+	# fire channel to its right, the other on the far side whichever way it runs. Only overlaps with
+	# the fire channel count, never between stacks.
+	var fire_lane := 0.0
+	if not fire.is_empty():
+		var f1: Vector2 = (fire.src as Rect2).get_center()
+		var f2: Vector2 = (fire.dst as Rect2).get_center()
+		for c: Dictionary in stack_channels:
+			var c1: Vector2 = (c.src as Rect2).get_center()
+			var c2: Vector2 = (c.dst as Rect2).get_center()
+			if _channels_overlap(f1, f2, c1, c2, 26.0 * width):
+				fire_lane = 13.0 * width
+				c.lane = -13.0 * width if (c2 - c1).dot(f2 - f1) > 0.0 else 13.0 * width
+		_draw_channel(fire.src, fire.dst, aim, fire.animated, width, _ring_radius(acting), fire.partial, fire_lane)
+	# Alt and a hover: the hovered pair at full strength, every other stack's channel faint and still.
+	var emphasis := _alt_held and (not fire.is_empty() or _hover_missile >= 0)
+	for c: Dictionary in stack_channels:
+		var missile: Dictionary = c.missile
+		var faint := emphasis and int(missile.get("i", -1)) != _hover_missile
+		var mine := int(missile.get("owner", -1)) == int(state.get("player", -2))
+		_channel_fade = 0.35 if faint else 1.0
+		_draw_channel(c.src, c.dst, MINE_AIM if mine else ENEMY_AIM, not faint, width, 0.0, false, float(c.lane))
+	_channel_fade = 1.0
 	var font := get_theme_default_font()
 	for missile: Dictionary in state.get("missiles", []):
 		var at := _flyer_at(missile)
@@ -1291,16 +1315,18 @@ func _ready_count(ship: Dictionary) -> int:
 	return ready
 
 
-## How far to the side of its line a channel runs when the acting ship aims at an enemy stack
-## that is heading for that same ship (owner 2026-12-03: the incoming red lane drew over the
-## outgoing green one, and their chevrons crossed). Each channel keeps to the right of its own way,
-## so the two lanes run side by side; 0 otherwise.
-func _two_way_lane(stack: Dictionary, k: float) -> float:
-	if stack.is_empty() or int(stack.get("i", -1)) != _hover_enemy_missile() or not _my_turn():
-		return 0.0
-	if bool(stack.get("target_missile", false)) or int(stack.get("target", -1)) != int(state.get("ship", -1)):
-		return 0.0
-	return 13.0 * k
+## Whether the channel c1 -> c2 lies along the fire channel f1 -> f2 on screen: a third or more of
+## the fire channel within `near` (field units) of it.
+func _channels_overlap(f1: Vector2, f2: Vector2, c1: Vector2, c2: Vector2, near: float) -> bool:
+	var close := 0
+	for i in range(1, 20):
+		var p := f1.lerp(f2, float(i) / 20.0)
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, c1, c2)) < near:
+			close += 1
+	return close >= 6
+
+
+var _channel_fade := 1.0 # a faint channel's strength (Alt with a hover: those not hovered)
 
 
 ## An aim channel from `src` to `dst` (owner 2026-12-03): two rails from the source's outline
@@ -1311,7 +1337,7 @@ func _two_way_lane(stack: Dictionary, k: float) -> float:
 ## give way to a pulsing head; with no room left (touching or overlapping) a solid arrowhead sits
 ## between the two bodies. `partial`: only some of the ready weapons will fire, shown as dashed
 ## rails and every second chevron dim.
-## `lane`: the whole channel runs that far to the side of its line (_two_way_lane).
+## `lane`: the whole channel runs that far to the side of its line (lanes: _draw_marks).
 func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: float, ring := 0.0, partial := false, lane := 0.0) -> void:
 	var a := src.get_center()
 	var b := dst.get_center()
@@ -1347,7 +1373,7 @@ func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: floa
 		var mid := (src_edge + length - dst_edge) / 2.0
 		var head := PackedVector2Array([at.call(mid + 9.0 * k, 0.0), at.call(mid - 9.0 * k, 11.0 * k),
 				at.call(mid - 4.0 * k, 0.0), at.call(mid - 9.0 * k, -11.0 * k), at.call(mid + 9.0 * k, 0.0)])
-		_marks.draw_colored_polygon(head.slice(0, 4), Color(color, 0.2 + 0.5 * pulse))
+		_marks.draw_colored_polygon(head.slice(0, 4), Color(color, (0.2 + 0.5 * pulse) * _channel_fade))
 		_channel_stroke(head, color, 0.7 + 0.3 * pulse, 1.8 * k)
 		return
 	var head_len := minf(22.0 * k, room * 0.45)
@@ -1377,7 +1403,7 @@ func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: floa
 		if animated:
 			_aim_animating = true
 		_marks.draw_colored_polygon(PackedVector2Array([at.call(base, head_half), at.call(tip, 0.0),
-				at.call(base, -head_half)]), Color(color, 0.1 + 0.45 * pulse))
+				at.call(base, -head_half)]), Color(color, (0.1 + 0.45 * pulse) * _channel_fade))
 		return
 	# Chevron j sits at j * gap + shift; counting from a fixed origin keeps "every second one" on
 	# the same chevrons as they run.
@@ -1439,8 +1465,8 @@ func _marching_dashes(from: Vector2, to: Vector2, color: Color, line: float, das
 
 ## A channel line: a soft glow under a solid stroke.
 func _channel_stroke(points: PackedVector2Array, color: Color, alpha: float, line: float) -> void:
-	_marks.draw_polyline(points, Color(color, 0.22 * alpha), line + 4.0 * line / 1.8, true)
-	_marks.draw_polyline(points, Color(color, 0.95 * alpha), line, true)
+	_marks.draw_polyline(points, Color(color, 0.22 * alpha * _channel_fade), line + 4.0 * line / 1.8, true)
+	_marks.draw_polyline(points, Color(color, 0.95 * alpha * _channel_fade), line, true)
 
 
 ## A closed outline of `rect` with rounded corners.
