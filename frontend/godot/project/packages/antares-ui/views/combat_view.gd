@@ -1093,7 +1093,8 @@ func _draw_marks() -> void:
 			_draw_channel(_ship_body(acting), _ship_body(_hover_ship), aim, aim == FIRE_AIM, width, _ring_radius(acting),
 					aim == FIRE_AIM and _some_hold_back(acting_ship, _hover_ship))
 		elif not enemy_stack.is_empty():
-			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), aim, true, width, _ring_radius(acting))
+			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), aim, true, width, _ring_radius(acting), false,
+					_two_way_lane(enemy_stack, width))
 		elif _hover_ship < 0 and _square_legal(_hover_square):
 			var to := _square_center(_hover_square, acting_ship)
 			_marching_dashes(from, to, Color(AMBER, 0.9), 2.5 * width, 6.0 * width, width)
@@ -1120,7 +1121,8 @@ func _draw_marks() -> void:
 		var goal := _stack_target_body(missile)
 		if goal.has_area():
 			var mine := int(missile.get("owner", -1)) == int(state.get("player", -2))
-			_draw_channel(_stack_body(missile), goal, MINE_AIM if mine else ENEMY_AIM, true, width)
+			_draw_channel(_stack_body(missile), goal, MINE_AIM if mine else ENEMY_AIM, true, width, 0.0, false,
+					_two_way_lane(missile, width))
 	var font := get_theme_default_font()
 	for missile: Dictionary in state.get("missiles", []):
 		var at := _flyer_at(missile)
@@ -1282,6 +1284,18 @@ func _some_hold_back(acting_ship: Dictionary, target: int) -> bool:
 	return _slots_against(target).size() < ready
 
 
+## How far to the side of its line a channel runs when the acting ship aims at an enemy stack
+## that is heading for that same ship (owner 2026-12-03: the incoming red lane drew over the
+## outgoing green one, and their chevrons crossed). Each channel keeps to the right of its own way,
+## so the two lanes run side by side; 0 otherwise.
+func _two_way_lane(stack: Dictionary, k: float) -> float:
+	if stack.is_empty() or int(stack.get("i", -1)) != _hover_enemy_missile() or not _my_turn():
+		return 0.0
+	if bool(stack.get("target_missile", false)) or int(stack.get("target", -1)) != int(state.get("ship", -1)):
+		return 0.0
+	return 13.0 * k
+
+
 ## An aim channel from `src` to `dst` (owner 2026-12-03): two rails from the source's outline
 ## flaring into an arrowhead at the target, chevrons running along between them (still when
 ## `animated` is false). The outline is the acting ship's ring when `ring` > 0 (drawn with the
@@ -1290,7 +1304,8 @@ func _some_hold_back(acting_ship: Dictionary, target: int) -> bool:
 ## give way to a pulsing head; with no room left (touching or overlapping) a solid arrowhead sits
 ## between the two bodies. `partial`: only some of the ready weapons will fire, shown as dashed
 ## rails and every second chevron dim.
-func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: float, ring := 0.0, partial := false) -> void:
+## `lane`: the whole channel runs that far to the side of its line (_two_way_lane).
+func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: float, ring := 0.0, partial := false, lane := 0.0) -> void:
 	var a := src.get_center()
 	var b := dst.get_center()
 	var length := a.distance_to(b)
@@ -1298,7 +1313,7 @@ func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: floa
 		return
 	var u := (b - a) / length
 	var n := Vector2(-u.y, u.x)
-	var at := func(t: float, side: float) -> Vector2: return a + u * t + n * side
+	var at := func(t: float, side: float) -> Vector2: return a + u * t + n * (side + lane)
 	var src_edge := _edge_along(src.size / 2.0, u)
 	var dst_edge := _edge_along(dst.size / 2.0, u)
 	var pad := clampf((length - src_edge - dst_edge) / 4.0, 3.0 * k, 10.0 * k)
@@ -1306,12 +1321,12 @@ func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: floa
 	var half := Vector2.ZERO
 	var corner := 0.0
 	if ring <= 0.0:
-		var box := src.grow(pad)
+		var box := src.grow(pad + absf(lane)) # wide enough that a lane's rails still start on it
 		half = box.size / 2.0
 		corner = minf(8.0 * k, pad + 3.0 * k)
 		_channel_stroke(_rounded_rect(box, corner), color, 0.9, 1.6 * k)
-	var start_left := _outline_exit(half, corner, ring, u, n, hw)
-	var start_right := _outline_exit(half, corner, ring, u, n, -hw)
+	var start_left := _outline_exit(half, corner, ring, u, n, hw + lane)
+	var start_right := _outline_exit(half, corner, ring, u, n, -hw + lane)
 	var start := maxf(start_left, start_right)
 	var tip := length - dst_edge - pad
 	var room := tip - start
