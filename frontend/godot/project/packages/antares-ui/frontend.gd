@@ -8964,9 +8964,21 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 	var legacy_clicks := 0
 	var waited := 0.0
 	var next_probe := 20.0
+	# Play-test item 48 (owner, 2026-12-04: test it): --net-drop: once the battle is up the host
+	# marks battle_on and the outside script kills the joiner; the host answers the disconnect
+	# question No and must land on the title with the battle view gone.
+	var drop := is_host and "--net-drop" in OS.get_cmdline_user_args()
+	var drop_marked := false
 	while waited < 480.0:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
+		if drop:
+			if seen and not drop_marked:
+				drop_marked = true
+				mark.call("battle_on")
+			var asked: Control = _views.get("dialog")
+			if overlay.visible and asked != null and asked.visible and String(asked.get_node("Fit/Box/Text").text).contains("has disconnected"):
+				return await _smoke_net_drop_answer(asked, shots)
 		if waited >= next_probe and not seen:
 			next_probe += 30.0
 			var wait_view: Control = _views.get("net_wait")
@@ -9070,6 +9082,31 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 	else:
 		mark.call("finished")
 	return seen and network and my_turns > 0 and saw_waiting and diplomacy_ok
+
+
+## Item 48's check (--net-drop): the disconnect question answered No; within 30 s the game must be
+## on a lobby screen (the title) with no battle view or battle-loading screen over it.
+func _smoke_net_drop_answer(asked: Control, shots: String) -> bool:
+	var question := String(asked.get_node("Fit/Box/Text").text).strip_edges().replace("\n", " ")
+	print("smoke: net-drop: host: asked '%s' during the battle (battle view up %s); answering No" % [question,
+		_combat != null and _combat.visible])
+	if shots != "":
+		await host.shot(shots + "/net-drop-question.png")
+	asked._answer(0)
+	var waited := 0.0
+	while waited < 30.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		if native_screen in LOBBY_SCREENS and (_combat == null or not _combat.visible):
+			break
+	await get_tree().create_timer(2.0).timeout # anything left over shows by now
+	var battle_up := _combat != null and _combat.visible
+	var ok := native_screen in LOBBY_SCREENS and not battle_up and not overlay.visible
+	print("smoke: net-drop: host: after %.1f s: screen %d, battle view up %s, overlay up %s -> %s" % [waited, native_screen,
+		battle_up, overlay.visible, "OK" if ok else "FAILED"])
+	if shots != "":
+		await host.shot(shots + "/net-drop-after.png")
+	return ok
 
 
 ## `--net-diplomacy` (with `--net-battle`, after the battle's turn: the two humans have met; WP6.7):
