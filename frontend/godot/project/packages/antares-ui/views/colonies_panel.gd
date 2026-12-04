@@ -239,6 +239,11 @@ func select_planet(planet_id: int) -> bool:
 	return false
 
 
+## The selected row's system (a click picks it; hovering only shows the info), or -1.
+func selected_star() -> int:
+	return int(_row_data(selected).get("star", -1))
+
+
 func _select(colony_id: int) -> void:
 	selected = colony_id
 	for id: int in _rows:

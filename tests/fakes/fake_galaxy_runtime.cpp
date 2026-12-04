@@ -20,6 +20,7 @@ namespace TEST_GALAXY {
     int box_to_top = 0;
     int box_vanished = 0;
     int16_t cycle_to = -1; // where Cycle_Star_Icons moves
+    std::set<int16_t> colony_stars; // where HAROLD::Player_Has_Colony says the player has a colony
 } // namespace TEST_GALAXY
 
 namespace MOX {
@@ -169,8 +170,8 @@ namespace HAROLD {
     bool __cdecl Player_Has_Dimensional_Portal(s_player*, s_star_data*) {
         return false;
     }
-    bool __cdecl Player_Has_Colony(int16_t, int16_t) {
-        return false;
+    bool __cdecl Player_Has_Colony(int16_t, int16_t star) {
+        return TEST_GALAXY::colony_stars.count(star) != 0;
     }
     uint8_t __cdecl Player_Has_Visited(int16_t, int16_t star) {
         return TEST_GALAXY::visited.count(star) != 0 ? 1 : 0;

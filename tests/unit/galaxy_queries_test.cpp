@@ -13,6 +13,7 @@
 // the decisions the commands make around those calls.
 
 namespace TEST_GALAXY {
+    extern std::set<int16_t> colony_stars;
     extern std::set<int16_t> visited;
     extern std::set<int16_t> viewable;
     extern int16_t last_colony;
@@ -218,16 +219,46 @@ DOCTEST_TEST_CASE("open_colony opens only the player's colonies") {
     Tear_Down_Galaxy_();
 }
 
-DOCTEST_TEST_CASE("F5 and F6 cycle from the last system shown") {
+DOCTEST_TEST_CASE("F5 and F6 cycle the player's colony systems by name") {
     Set_Up_Galaxy_();
     DOCTEST_CHECK(Contains_(Run_(SCREEN_MAIN, "{\"verb\":\"cycle_colony_star\",\"dir\":2}"), "\"error\":\"bad_args\""));
-    TEST_GALAXY::cycle_to = -1;
+    // No colonies: nothing opens.
+    TEST_GALAXY::colony_stars.clear();
+    MOX::system_star_id_for_auto_select = -1;
     DOCTEST_CHECK(Contains_(Run_(SCREEN_MAIN, "{\"verb\":\"cycle_colony_star\",\"dir\":0}"), "\"opened\":\"none\""));
-    TEST_GALAXY::cycle_to = 0;
+    // Names that sort apart from the star list: alpha (1), Mira (2), Zeta (0), case aside.
+    snprintf(g_stars_[0].name, sizeof(g_stars_[0].name), "Zeta");
+    snprintf(g_stars_[1].name, sizeof(g_stars_[1].name), "alpha");
+    snprintf(g_stars_[2].name, sizeof(g_stars_[2].name), "Mira");
+    TEST_GALAXY::colony_stars = {0, 1, 2};
+    const auto step = [](int dir) {
+        Run_(SCREEN_MAIN, std::string("{\"verb\":\"cycle_colony_star\",\"dir\":") + std::to_string(dir) + "}");
+        return MOX::system_star_id_for_auto_select;
+    };
+    DOCTEST_CHECK(step(0) == 1); // from none: the first by name
+    DOCTEST_CHECK(step(0) == 2);
+    DOCTEST_CHECK(step(0) == 0);
+    DOCTEST_CHECK(step(0) == 1); // round again
+    DOCTEST_CHECK(step(1) == 0); // back: wraps to the last
+    DOCTEST_CHECK(step(1) == 2);
     const std::string result = Run_(SCREEN_MAIN, "{\"verb\":\"cycle_colony_star\",\"dir\":1}");
     DOCTEST_CHECK(Contains_(result, "\"opened\":\"system\""));
-    DOCTEST_CHECK(Contains_(result, "\"star\":0"));
-    DOCTEST_CHECK(MOX::moveable_box[0].id == 0);
+    DOCTEST_CHECK(Contains_(result, "\"star\":1"));
+    DOCTEST_CHECK(MOX::moveable_box[0].id == 1);
+    // From a system with no colony (Zeta): the next name after it, or the one before.
+    TEST_GALAXY::colony_stars = {1, 2};
+    MOX::system_star_id_for_auto_select = 0;
+    DOCTEST_CHECK(step(0) == 1);
+    MOX::system_star_id_for_auto_select = 0;
+    DOCTEST_CHECK(step(1) == 2);
+    // From the system the player selected since (`from`), not the last one stepped to.
+    TEST_GALAXY::colony_stars = {0, 1, 2};
+    MOX::system_star_id_for_auto_select = 1;
+    Run_(SCREEN_MAIN, "{\"verb\":\"cycle_colony_star\",\"dir\":0,\"from\":2}");
+    DOCTEST_CHECK(MOX::system_star_id_for_auto_select == 0); // after Mira: Zeta
+    Run_(SCREEN_MAIN, "{\"verb\":\"cycle_colony_star\",\"dir\":1,\"from\":-1}");
+    DOCTEST_CHECK(MOX::system_star_id_for_auto_select == 2); // none selected: from the last shown (Zeta), back to Mira
+    TEST_GALAXY::colony_stars.clear();
     Tear_Down_Galaxy_();
 }
 
