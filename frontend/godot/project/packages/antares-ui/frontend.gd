@@ -4293,11 +4293,12 @@ func _on_star_clicked(star_id: int) -> void:
 	_send({"verb": "select_star", "star": star_id}, _on_star_selected)
 
 
-## Where the previous/next colony system buttons step from: the open side panel's selected row
-## (a click picks it; hovering a row only marks its star), else the system whose pane is open, else
-## -1 (the game's last one shown).
+## Where the previous/next colony system buttons step from: the open Colonies or Leaders panel's
+## selected row (a click picks it; hovering a row only marks its star), else the system whose pane
+## is open, else -1 (the game's last one shown). Not the Planets panel's: its rows are planets
+## still free, which most of the player's systems don't have, so its selection can't follow the steps.
 func _cycle_from() -> int:
-	for panel_name: String in SIDE_PANELS.values():
+	for panel_name: String in ["colonies_panel", "leaders_panel"]:
 		var side_view: Control = _views.get(panel_name)
 		if side_view != null and side_view.visible and side_view.has_method("selected_star"):
 			var star: int = side_view.selected_star()

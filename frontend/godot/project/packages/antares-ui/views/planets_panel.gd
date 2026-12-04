@@ -418,17 +418,8 @@ func _ship_cell(p: Dictionary) -> Control:
 	return box
 
 
-## The selected row's system (a click picks it), or -1.
-func selected_star() -> int:
-	return _selected_star if selected >= 0 else -1
-
-
-var _selected_star := -1
-
-
 func _select(planet_id: int, star: int) -> void:
 	selected = planet_id
-	_selected_star = star
 	for id: int in _rows:
 		_style_row(_rows[id], id == selected)
 	star_marked.emit(star)
