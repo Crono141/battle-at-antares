@@ -39,6 +39,9 @@ const PLAYER_COLORS := [
 const MONSTER_COLOR := Color(0.72, 0.76, 0.84)
 const AMBER := Color(0.95, 0.70, 0.24)
 const FIRE := Color(1.0, 0.48, 0.29)
+const FIRE_AIM := Color(0.40, 0.90, 0.45) # the acting ship can fire at the hovered enemy
+const MINE_AIM := Color(0.38, 0.66, 1.0) # the player's missile, torpedo or fighter stack heading for its target
+const ENEMY_AIM := Color(1.0, 0.27, 0.22) # an enemy stack heading for its target
 const ARMOR_COLOR := Color(0.79, 0.84, 0.92)
 const STRUCTURE_COLOR := Color(0.94, 0.42, 0.42)
 const SYSTEMS_COLOR := Color(0.95, 0.83, 0.42)
@@ -74,6 +77,7 @@ var _hover_missile := -1 # a missile or fighter stack under the pointer, either 
 var _hover_square := Vector2i(-1, -1)
 var _always_health := false
 var _alt_held := false
+var _aim_animating := false # chevrons or move dashes are running: the marks redraw every frame
 var _drag_from := Vector2.INF
 var _dragged := false
 var _anim_clock := 0.0
@@ -734,7 +738,7 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_check_hold()
-	if _flyers_moving():
+	if _flyers_moving() or _aim_animating:
 		_marks.queue_redraw()
 	# Stacks gone from the state forget their glide.
 	if not _flyers.is_empty():
@@ -1031,6 +1035,7 @@ func _draw_backdrop() -> void:
 
 
 func _draw_marks() -> void:
+	_aim_animating = false
 	if state.is_empty():
 		return
 	var acting := int(state.get("ship", -1))
@@ -1063,19 +1068,17 @@ func _draw_marks() -> void:
 	if _my_turn() and _alive(acting_ship) and _ships.has(acting):
 		var from: Vector2 = _ships[acting].shown
 		var hovered := _ship(_hover_ship)
-		var stack_at := _missile_point(_hover_enemy_missile()) if _hover_enemy_missile() >= 0 else Vector2.INF
+		var enemy_stack := _missile(_hover_enemy_missile())
 		if _alive(hovered) and not _mine(hovered):
-			var at: Vector2 = _ships[_hover_ship].shown
-			# Fire colour when something can fire at it; the weapon chips' dim grey when nothing can
-			# (fired this turn, switched off, or out of reach).
+			# Green, running, when something can fire at it; the weapon chips' dim grey, still, when
+			# nothing can (fired this turn, switched off, or out of reach).
 			var can_fire := not _slots_against(_hover_ship).is_empty()
-			_marks.draw_dashed_line(from, at, Color(FIRE, 0.8) if can_fire else Color(DIM, 0.55), 2.0 * width, 8.0 * width)
-		elif stack_at != Vector2.INF:
-			_marks.draw_dashed_line(from, stack_at, Color(FIRE, 0.8), 2.0 * width, 8.0 * width)
-			_dashed_circle(stack_at, 18.0, Color(FIRE, 0.85), 2.0 * width)
+			_draw_channel(_ship_body(acting), _ship_body(_hover_ship), FIRE_AIM if can_fire else DIM, can_fire, width)
+		elif not enemy_stack.is_empty():
+			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), FIRE_AIM, true, width)
 		elif _hover_ship < 0 and _square_legal(_hover_square):
 			var to := _square_center(_hover_square, acting_ship)
-			_marks.draw_dashed_line(from, to, Color(AMBER, 0.9), 2.5 * width, 6.0 * width)
+			_marching_dashes(from, to, Color(AMBER, 0.9), 2.5 * width, 6.0 * width, width)
 			_marks.draw_circle(to, 4.0 * width * 1.5, AMBER)
 			var e: Dictionary = _ships[acting]
 			var tex: Texture2D = e.sprite.texture
@@ -1091,6 +1094,15 @@ func _draw_marks() -> void:
 	# Missiles, torpedoes and fighters in flight: the original's pictures (CMBTMISL / CMBTFGTR by
 	# type and facing, laid out as CMBTMIS::Draw_Missile does; fighters in their side's colours),
 	# a stack without its art yet as a marker in the owner's colour.
+	# Where flying stacks are going: the hovered one, or all of them while Alt is held. The player's
+	# in blue, the enemy's in red.
+	for missile: Dictionary in state.get("missiles", []):
+		if not _alt_held and int(missile.get("i", -1)) != _hover_missile:
+			continue
+		var goal := _stack_target_body(missile)
+		if goal.has_area():
+			var mine := int(missile.get("owner", -1)) == int(state.get("player", -2))
+			_draw_channel(_stack_body(missile), goal, MINE_AIM if mine else ENEMY_AIM, true, width)
 	var font := get_theme_default_font()
 	for missile: Dictionary in state.get("missiles", []):
 		var at := _flyer_at(missile)
@@ -1179,6 +1191,150 @@ func _radius(index: int) -> float:
 	var e: Dictionary = _ships.get(index, {})
 	var s: Vector2 = e.get("size", Vector2(40, 40))
 	return maxf(s.x, s.y) * 0.5
+
+
+## A ship's body for the aim channels: a square a little inside its picture.
+func _ship_body(index: int) -> Rect2:
+	var half := Vector2.ONE * _radius(index) * 0.8
+	return Rect2((_ships[index].shown as Vector2) - half, half * 2.0)
+
+
+## A flying stack's body: the box around its pictures where they are shown.
+func _stack_body(missile: Dictionary) -> Rect2:
+	var at := _flyer_at(missile)
+	var half := 12.0
+	if missile.has("lbx"):
+		var s: Dictionary = art.sprite(String(missile.lbx).to_lower(), int(missile.get("entry", 0)))
+		if not s.is_empty():
+			half = maxf((s.size as Vector2).x, (s.size as Vector2).y) / 2.0
+	var points: Array = missile.get("pictures", [])
+	if points.is_empty():
+		points = [[-half, -half]]
+	var box := Rect2()
+	for n in points.size():
+		var p: Array = points[n]
+		var one := Rect2(at + Vector2(float(p[0]), float(p[1])), Vector2(half, half) * 2.0)
+		box = one if n == 0 else box.merge(one)
+	return box
+
+
+## The body a stack is heading for (a ship, or a stack it's chasing); empty when it has none.
+func _stack_target_body(missile: Dictionary) -> Rect2:
+	var target := int(missile.get("target", -1))
+	if bool(missile.get("target_missile", false)):
+		var chased := _missile(target)
+		return Rect2() if chased.is_empty() else _stack_body(chased)
+	if _ships.has(target) and _alive(_ship(target)):
+		return _ship_body(target)
+	return Rect2()
+
+
+## How far from a box's centre its edge is, going along `u` (a unit vector).
+func _edge_along(half: Vector2, u: Vector2) -> float:
+	return minf(half.x / maxf(absf(u.x), 0.0001), half.y / maxf(absf(u.y), 0.0001))
+
+
+## An aim channel from `src` to `dst` (owner 2026-12-03): a rounded box on the source, two rails
+## flaring into an arrowhead at the target, chevrons running along between them (still when
+## `animated` is false). `k` is one screen pixel in field units. Close together the box, the gap
+## at the target and the head shrink and the chevrons drop out; with no room left (touching or
+## overlapping) a solid arrowhead sits between the two bodies.
+func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: float) -> void:
+	var a := src.get_center()
+	var b := dst.get_center()
+	var length := a.distance_to(b)
+	if length < 1.0:
+		return
+	var u := (b - a) / length
+	var n := Vector2(-u.y, u.x)
+	var at := func(t: float, side: float) -> Vector2: return a + u * t + n * side
+	var src_edge := _edge_along(src.size / 2.0, u)
+	var dst_edge := _edge_along(dst.size / 2.0, u)
+	var pad := clampf((length - src_edge - dst_edge) / 4.0, 3.0 * k, 10.0 * k)
+	var box := src.grow(pad)
+	_channel_stroke(_rounded_rect(box, minf(8.0 * k, pad + 3.0 * k)), color, 0.9, 1.6 * k)
+	var hw := 9.0 * k
+	var start := _edge_along(box.size / 2.0, u) + 2.0 * k
+	var tip := length - dst_edge - pad
+	var room := tip - start
+	# With no room for a running chevron, the arrowhead pulses instead (still when not animated).
+	var pulse := 0.5
+	if animated:
+		pulse = 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.2)
+	if room < 18.0 * k:
+		if animated:
+			_aim_animating = true
+		var mid := (src_edge + length - dst_edge) / 2.0
+		var head := PackedVector2Array([at.call(mid + 9.0 * k, 0.0), at.call(mid - 9.0 * k, 11.0 * k),
+				at.call(mid - 4.0 * k, 0.0), at.call(mid - 9.0 * k, -11.0 * k), at.call(mid + 9.0 * k, 0.0)])
+		_marks.draw_colored_polygon(head.slice(0, 4), Color(color, 0.2 + 0.5 * pulse))
+		_channel_stroke(head, color, 0.7 + 0.3 * pulse, 1.8 * k)
+		return
+	var head_len := minf(22.0 * k, room * 0.45)
+	var head_half := minf(17.0 * k, hw + head_len * 0.4)
+	var base := tip - head_len
+	for side: float in [1.0, -1.0]:
+		_channel_stroke(PackedVector2Array([at.call(start, side * hw), at.call(base, side * hw),
+				at.call(base, side * head_half), at.call(tip, 0.0)]), color, 1.0, 1.8 * k)
+	var gap := 20.0 * k
+	var c := 5.5 * k
+	var first := start + 6.0 * k
+	var last := base - 2.0 * k
+	if last - first < c * 2.0:
+		if animated:
+			_aim_animating = true
+		_marks.draw_colored_polygon(PackedVector2Array([at.call(base, head_half), at.call(tip, 0.0),
+				at.call(base, -head_half)]), Color(color, 0.1 + 0.45 * pulse))
+		return
+	var offset := gap * 0.5
+	if animated:
+		_aim_animating = true
+		offset = fmod(Time.get_ticks_msec() / 1000.0 * 60.0 * k, gap)
+	var fade_span := minf(18.0 * k, (last - first) / 2.0)
+	var t := first - gap + offset
+	while t < last:
+		if t >= first:
+			var fade := clampf(minf(t - first, last - t) / fade_span, 0.0, 1.0)
+			if fade > 0.0:
+				_channel_stroke(PackedVector2Array([at.call(t - c, -c * 1.1), at.call(t + c * 0.6, 0.0),
+						at.call(t - c, c * 1.1)]), color, fade, 2.2 * k)
+		t += gap
+
+
+## A dashed line whose dashes run from `from` to `to`; `dash` is both a dash's length and the gap.
+func _marching_dashes(from: Vector2, to: Vector2, color: Color, line: float, dash: float, k: float) -> void:
+	var length := from.distance_to(to)
+	if length < 1.0:
+		return
+	_aim_animating = true
+	var u := (to - from) / length
+	var t := fmod(Time.get_ticks_msec() / 1000.0 * 30.0 * k, dash * 2.0) - dash * 2.0
+	while t < length:
+		var a := maxf(t, 0.0)
+		var b := minf(t + dash, length)
+		if b > a:
+			_marks.draw_line(from + u * a, from + u * b, color, line)
+		t += dash * 2.0
+
+
+## A channel line: a soft glow under a solid stroke.
+func _channel_stroke(points: PackedVector2Array, color: Color, alpha: float, line: float) -> void:
+	_marks.draw_polyline(points, Color(color, 0.22 * alpha), line + 4.0 * line / 1.8, true)
+	_marks.draw_polyline(points, Color(color, 0.95 * alpha), line, true)
+
+
+## A closed outline of `rect` with rounded corners.
+func _rounded_rect(rect: Rect2, radius: float) -> PackedVector2Array:
+	var r := minf(radius, minf(rect.size.x, rect.size.y) / 2.0)
+	var points := PackedVector2Array()
+	var corners := [[rect.end - Vector2(r, r), 0.0], [Vector2(rect.position.x + r, rect.end.y - r), PI / 2.0],
+			[rect.position + Vector2(r, r), PI], [Vector2(rect.end.x - r, rect.position.y + r), PI * 1.5]]
+	for corner: Array in corners:
+		for i in 5:
+			var angle: float = float(corner[1]) + PI / 2.0 * float(i) / 4.0
+			points.append((corner[0] as Vector2) + Vector2(cos(angle), sin(angle)) * r)
+	points.append(points[0])
+	return points
 
 
 func _dashed_circle(at: Vector2, radius: float, color: Color, line: float) -> void:
@@ -1419,15 +1575,20 @@ func _update_hover() -> void:
 		if d < _radius(index) * 0.85 and d < best_d:
 			best = index
 			best_d = d
+	var stack := -1
 	if _chip_hover >= 0 and _ships.has(_chip_hover):
 		best = _chip_hover # its initiative chip is under the pointer
+	else:
+		stack = _missile_at(world)
+		if stack >= 0:
+			best = -1 # a stack's picture wins over a ship it overlaps
 	if _menu_ship >= 0:
 		_menu_hover = _menu_index_at(mouse)
 	if best != _hover_ship:
 		_hover_ship = best
 		for index in _ships.keys():
 			_apply_shield(index, _ship(index))
-	_hover_missile = _missile_at(world) if best < 0 else -1
+	_hover_missile = stack
 	_hover_square = _square_at(world)
 	_place_card()
 	_update_warning()
@@ -1500,21 +1661,6 @@ func _hover_enemy_missile() -> int:
 	if stack.is_empty() or int(stack.get("owner", -1)) == int(state.get("player", -2)):
 		return -1
 	return _hover_missile
-
-
-func _missile_point(stack: int) -> Vector2:
-	for missile: Dictionary in state.get("missiles", []):
-		if int(missile.get("i", -1)) != stack:
-			continue
-		var at := Vector2(float(missile.get("x", 0)), float(missile.get("y", 0)))
-		var points: Array = missile.get("pictures", [])
-		if points.is_empty():
-			return at
-		var sum := Vector2.ZERO
-		for p: Array in points:
-			sum += Vector2(float(p[0]), float(p[1]))
-		return at + sum / float(points.size()) + Vector2(12, 12)
-	return Vector2.INF
 
 
 ## The square the acting ship would move to so that its centre lands nearest `world`.
@@ -1693,6 +1839,7 @@ func _input(event: InputEvent) -> void:
 			_alt_held = key.pressed
 			for index in _ships.keys():
 				_apply_shield(index, _ship(index))
+			_marks.queue_redraw()
 		return
 	if not key.pressed or key.echo:
 		return
