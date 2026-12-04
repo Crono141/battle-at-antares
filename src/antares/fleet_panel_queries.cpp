@@ -243,7 +243,16 @@ namespace antares::commands::internal {
                     }
                     char text[200];
                     char arc[40];
-                    COLBLDG::Build_Weapon_String(&weapon, text, sizeof(text), 1, (uint8_t)weapon.count);
+                    // The name with its Heavy/PD prefix, then each other modification's short tag
+                    // (TECHNAME.LBX, up to 4 characters), spaced: the original's postfix runs them
+                    // together ("MissilesMVECCMARMFST").
+                    COLBLDG::Build_Weapon_String(&weapon, text, sizeof(text), 0, (uint8_t)weapon.count);
+                    for (int16_t m = WEAPON_MOD_ARMOR_PIERCING; m < WEAPON_MOD_COUNT; ++m) {
+                        if (struct_::Test_Bit_Field((uint8_t*)&weapon.specials, m)) {
+                            strlcat(text, " ", sizeof(text));
+                            strlcat(text, TECHDATA::weapon_modifications[m].name_plural, sizeof(text));
+                        }
+                    }
                     DESIGN::Weapon_Arc_String((uint8_t)weapon.firing_arc, arc, sizeof(arc));
                     s_out w = weapons.Append_Object();
                     w.Int("count", weapon.count);
