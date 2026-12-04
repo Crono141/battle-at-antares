@@ -478,9 +478,21 @@ namespace antares::combat {
             }
         }
 
-        // For the acting ship, the weapons that can fire at each enemy now (in arc, in range, a legal
-        // target, ready): the legacy weapon list lit them for the ship under the pointer
-        // (CMBTDRW1::Draw_Weapon_Status_Display).
+        // For the acting ship, the weapons that reach each enemy (in arc, in range, a legal target), as
+        // the legacy weapon list showed them for the ship under the pointer
+        // (CMBTDRW1::Draw_Weapon_Status_Display): `slots` those that can fire now, `spent` those that
+        // can't this turn (fired, out of ammo, a torpedo recharging: the list's greyed ones), `off`
+        // those switched off.
+        const auto ready = [](const s_combat_weapon_slot& slot) {
+            const uint8_t kind = TECHDATA::weapons[slot.weapon_id].type;
+            if ((kind == WEAPON_TYPE_MISSILE || kind == WEAPON_TYPE_BOMB || kind == WEAPON_TYPE_FIGHTER) && slot.ammo == 0) {
+                return false;
+            }
+            if (kind == WEAPON_TYPE_TORPEDO && slot.ammo > 0) {
+                return false;
+            }
+            return !(slot.shots_left == 0 && slot.status != 1);
+        };
         s_out targets = out.Add_List("targets");
         if (MOX::cur_ship >= 0 && MOX::cur_ship < MOX::combat_total_ship_count && MOX::combat_data[MOX::cur_ship].unit_status == 0) {
             const s_combat_data& shooter = MOX::combat_data[MOX::cur_ship];
@@ -493,13 +505,22 @@ namespace antares::combat {
                 s_out entry = targets.Append_Object();
                 entry.Int("ship", t);
                 s_out slots = entry.Add_List("slots");
+                s_out spent = entry.Add_List("spent");
+                s_out off = entry.Add_List("off");
                 for (int16_t w = 0; w < 8; ++w) {
                     const s_combat_weapon_slot& slot = shooter.weapons[w];
-                    if (slot.weapon_id == 0 || !COMBAT1::Weapon_Is_On(MOX::cur_ship, w)) {
+                    if (slot.weapon_id == 0) {
                         continue;
                     }
-                    if ((slot.arc & required_arc) != 0 && CMBTFIRE::Weapon_In_Range(w, MOX::cur_ship, t, 0, 0) != 0 &&
-                        CMBTFIRE::Target_Is_Legal_For_Weapon(slot.weapon_id, slot.specials, t, 0) != 0) {
+                    if ((slot.arc & required_arc) == 0 || CMBTFIRE::Weapon_In_Range(w, MOX::cur_ship, t, 0, 0) == 0 ||
+                        CMBTFIRE::Target_Is_Legal_For_Weapon(slot.weapon_id, slot.specials, t, 0) == 0) {
+                        continue;
+                    }
+                    if (!COMBAT1::Weapon_Is_On(MOX::cur_ship, w)) {
+                        off.Append_Int(w);
+                    } else if (!ready(slot)) {
+                        spent.Append_Int(w);
+                    } else {
                         slots.Append_Int(w);
                     }
                 }
@@ -517,6 +538,10 @@ namespace antares::combat {
             item.Int("type", missile.type);
             item.Int("owner", missile.owner);
             item.Int("target", missile.target_unit_idx);
+            item.Bool("target_missile", missile.target_is_missile != 0); // `target` is a missile stack's i
+            // The stack's weapon, as the original's missile status box names it (Draw_Missile_Status).
+            item.Str("name", commands::internal::Utf8(TECHDATA::weapons[missile.type].name, 40));
+            item.Str("name_plural", commands::internal::Utf8(TECHDATA::weapons[missile.type].name_plural, 40));
             item.Int("x", missile.x);
             item.Int("y", missile.y);
             item.Int("count", missile.quantity);
