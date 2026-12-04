@@ -70,7 +70,7 @@ const ART_WAIT_MAX := 1.0
 var _frame := {} # {from_cam, to_cam, from_zoom, to_zoom, t, dur} while the camera frames
 var _cam_hold := 0.0 # > 0: the effect waits for the camera (seconds waited so far + a tiny bit)
 var _hover_ship := -1
-var _hover_missile := -1 # an enemy missile or fighter stack under the pointer (its "i")
+var _hover_missile := -1 # a missile or fighter stack under the pointer, either side's (its "i")
 var _hover_square := Vector2i(-1, -1)
 var _always_health := false
 var _alt_held := false
@@ -1063,7 +1063,7 @@ func _draw_marks() -> void:
 	if _my_turn() and _alive(acting_ship) and _ships.has(acting):
 		var from: Vector2 = _ships[acting].shown
 		var hovered := _ship(_hover_ship)
-		var stack_at := _missile_point(_hover_missile) if _hover_missile >= 0 else Vector2.INF
+		var stack_at := _missile_point(_hover_enemy_missile()) if _hover_enemy_missile() >= 0 else Vector2.INF
 		if _alive(hovered) and not _mine(hovered):
 			var at: Vector2 = _ships[_hover_ship].shown
 			_marks.draw_dashed_line(from, at, Color(FIRE, 0.8), 2.0 * width, 8.0 * width)
@@ -1465,8 +1465,6 @@ func _missile_at(world: Vector2) -> int:
 	var best := -1
 	var best_d := INF
 	for missile: Dictionary in state.get("missiles", []):
-		if int(missile.get("owner", -1)) == int(state.get("player", -2)):
-			continue
 		var at := Vector2(float(missile.get("x", 0)), float(missile.get("y", 0)))
 		var half := 12.0
 		if missile.has("lbx"):
@@ -1483,6 +1481,22 @@ func _missile_at(world: Vector2) -> int:
 				best = int(missile.get("i", -1))
 				best_d = d
 	return best
+
+
+## A missile or fighter stack's state ({} once it's gone).
+func _missile(stack: int) -> Dictionary:
+	for missile: Dictionary in state.get("missiles", []):
+		if int(missile.get("i", -1)) == stack:
+			return missile
+	return {}
+
+
+## The hovered stack when it's the enemy's (one to fire at), else -1.
+func _hover_enemy_missile() -> int:
+	var stack := _missile(_hover_missile)
+	if stack.is_empty() or int(stack.get("owner", -1)) == int(state.get("player", -2)):
+		return -1
+	return _hover_missile
 
 
 func _missile_point(stack: int) -> Vector2:
@@ -1625,8 +1639,8 @@ func _left_click(at: Vector2) -> void:
 		return
 	if not _my_turn():
 		return
-	if _hover_missile >= 0 and not _alive(_ship(_hover_ship)):
-		_act({"action": "fire_missile", "target": _hover_missile})
+	if _hover_enemy_missile() >= 0 and not _alive(_ship(_hover_ship)):
+		_act({"action": "fire_missile", "target": _hover_enemy_missile()})
 		return
 	var hovered := _ship(_hover_ship)
 	if _alive(hovered):
@@ -2790,6 +2804,14 @@ func _place_card() -> void:
 	# Command Console: the card lives in the console's own area, blank until the first hover, and
 	# holds the last ship pointed at until the next (owner 2026-11-24, CommandConsolMarkup.png).
 	var console := _console_mode()
+	# A missile or fighter stack (either side's) under the pointer: its card, as the original's
+	# missile status box (CMBTMIS::Draw_Missile_Status): the weapon, how many, and its target.
+	var stack := _missile(_hover_missile) if _hover_ship < 0 and _hover_missile >= 0 and _menu_ship < 0 else {}
+	if not stack.is_empty():
+		_show_missile_card(stack, console)
+		_size_card(console)
+		return
+	_card_bars.visible = true
 	var shown := _hover_ship
 	if console and (shown < 0 or _menu_ship >= 0):
 		shown = _card_held
@@ -2844,6 +2866,12 @@ func _place_card() -> void:
 	_card_fire.visible = _card_fire.text != ""
 	if was_hidden:
 		_refresh_strip() # the chips (and the Bridge's and console's weapon rows) light for this target
+	_size_card(console)
+
+
+
+## The card's width and place (shared by a ship's card and a stack's).
+func _size_card(console: bool) -> void:
 	var inner_w := 230.0
 	if console:
 		# From the hover area's set width, never its current one: that one grows with the card, so
@@ -2867,6 +2895,35 @@ func _place_card() -> void:
 	if _bridge(): # always the bottom right corner (owner 2026-11-24)
 		_card.position = Vector2(size.x - corner - _card.size.x, size.y - corner - _card.size.y)
 
+
+
+## A missile or fighter stack's card: "4 Merculite Missiles · <owner>", its target (a ship, or a
+## missile it's chasing), and on the player's turn, for an enemy stack, that a click fires at it.
+func _show_missile_card(stack: Dictionary, console: bool) -> void:
+	if console:
+		_card_box.visible = true
+		_card.hide()
+	else:
+		_card.show()
+	_card.set_meta("ship", -1)
+	var count := int(stack.get("count", 1))
+	var owner := int(stack.get("owner", -1))
+	var mine := owner == int(state.get("player", -2))
+	var weapon := String(stack.get("name" if count == 1 else "name_plural", stack.get("name", "")))
+	_card_title.text = "%d %s" % [count, weapon] + ("" if mine else "   ·   " + _side_name(owner))
+	_card_title.add_theme_color_override("font_color", AMBER if mine else Color(FIRE).lightened(0.25))
+	_card_bars.visible = false
+	var target := int(stack.get("target", -1))
+	var target_name := ""
+	if bool(stack.get("target_missile", false)):
+		var chased := _missile(target)
+		if not chased.is_empty():
+			target_name = String(chased.get("name", ""))
+	else:
+		target_name = String(_ship(target).get("name", ""))
+	_card_body.text = "Target: " + (target_name if target_name != "" else "none")
+	_card_fire.text = "Click to fire at it" if _my_turn() and not mine else ""
+	_card_fire.visible = _card_fire.text != ""
 
 ## A colony's lines as the original's planet view lists them (owner 2026-11-23): its defences still
 ## standing (each goes when destroyed), then population, troops and tanks.

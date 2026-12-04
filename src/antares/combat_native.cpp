@@ -517,6 +517,10 @@ namespace antares::combat {
             item.Int("type", missile.type);
             item.Int("owner", missile.owner);
             item.Int("target", missile.target_unit_idx);
+            item.Bool("target_missile", missile.target_is_missile != 0); // `target` is a missile stack's i
+            // The stack's weapon, as the original's missile status box names it (Draw_Missile_Status).
+            item.Str("name", commands::internal::Utf8(TECHDATA::weapons[missile.type].name, 40));
+            item.Str("name_plural", commands::internal::Utf8(TECHDATA::weapons[missile.type].name_plural, 40));
             item.Int("x", missile.x);
             item.Int("y", missile.y);
             item.Int("count", missile.quantity);
