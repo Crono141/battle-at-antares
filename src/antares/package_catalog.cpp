@@ -392,6 +392,27 @@ namespace antares {
         }
     } // namespace
 
+    const s_package_info* Find_Package(const std::vector<s_package_info>& packages, const std::string& id) {
+        for (const s_package_info& package : packages) {
+            if (package.id == id) return &package;
+        }
+        for (const s_package_info& package : packages) {
+            const std::vector<std::string>& aliases = package.manifest.aliases;
+            if (std::find(aliases.begin(), aliases.end(), id) != aliases.end()) return &package;
+        }
+        return nullptr;
+    }
+
+    std::vector<std::string> Canonical_Package_Ids(const std::vector<s_package_info>& packages, const std::vector<std::string>& ids) {
+        std::vector<std::string> out;
+        for (const std::string& id : ids) {
+            const s_package_info* package = Find_Package(packages, id);
+            const std::string& canonical = package != nullptr ? package->id : id;
+            if (std::find(out.begin(), out.end(), canonical) == out.end()) out.push_back(canonical);
+        }
+        return out;
+    }
+
     s_package_toggle Toggle_Package(const std::vector<s_package_info>& packages, const std::vector<std::string>& enabled, const std::string& package_id, bool on) {
         s_package_toggle result;
         const auto keep = [&](const std::string& id) { result.enabled.push_back(id); };

@@ -212,10 +212,7 @@ namespace launcher {
     }
 
     const antares::s_package_info* c_launcher::Find_Package_(const std::string& id) const {
-        for (const antares::s_package_info& package : packages_) {
-            if (package.id == id) return &package;
-        }
-        return nullptr;
+        return antares::Find_Package(packages_, id); // 1.0: an old id (v150i) finds its package by alias
     }
 
     void c_launcher::Select_Profile_(size_t index) {
@@ -224,7 +221,9 @@ namespace launcher {
         if (!Read_Text_(Profile_Read_Path_(profiles_[profile_index_]), &profile_text_)) {
             profile_text_.clear(); // a missing base config is fine: the game uses defaults
         }
-        enabled_ = antares::profile::Enabled_Packages(profile_text_);
+        // 1.0: a profile from before Redone's rename (enable v150i;) shows its packages by their
+        // current ids; the file is rewritten with them only when a package is switched.
+        enabled_ = antares::Canonical_Package_Ids(packages_, antares::profile::Enabled_Packages(profile_text_));
         profile_settings_ = antares::profile::Profile_Settings(profile_text_);
         Run_Check_();
     }

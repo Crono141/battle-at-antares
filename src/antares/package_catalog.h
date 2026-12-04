@@ -77,6 +77,13 @@ namespace antares {
         std::vector<std::string> reasons;   // one line per removed package, same order
     };
 
+    /** The package with this id, or else the one that lists it among its manifest's aliases
+     *  (Redone renamed v150, v150i and v150i-mp to basic, improved and improved-mp and kept the old
+     *  ids as aliases, so older profiles and saves still name them). Null if neither. */
+    const s_package_info* Find_Package(const std::vector<s_package_info>& packages, const std::string& id);
+    /** `ids` with each alias replaced by its package's id; ids no package knows stay as they are. */
+    std::vector<std::string> Canonical_Package_Ids(const std::vector<s_package_info>& packages, const std::vector<std::string>& ids);
+
     /** Switches `package_id` on (appended last: loaded last, so it wins) or off in `enabled`. On: every
      *  enabled package that would conflict with it is switched off, comparing what each loads
      *  (itself, its dependencies and installed optional dependencies, as the game resolves them; a

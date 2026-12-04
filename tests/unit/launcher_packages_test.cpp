@@ -742,3 +742,24 @@ DOCTEST_TEST_CASE("mounted package files: every package's copy, highest priority
     DOCTEST_CHECK(fs::path(found[2].disk_directory).filename() == "art");
     DOCTEST_CHECK(fs::exists(fs::path(found[2].disk_directory) / "index.json"));
 }
+
+DOCTEST_TEST_CASE("1.0: the launcher finds a renamed package by its old id (Redone's aliases)") {
+    std::vector<antares::s_package_info> packages(3);
+    packages[0].id = "basic";
+    packages[0].manifest.aliases = {"v150"};
+    packages[1].id = "improved";
+    packages[1].manifest.aliases = {"v150i"};
+    packages[2].id = "ice";
+    DOCTEST_REQUIRE(antares::Find_Package(packages, "v150i") != nullptr);
+    DOCTEST_CHECK(antares::Find_Package(packages, "v150i")->id == "improved");
+    DOCTEST_CHECK(antares::Find_Package(packages, "basic")->id == "basic");
+    DOCTEST_CHECK(antares::Find_Package(packages, "v120") == nullptr);
+    // A profile from 0.9 (enable v150i; enable v150;) reads as the current ids; unknown ids stay,
+    // and an id named twice (old and new) is listed once.
+    const std::vector<std::string> enabled = antares::Canonical_Package_Ids(packages, {"v150i", "v150", "basic", "v120"});
+    DOCTEST_CHECK(enabled == std::vector<std::string>{"improved", "basic", "v120"});
+    // An old copy still installed under its own id (an upgrade in place) is that package itself.
+    packages.push_back({});
+    packages.back().id = "v150i";
+    DOCTEST_CHECK(antares::Find_Package(packages, "v150i")->id == "v150i");
+}
