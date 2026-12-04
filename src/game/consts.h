@@ -63,7 +63,9 @@ static_assert(MAX_COMBAT_GRID_HEIGHT * 20 <= INT16_MAX, "combat pixel coordinate
 
 inline constexpr const char* GAME_VERSION = orion2re::ENGINE_VERSION;
 inline constexpr const char* GAME_VERSION_LABEL = orion2re::ENGINE_VERSION_LABEL;
-inline constexpr const char* GAME_BUILD_DATE = antares::NETWORK_BUILD; // Antares (D31): own network identity; Redone: "Dec  2 2026" (WP6.3 switches to it after the cross-play test)
+// WP6.3 (owner, 2026-12-03): Redone's network identity, for cross-play (was antares::NETWORK_BUILD, D31).
+// Track Redone's value on each merge: a mismatch makes its router refuse every mixed game.
+inline constexpr char GAME_BUILD_DATE[] = "Dec  2 2026";
 inline constexpr char GAME_SETTINGS_FILENAME[] = "ORION2RE.SET";
 
 //#define FULLSCREEN
