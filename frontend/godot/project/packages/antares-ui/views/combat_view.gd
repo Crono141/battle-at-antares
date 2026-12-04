@@ -1052,11 +1052,12 @@ func _draw_marks() -> void:
 			var lit := square == _hover_square and _hover_ship < 0
 			_marks.draw_rect(Rect2(at - half + Vector2(1, 1), half * 2.0 - Vector2(2, 2)), Color(AMBER, 0.30 if lit else 0.10))
 			_marks.draw_rect(Rect2(at - half + Vector2(1, 1), half * 2.0 - Vector2(2, 2)), Color(AMBER, 0.55 if lit else 0.28), false, width)
-	# The acting ship's ring.
+	# The acting ship's ring, in the aim channel's colour while it aims at the hovered enemy.
+	var aim := _aim_color(acting_ship)
 	if _alive(acting_ship) and _ships.has(acting):
 		var e: Dictionary = _ships[acting]
-		var radius := _radius(acting)
-		_dashed_circle(e.shown, radius + 6.0, Color(AMBER, 0.85 if _my_turn() else 0.45), 2.0 * width)
+		var ring := Color(aim, 0.85) if aim.a > 0.0 else Color(AMBER, 0.85 if _my_turn() else 0.45)
+		_dashed_circle(e.shown, _ring_radius(acting), ring, 2.0 * width)
 	# Hull crescents: the hovered ship, or every ship with "Always show health" (or Alt held).
 	for index in _ships.keys():
 		var ship := _ship(index)
@@ -1070,12 +1071,9 @@ func _draw_marks() -> void:
 		var hovered := _ship(_hover_ship)
 		var enemy_stack := _missile(_hover_enemy_missile())
 		if _alive(hovered) and not _mine(hovered):
-			# Green, running, when something can fire at it; the weapon chips' dim grey, still, when
-			# nothing can (fired this turn, switched off, or out of reach).
-			var can_fire := not _slots_against(_hover_ship).is_empty()
-			_draw_channel(_ship_body(acting), _ship_body(_hover_ship), FIRE_AIM if can_fire else DIM, can_fire, width)
+			_draw_channel(_ship_body(acting), _ship_body(_hover_ship), aim, aim == FIRE_AIM, width, _ring_radius(acting))
 		elif not enemy_stack.is_empty():
-			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), FIRE_AIM, true, width)
+			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), aim, true, width, _ring_radius(acting))
 		elif _hover_ship < 0 and _square_legal(_hover_square):
 			var to := _square_center(_hover_square, acting_ship)
 			_marching_dashes(from, to, Color(AMBER, 0.9), 2.5 * width, 6.0 * width, width)
@@ -1234,12 +1232,33 @@ func _edge_along(half: Vector2, u: Vector2) -> float:
 	return minf(half.x / maxf(absf(u.x), 0.0001), half.y / maxf(absf(u.y), 0.0001))
 
 
-## An aim channel from `src` to `dst` (owner 2026-12-03): a rounded box on the source, two rails
+## The acting ship's ring radius.
+func _ring_radius(index: int) -> float:
+	return _radius(index) + 6.0
+
+
+## The aim channel's colour from the acting ship to the hovered enemy (ship or stack) on the
+## player's turn: green when something can fire at it, the weapon chips' dim grey when nothing can
+## (fired this turn, switched off, or out of reach). Transparent when it isn't aiming.
+func _aim_color(acting_ship: Dictionary) -> Color:
+	if not _my_turn() or not _alive(acting_ship):
+		return Color(0, 0, 0, 0)
+	var hovered := _ship(_hover_ship)
+	if _alive(hovered) and not _mine(hovered):
+		return FIRE_AIM if not _slots_against(_hover_ship).is_empty() else DIM
+	if _hover_enemy_missile() >= 0:
+		return FIRE_AIM
+	return Color(0, 0, 0, 0)
+
+
+## An aim channel from `src` to `dst` (owner 2026-12-03): two rails from the source's outline
 ## flaring into an arrowhead at the target, chevrons running along between them (still when
-## `animated` is false). `k` is one screen pixel in field units. Close together the box, the gap
-## at the target and the head shrink and the chevrons drop out; with no room left (touching or
-## overlapping) a solid arrowhead sits between the two bodies.
-func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: float) -> void:
+## `animated` is false). The outline is the acting ship's ring when `ring` > 0 (drawn with the
+## ring), else a rounded box drawn here; each rail starts exactly on it. `k` is one screen pixel in
+## field units. Close together the box, the gap at the target and the head shrink and the chevrons
+## give way to a pulsing head; with no room left (touching or overlapping) a solid arrowhead sits
+## between the two bodies.
+func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: float, ring := 0.0) -> void:
 	var a := src.get_center()
 	var b := dst.get_center()
 	var length := a.distance_to(b)
@@ -1251,10 +1270,17 @@ func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: floa
 	var src_edge := _edge_along(src.size / 2.0, u)
 	var dst_edge := _edge_along(dst.size / 2.0, u)
 	var pad := clampf((length - src_edge - dst_edge) / 4.0, 3.0 * k, 10.0 * k)
-	var box := src.grow(pad)
-	_channel_stroke(_rounded_rect(box, minf(8.0 * k, pad + 3.0 * k)), color, 0.9, 1.6 * k)
 	var hw := 9.0 * k
-	var start := _edge_along(box.size / 2.0, u) + 2.0 * k
+	var half := Vector2.ZERO
+	var corner := 0.0
+	if ring <= 0.0:
+		var box := src.grow(pad)
+		half = box.size / 2.0
+		corner = minf(8.0 * k, pad + 3.0 * k)
+		_channel_stroke(_rounded_rect(box, corner), color, 0.9, 1.6 * k)
+	var start_left := _outline_exit(half, corner, ring, u, n, hw)
+	var start_right := _outline_exit(half, corner, ring, u, n, -hw)
+	var start := maxf(start_left, start_right)
 	var tip := length - dst_edge - pad
 	var room := tip - start
 	# With no room for a running chevron, the arrowhead pulses instead (still when not animated).
@@ -1274,7 +1300,8 @@ func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: floa
 	var head_half := minf(17.0 * k, hw + head_len * 0.4)
 	var base := tip - head_len
 	for side: float in [1.0, -1.0]:
-		_channel_stroke(PackedVector2Array([at.call(start, side * hw), at.call(base, side * hw),
+		var from_outline := start_left if side > 0.0 else start_right
+		_channel_stroke(PackedVector2Array([at.call(from_outline, side * hw), at.call(base, side * hw),
 				at.call(base, side * head_half), at.call(tip, 0.0)]), color, 1.0, 1.8 * k)
 	var gap := 20.0 * k
 	var c := 5.5 * k
@@ -1299,6 +1326,30 @@ func _draw_channel(src: Rect2, dst: Rect2, color: Color, animated: bool, k: floa
 				_channel_stroke(PackedVector2Array([at.call(t - c, -c * 1.1), at.call(t + c * 0.6, 0.0),
 						at.call(t - c, c * 1.1)]), color, fade, 2.2 * k)
 		t += gap
+
+
+## How far along `u` from the source's centre a line `side` off the centre line leaves its outline:
+## a circle of radius `ring` when > 0, else a box of half size `half` with corners rounded by `corner`.
+func _outline_exit(half: Vector2, corner: float, ring: float, u: Vector2, n: Vector2, side: float) -> float:
+	if ring > 0.0:
+		return sqrt(maxf(0.0, ring * ring - side * side))
+	var inside := func(t: float) -> bool:
+		var p := (u * t + n * side).abs()
+		var q := p - (half - Vector2(corner, corner))
+		if q.x <= 0.0 or q.y <= 0.0:
+			return p.x <= half.x and p.y <= half.y
+		return q.length_squared() <= corner * corner
+	if not inside.call(0.0):
+		return 0.0
+	var lo := 0.0
+	var hi := half.x + half.y + absf(side)
+	for i in 20:
+		var mid := (lo + hi) / 2.0
+		if inside.call(mid):
+			lo = mid
+		else:
+			hi = mid
+	return lo
 
 
 ## A dashed line whose dashes run from `from` to `to`; `dash` is both a dash's length and the gap.
