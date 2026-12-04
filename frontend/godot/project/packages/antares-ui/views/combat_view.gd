@@ -1064,9 +1064,12 @@ func _draw_marks() -> void:
 		var from: Vector2 = _ships[acting].shown
 		var hovered := _ship(_hover_ship)
 		var stack_at := _missile_point(_hover_missile) if _hover_missile >= 0 else Vector2.INF
-		if _alive(hovered) and not _mine(hovered) and not _slots_against(_hover_ship).is_empty():
+		if _alive(hovered) and not _mine(hovered):
 			var at: Vector2 = _ships[_hover_ship].shown
-			_marks.draw_dashed_line(from, at, Color(FIRE, 0.8), 2.0 * width, 8.0 * width)
+			# Fire colour when something can fire at it; the weapon chips' dim grey when nothing can
+			# (fired this turn, switched off, or out of reach).
+			var can_fire := not _slots_against(_hover_ship).is_empty()
+			_marks.draw_dashed_line(from, at, Color(FIRE, 0.8) if can_fire else Color(DIM, 0.55), 2.0 * width, 8.0 * width)
 		elif stack_at != Vector2.INF:
 			_marks.draw_dashed_line(from, stack_at, Color(FIRE, 0.8), 2.0 * width, 8.0 * width)
 			_dashed_circle(stack_at, 18.0, Color(FIRE, 0.85), 2.0 * width)
