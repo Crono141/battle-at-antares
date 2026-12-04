@@ -158,6 +158,7 @@ namespace launcher {
         std::string Profile_File_Path_(const s_profile_entry& entry) const; // written here
         std::string Profile_Read_Path_(const s_profile_entry& entry) const; // the player's copy, else bundled
         const antares::s_package_info* Find_Package_(const std::string& id) const;
+        void Enable_Installed_Hd_Packs_();
 
         void Draw_Profile_Bar_();
         void Draw_Profile_Popups_();
@@ -221,6 +222,7 @@ namespace launcher {
         // Launch options, remembered in launcher.json beside the binary.
         std::string last_profile_;
         bool skip_intro_ = false;
+        bool hd_defaults_done_ = false; // 1.0: installed HD packs switched on once (Enable_Installed_Hd_Packs_)
         int load_save_ = 0; // 0: none, 1-10: SAVE<n>.GAM
         bool close_on_launch_ = false;
         // WP3.1a: start the Godot build (antares-godot, beside antares) instead of the SDL one.

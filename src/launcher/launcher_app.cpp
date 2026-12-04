@@ -112,7 +112,28 @@ namespace launcher {
             }
         }
         Select_Profile_(index);
+        if (!hd_defaults_done_) Enable_Installed_Hd_Packs_();
         return true;
+    }
+
+    // 1.0 (owner, 2026-12-04): HD art is on by default. The first time this launcher runs, every
+    // installed HD art pack is switched on in the selected profile (a pack downloaded later is
+    // switched on when it arrives, Hd_Poll_). Done once: a pack the player switches off stays off.
+    void c_launcher::Enable_Installed_Hd_Packs_() {
+        std::string names;
+        for (const antares::s_package_info& package : packages_) {
+            if (!package.hd_art || !package.valid) continue;
+            if (std::find(enabled_.begin(), enabled_.end(), package.id) != enabled_.end()) continue;
+            const std::string id = package.id; // Set_Package_Enabled refreshes the list
+            if (Set_Package_Enabled(id, true, true)) names += (names.empty() ? "" : ", ") + Package_Name_(id);
+        }
+        hd_defaults_done_ = true;
+        Save_Settings_();
+        if (!names.empty()) {
+            message_ = "HD art switched on: " + names + ".";
+            message_is_error_ = false;
+        }
+        SDL_Log("launcher: HD packs on by default: %s", names.empty() ? "none to switch on" : names.c_str());
     }
 
     void c_launcher::Shutdown() {
@@ -141,6 +162,7 @@ namespace launcher {
         yyjson_val* root = yyjson_doc_get_root(document);
         if (yyjson_is_str(yyjson_obj_get(root, "profile"))) last_profile_ = yyjson_get_str(yyjson_obj_get(root, "profile"));
         skip_intro_ = yyjson_get_bool(yyjson_obj_get(root, "skip_intro"));
+        hd_defaults_done_ = yyjson_get_bool(yyjson_obj_get(root, "hd_defaults_done"));
         close_on_launch_ = yyjson_get_bool(yyjson_obj_get(root, "close_on_launch"));
         if (yyjson_is_bool(yyjson_obj_get(root, "auto_window_size"))) auto_window_ = yyjson_get_bool(yyjson_obj_get(root, "auto_window_size"));
         if (yyjson_is_bool(yyjson_obj_get(root, "check_updates"))) update_.check = yyjson_get_bool(yyjson_obj_get(root, "check_updates"));
@@ -158,6 +180,7 @@ namespace launcher {
         const std::string profile = profiles_.empty() ? "" : profiles_[profile_index_].name;
         yyjson_mut_obj_add_strcpy(document, root, "profile", profile.c_str());
         yyjson_mut_obj_add_bool(document, root, "skip_intro", skip_intro_);
+        yyjson_mut_obj_add_bool(document, root, "hd_defaults_done", hd_defaults_done_);
         yyjson_mut_obj_add_int(document, root, "load_save", load_save_);
         yyjson_mut_obj_add_bool(document, root, "close_on_launch", close_on_launch_);
         yyjson_mut_obj_add_bool(document, root, "auto_window_size", auto_window_);
