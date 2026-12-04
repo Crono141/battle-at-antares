@@ -74,6 +74,7 @@ var _frame := {} # {from_cam, to_cam, from_zoom, to_zoom, t, dur} while the came
 var _cam_hold := 0.0 # > 0: the effect waits for the camera (seconds waited so far + a tiny bit)
 var _hover_ship := -1
 var _hover_missile := -1 # a missile or fighter stack under the pointer, either side's (its "i")
+var _lit_stack := -1 # the enemy stack the weapon rows are lit for
 var _hover_square := Vector2i(-1, -1)
 var _always_health := false
 var _alt_held := false
@@ -1072,9 +1073,10 @@ func _draw_marks() -> void:
 		var enemy_stack := _missile(_hover_enemy_missile())
 		if _alive(hovered) and not _mine(hovered):
 			_draw_channel(_ship_body(acting), _ship_body(_hover_ship), aim, aim == FIRE_AIM, width, _ring_radius(acting),
-					aim == FIRE_AIM and _some_hold_back(acting_ship, _hover_ship))
+					aim == FIRE_AIM and _some_hold_back(acting_ship, _slots_against(_hover_ship)))
 		elif not enemy_stack.is_empty():
-			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), aim, true, width, _ring_radius(acting))
+			_draw_channel(_ship_body(acting), _stack_body(enemy_stack), aim, aim == FIRE_AIM, width, _ring_radius(acting),
+					aim == FIRE_AIM and _some_hold_back(acting_ship, _slots_against_stack(_hover_enemy_missile())))
 		elif _hover_ship < 0 and _square_legal(_hover_square):
 			var to := _square_center(_hover_square, acting_ship)
 			_marching_dashes(from, to, Color(AMBER, 0.9), 2.5 * width, 6.0 * width, width)
@@ -1248,19 +1250,19 @@ func _aim_color(acting_ship: Dictionary) -> Color:
 	if _alive(hovered) and not _mine(hovered):
 		return FIRE_AIM if not _slots_against(_hover_ship).is_empty() else DIM
 	if _hover_enemy_missile() >= 0:
-		return FIRE_AIM
+		return FIRE_AIM if not _slots_against_stack(_hover_enemy_missile()).is_empty() else DIM
 	return Color(0, 0, 0, 0)
 
 
-## Whether some of the acting ship's ready weapons (switched on, not used up this turn) can't
-## reach `target` while others can: the channel then shows it (dashed rails, every second chevron
-## dim).
-func _some_hold_back(acting_ship: Dictionary, target: int) -> bool:
+## Whether some of the acting ship's ready weapons (switched on, not used up this turn) are missing
+## from `reach` (those that can hit the target): the channel then shows it (dashed rails, every
+## second chevron dim).
+func _some_hold_back(acting_ship: Dictionary, reach: Dictionary) -> bool:
 	var ready := 0
 	for weapon: Dictionary in acting_ship.get("weapons", []):
 		if int(weapon.get("count", 0)) > 0 and int(weapon.get("active", 1)) == 1 and not bool(weapon.get("spent", false)):
 			ready += 1
-	return _slots_against(target).size() < ready
+	return reach.size() < ready
 
 
 ## An aim channel from `src` to `dst` (owner 2026-12-03): two rails from the source's outline
@@ -2839,11 +2841,11 @@ func _refresh_strip() -> void:
 		_strip_weapons.remove_child(child) # out now: a freed chip lingering a frame doubled the width (flicker)
 		child.queue_free()
 	_weapon_chips.clear()
-	var in_arc := _slots_against(_hover_ship)
+	var in_arc := _hover_reach()
 	for weapon: Dictionary in acting.get("weapons", []):
 		var slot := int(weapon.get("slot", 0))
 		var count := int(weapon.get("count", 0))
-		var targeted := _hover_ship >= 0 and not _mine(_ship(_hover_ship))
+		var targeted := _hover_targeted()
 		var lit := targeted and in_arc.has(slot)
 		var chip := _panel(&"RowOpen" if lit else &"Row")
 		# Up to 8 weapon slots must fit: the theme's chip with tighter padding.
@@ -2875,12 +2877,54 @@ func _refresh_strip() -> void:
 
 ## The acting ship's weapon slots that can hit `target` now (the state's "targets").
 func _slots_against(target: int, kind := "slots") -> Dictionary:
+	return _slots_in("targets", "ship", target, kind)
+
+
+## The same for an enemy missile, torpedo or fighter stack (the state's "missile_targets").
+func _slots_against_stack(stack: int, kind := "slots") -> Dictionary:
+	return _slots_in("missile_targets", "stack", stack, kind)
+
+
+func _slots_in(list: String, key: String, target: int, kind: String) -> Dictionary:
 	var slots := {}
-	for entry: Dictionary in state.get("targets", []):
-		if int(entry.get("ship", -1)) == target:
+	for entry: Dictionary in state.get(list, []):
+		if int(entry.get(key, -1)) == target:
 			for slot in entry.get(kind, []):
 				slots[int(slot)] = true
 	return slots
+
+
+## Whether the pointer is on an enemy ship or an enemy stack (the weapon rows light for it).
+func _hover_targeted() -> bool:
+	return (_hover_ship >= 0 and not _mine(_ship(_hover_ship))) or _hover_enemy_missile() >= 0
+
+
+## The acting ship's weapon slots of `kind` against the enemy ship or stack under the pointer.
+func _hover_reach(kind := "slots") -> Dictionary:
+	if _hover_ship >= 0 and not _mine(_ship(_hover_ship)):
+		return _slots_against(_hover_ship, kind)
+	if _hover_enemy_missile() >= 0:
+		return _slots_against_stack(_hover_enemy_missile(), kind)
+	return {}
+
+
+## The fire line of the hovered enemy's card (ship or stack): what can fire at it, or why nothing can.
+func _fire_line() -> String:
+	var acting := _ship(int(state.get("ship", -1)))
+	var slots := _hover_reach()
+	var can := []
+	for weapon: Dictionary in acting.get("weapons", []):
+		if slots.has(int(weapon.get("slot", -1))):
+			can.append("%d %s" % [int(weapon.get("count", 0)), String(weapon.get("name", ""))])
+	# The first that applies: something can fire; the weapons that reach it have fired (or are out
+	# of ammo, or a torpedo recharges); they're all switched off; nothing reaches it.
+	if not can.is_empty():
+		return "Click to fire: " + ", ".join(can)
+	if not _hover_reach("spent").is_empty():
+		return "Nothing left to fire this turn"
+	if not _hover_reach("off").is_empty():
+		return "Weapons that reach it are switched off"
+	return "No weapon can reach it from here"
 
 
 var _tl_round := -1
@@ -3036,6 +3080,10 @@ func _place_card() -> void:
 	# A missile or fighter stack (either side's) under the pointer: its card, as the original's
 	# missile status box (CMBTMIS::Draw_Missile_Status): the weapon, how many, and its target.
 	var stack := _missile(_hover_missile) if _hover_ship < 0 and _hover_missile >= 0 and _menu_ship < 0 else {}
+	var lit_stack := int(stack.get("i", -1)) if not stack.is_empty() and _hover_enemy_missile() >= 0 else -1
+	if lit_stack != _lit_stack:
+		_lit_stack = lit_stack
+		_refresh_strip() # the weapon rows light for this stack, or stop
 	if not stack.is_empty():
 		_show_missile_card(stack, console)
 		_size_card(console)
@@ -3085,22 +3133,7 @@ func _place_card() -> void:
 	_card_body.text = "\n".join(lines)
 	_card_fire.text = ""
 	if _my_turn() and not _mine(ship) and shown == _hover_ship:
-		var acting := _ship(int(state.get("ship", -1)))
-		var slots := _slots_against(_hover_ship)
-		var can := []
-		for weapon: Dictionary in acting.get("weapons", []):
-			if slots.has(int(weapon.get("slot", -1))):
-				can.append("%d %s" % [int(weapon.get("count", 0)), String(weapon.get("name", ""))])
-		# The first that applies: something can fire; the weapons that reach it have fired (or
-		# are out of ammo, or a torpedo recharges); they're all switched off; nothing reaches it.
-		if not can.is_empty():
-			_card_fire.text = "Click to fire: " + ", ".join(can)
-		elif not _slots_against(_hover_ship, "spent").is_empty():
-			_card_fire.text = "Nothing left to fire this turn"
-		elif not _slots_against(_hover_ship, "off").is_empty():
-			_card_fire.text = "Weapons that reach it are switched off"
-		else:
-			_card_fire.text = "No weapon can reach it from here"
+		_card_fire.text = _fire_line()
 	_card_fire.visible = _card_fire.text != ""
 	if was_hidden:
 		_refresh_strip() # the chips (and the Bridge's and console's weapon rows) light for this target
@@ -3160,7 +3193,7 @@ func _show_missile_card(stack: Dictionary, console: bool) -> void:
 	else:
 		target_name = String(_ship(target).get("name", ""))
 	_card_body.text = "Target: " + (target_name if target_name != "" else "none")
-	_card_fire.text = "Click to fire at it" if _my_turn() and not mine else ""
+	_card_fire.text = _fire_line() if _my_turn() and not mine else ""
 	_card_fire.visible = _card_fire.text != ""
 
 ## A colony's lines as the original's planet view lists them (owner 2026-11-23): its defences still
@@ -4828,8 +4861,8 @@ func _refresh_bridge() -> void:
 	for child in _bridge_weapons.get_children():
 		_bridge_weapons.remove_child(child)
 		child.queue_free()
-	var in_arc := _slots_against(_hover_ship)
-	var targeted := _hover_ship >= 0 and not _mine(_ship(_hover_ship))
+	var in_arc := _hover_reach()
+	var targeted := _hover_targeted()
 	for weapon: Dictionary in acting.get("weapons", []):
 		var slot := int(weapon.get("slot", 0))
 		var count := int(weapon.get("count", 0))
@@ -5211,8 +5244,8 @@ func _refresh_console() -> void:
 	for child in _console_weapons.get_children():
 		_console_weapons.remove_child(child)
 		child.queue_free()
-	var in_arc := _slots_against(_hover_ship)
-	var targeted := _hover_ship >= 0 and not _mine(_ship(_hover_ship))
+	var in_arc := _hover_reach()
+	var targeted := _hover_targeted()
 	for weapon: Dictionary in acting.get("weapons", []):
 		var slot := int(weapon.get("slot", 0))
 		var count := int(weapon.get("count", 0))

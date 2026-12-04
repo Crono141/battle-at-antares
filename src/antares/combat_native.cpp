@@ -494,16 +494,13 @@ namespace antares::combat {
             return !(slot.shots_left == 0 && slot.status != 1);
         };
         s_out targets = out.Add_List("targets");
+        // The same for each enemy missile, torpedo or fighter stack (`missile_targets`, by stack i),
+        // as the original lights the list for a hovered stack: its bearing from the stack's point,
+        // and range and legality for a missile target.
+        s_out missile_targets = out.Add_List("missile_targets");
         if (MOX::cur_ship >= 0 && MOX::cur_ship < MOX::combat_total_ship_count && MOX::combat_data[MOX::cur_ship].unit_status == 0) {
             const s_combat_data& shooter = MOX::combat_data[MOX::cur_ship];
-            for (int16_t t = 0; t < MOX::combat_total_ship_count; ++t) {
-                const s_combat_data& target = MOX::combat_data[t];
-                if (target.unit_status != 0 || target.owner == shooter.owner) {
-                    continue;
-                }
-                const uint8_t required_arc = CMBTDRW1::Get_Weapon_Arc(CMBTDRW1::Relative_Bearing(MOX::cur_ship, t));
-                s_out entry = targets.Append_Object();
-                entry.Int("ship", t);
+            const auto add_weapons = [&](s_out& entry, uint8_t required_arc, int16_t target, int16_t is_missile) {
                 s_out slots = entry.Add_List("slots");
                 s_out spent = entry.Add_List("spent");
                 s_out off = entry.Add_List("off");
@@ -512,8 +509,8 @@ namespace antares::combat {
                     if (slot.weapon_id == 0) {
                         continue;
                     }
-                    if ((slot.arc & required_arc) == 0 || CMBTFIRE::Weapon_In_Range(w, MOX::cur_ship, t, 0, 0) == 0 ||
-                        CMBTFIRE::Target_Is_Legal_For_Weapon(slot.weapon_id, slot.specials, t, 0) == 0) {
+                    if ((slot.arc & required_arc) == 0 || CMBTFIRE::Weapon_In_Range(w, MOX::cur_ship, target, is_missile, 0) == 0 ||
+                        CMBTFIRE::Target_Is_Legal_For_Weapon(slot.weapon_id, slot.specials, target, is_missile) == 0) {
                         continue;
                     }
                     if (!COMBAT1::Weapon_Is_On(MOX::cur_ship, w)) {
@@ -524,6 +521,24 @@ namespace antares::combat {
                         slots.Append_Int(w);
                     }
                 }
+            };
+            for (int16_t t = 0; t < MOX::combat_total_ship_count; ++t) {
+                const s_combat_data& target = MOX::combat_data[t];
+                if (target.unit_status != 0 || target.owner == shooter.owner) {
+                    continue;
+                }
+                s_out entry = targets.Append_Object();
+                entry.Int("ship", t);
+                add_weapons(entry, CMBTDRW1::Get_Weapon_Arc(CMBTDRW1::Relative_Bearing(MOX::cur_ship, t)), t, 0);
+            }
+            for (int16_t m = 0; m < MAX_COMBAT_FLYERS; ++m) {
+                const s_missile& missile = MOX::missile[m];
+                if (missile.is_active == 0 || missile.quantity <= 0 || missile.owner == shooter.owner) {
+                    continue;
+                }
+                s_out entry = missile_targets.Append_Object();
+                entry.Int("stack", m);
+                add_weapons(entry, CMBTDRW1::Get_Weapon_Arc(CMBTDRW1::Relative_Bearing_XY(MOX::cur_ship, missile.x, missile.y)), m, 1);
             }
         }
 
