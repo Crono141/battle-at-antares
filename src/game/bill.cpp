@@ -58,8 +58,10 @@ namespace BILL {
     }
 
     void __cdecl Set_Their_Spy_Number(int16_t player_idx, int16_t target_player_idx, int16_t count) {
+        // Six bits (the top two are the mission): 63 at most, never wrapped round to a few.
+        const int16_t kept = count < 0 ? 0 : (count > 0x3F ? 0x3F : count);
         MOX::player[player_idx].spies[target_player_idx] &= 0xC0;
-        MOX::player[player_idx].spies[target_player_idx] |= (count & 0x3F);
+        MOX::player[player_idx].spies[target_player_idx] |= (uint8_t)kept;
     }
 
     int16_t __cdecl _Get_Paragraph_Max_Width(int16_t width, char* text, int16_t alignment) {

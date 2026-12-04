@@ -238,9 +238,10 @@ func _input(event: InputEvent) -> void:
 			return
 	# A click outside an open flyout closes it (owner, 2026-11-13); on the map it does only that.
 	# The bar and the side tabs keep their own clicks (they switch or close flyouts themselves),
-	# and an open help pane takes the click first (info_tip.gd).
+	# and an open help pane takes the click first (info_tip.gd). A click on the game's question
+	# (the overlay) is the answer: the panel that asked it stays.
 	var press := event as InputEventMouseButton
-	if press and press.pressed and press.button_index == MOUSE_BUTTON_LEFT and native_screen == Screens.MAIN:
+	if press and press.pressed and press.button_index == MOUSE_BUTTON_LEFT and native_screen == Screens.MAIN and not overlay.visible:
 		if _close_flyouts_outside(press.position):
 			get_viewport().set_input_as_handled()
 			return
@@ -3023,6 +3024,14 @@ func _smoke_carry_spy(panel: Control, from: int, to: int) -> void:
 	await get_tree().create_timer(0.4).timeout
 
 
+## The races smoke: the player's spies in all, home and on every empire.
+func _smoke_spy_total(panel: Control) -> int:
+	var n := int(panel.result.get("agents", 0))
+	for r: Dictionary in panel.races:
+		n += int(r.get("spies", 0))
+	return n
+
+
 ## WP3.7 (`--races`): the Race Relations panel opens with its tab armed and the galaxy not moved,
 ## a met empire picked, a spy goes there and comes home, the mission changes and back, IGNORE
 ## toggles twice, and the panel follows a window drag.
@@ -3047,6 +3056,51 @@ func _smoke_races_panel(shots: String) -> bool:
 		var spies := int(r.spies)
 		var mission := int(r.mission)
 		var agents := int(panel.result.agents)
+		# Every spy called home and sent back out: none lost. Home holds 63: past that only what
+		# fits comes home (the rest stay out), and an empire-to-empire move leaves home alone.
+		var placed := {}
+		for other: Dictionary in panel.races:
+			if other.contact and not other.eliminated:
+				placed[int(other.player)] = int(other.spies)
+		var before := _smoke_spy_total(panel)
+		for other_player: int in placed:
+			panel._move_spies(other_player, panel.HOME, 63)
+			await get_tree().create_timer(0.3).timeout
+			if overlay.visible:
+				return false # moving spies never asks
+		var home_all := int(panel.result.agents)
+		var gathered := _smoke_spy_total(panel)
+		for other_player: int in placed:
+			var short := int(placed[other_player]) - int(panel._race(other_player).spies)
+			if short > 0:
+				panel._move_spies(panel.HOME, other_player, short)
+				await get_tree().create_timer(0.3).timeout
+		var restored := _smoke_spy_total(panel)
+		var across := "skipped"
+		var a := -1
+		for other_player: int in placed:
+			if int(placed[other_player]) > 0:
+				a = other_player
+				break
+		var b := -1
+		for other_player: int in placed:
+			if other_player != a:
+				b = other_player
+				break
+		if a >= 0 and b >= 0:
+			var home_before := int(panel.result.agents)
+			panel._move_spies(a, b, 1)
+			await get_tree().create_timer(0.3).timeout
+			var home_between := int(panel.result.agents)
+			panel._move_spies(b, a, 1)
+			await get_tree().create_timer(0.3).timeout
+			across = "home %d -> %d" % [home_before, home_between]
+			if home_between != home_before:
+				return false
+		print("smoke: races: spies %d, all called home %d (home %d), back out %d; across: %s" % [before, gathered, home_all,
+			restored, across])
+		if gathered != before or restored != before or home_all > 63:
+			return false
 		if agents > 0:
 			# A spy picked up at home with a click and put down on the empire with another, and back.
 			await _smoke_carry_spy(panel, panel.HOME, panel.picked)
