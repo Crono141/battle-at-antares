@@ -1258,11 +1258,16 @@ func _aim_color(acting_ship: Dictionary) -> Color:
 ## from `reach` (those that can hit the target): the channel then shows it (dashed rails, every
 ## second chevron dim).
 func _some_hold_back(acting_ship: Dictionary, reach: Dictionary) -> bool:
+	return reach.size() < _ready_count(acting_ship)
+
+
+## How many of a ship's weapons can fire this turn: not destroyed, switched on, not used up.
+func _ready_count(ship: Dictionary) -> int:
 	var ready := 0
-	for weapon: Dictionary in acting_ship.get("weapons", []):
+	for weapon: Dictionary in ship.get("weapons", []):
 		if int(weapon.get("count", 0)) > 0 and int(weapon.get("active", 1)) == 1 and not bool(weapon.get("spent", false)):
 			ready += 1
-	return reach.size() < ready
+	return ready
 
 
 ## An aim channel from `src` to `dst` (owner 2026-12-03): two rails from the source's outline
@@ -2916,15 +2921,25 @@ func _fire_line() -> String:
 	for weapon: Dictionary in acting.get("weapons", []):
 		if slots.has(int(weapon.get("slot", -1))):
 			can.append("%d %s" % [int(weapon.get("count", 0)), String(weapon.get("name", ""))])
-	# The first that applies: something can fire; the weapons that reach it have fired (or are out
-	# of ammo, or a torpedo recharges); they're all switched off; nothing reaches it.
+	# The first that applies: something can fire at it; nothing on the ship can fire at all (used
+	# up this turn, or held and off); the weapons that could hit it are used up, or switched off;
+	# the ready ones can't hit it (out of arc or range, or not at this kind of target: a missile
+	# launcher at a missile).
 	if not can.is_empty():
 		return "Click to fire: " + ", ".join(can)
+	if _ready_count(acting) == 0:
+		for weapon: Dictionary in acting.get("weapons", []):
+			if int(weapon.get("count", 0)) > 0 and bool(weapon.get("spent", false)):
+				return "Nothing left to fire this turn"
+		for weapon: Dictionary in acting.get("weapons", []):
+			if int(weapon.get("count", 0)) > 0:
+				return "Every weapon is held or switched off"
+		return "No weapons left"
 	if not _hover_reach("spent").is_empty():
-		return "Nothing left to fire this turn"
+		return "What could hit it has fired this turn"
 	if not _hover_reach("off").is_empty():
-		return "Weapons that reach it are switched off"
-	return "No weapon can reach it from here"
+		return "Weapons that could hit it are switched off"
+	return "No ready weapon can hit it from here"
 
 
 var _tl_round := -1
