@@ -3271,6 +3271,15 @@ func _smoke_fleets_panel(shots: String) -> bool:
 	return not tab.button_pressed and absf(galaxy.camera.zoom.x - zoom_before) < zoom_before * 0.01 and galaxy.selected_fleet == -1
 
 
+## The design smoke: whether the parts list shows a row named `part_name`, greyed.
+func _smoke_part_row_dimmed(parts: Control, part_name: String) -> bool:
+	for key: String in parts._row_keys:
+		var fields := key.split("|")
+		if fields.size() > 7 and fields[1] == part_name:
+			return fields[7] == "true"
+	return false
+
+
 ## WP3.7 (`--leaders`): the Leaders panel opens with its tab armed on the colony leaders and a
 ## system shown, a star click moves the cycler, a governor goes to the pool and is assigned back
 ## (the game's questions answered), the Ship Officers tab lists fleets, and the panel follows a
@@ -3788,6 +3797,29 @@ func _smoke_design_panel(shots: String) -> bool:
 		(panel.design.specials as Array).size()])
 	if not special.is_empty() and (panel.design.specials as Array).size() != specials_before + 1:
 		return false
+	# A fitted special stays in the list, greyed: after ADD (or, with no room for one, a special
+	# already on the ship opened from its row), and once another part is picked.
+	var fitted := special
+	if special.is_empty():
+		for sp: Dictionary in panel._specials:
+			if sp.get("fitted", false):
+				fitted = sp
+				break
+		if not fitted.is_empty():
+			panel._open_parts_on_special(int(fitted.special))
+			await get_tree().create_timer(0.3).timeout
+	if not fitted.is_empty():
+		var greyed_first := _smoke_part_row_dimmed(parts, String(fitted.name))
+		for sp: Dictionary in panel._specials:
+			if int(sp.special) != int(fitted.special):
+				parts._pick_special(int(sp.special))
+				break
+		await get_tree().create_timer(0.3).timeout
+		var greyed_after_pick := _smoke_part_row_dimmed(parts, String(fitted.name))
+		print("smoke: design: fitted '%s' greyed in the list: %s %s, after another pick %s" % [fitted.name,
+			"after ADD" if not special.is_empty() else "opened from the ship", greyed_first, greyed_after_pick])
+		if not greyed_first or not greyed_after_pick:
+			return false
 	# Battle Pods (negative space): the bar shows them as more hull, its parts add up to what is used.
 	var pods := {}
 	for sp: Dictionary in panel._specials:
