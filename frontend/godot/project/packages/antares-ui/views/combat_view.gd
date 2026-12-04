@@ -4874,6 +4874,9 @@ func _build_console() -> void:
 	var table := VBoxContainer.new()
 	table.add_theme_constant_override("separation", 2)
 	table.custom_minimum_size.x = 320
+	# Twice the systems column's share of the spare width: the weapon names read in full where they can.
+	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	table.size_flags_stretch_ratio = 2.0
 	row.add_child(table)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
