@@ -2148,6 +2148,15 @@ namespace DIP_SCRN {
     void __cdecl Diplomacy_Fade_In() {
         if (Native_Diplomacy_Wanted()) {
             Native_Scene_Begin();
+            // Play-test item 56 (owner, 2026-12-04): the opening statement, as below. Besides its
+            // text it picks the meeting's music (Get_Diplomacy_Statement -> Start_Diplomacy_Music).
+            // A meeting of two humans then zeroes the statement in its handshake
+            // (Diplomacy_Synch_Mode) before the native pass would fetch it, so its race theme never
+            // started natively; the classic screen fetches it here and plays it on both sides.
+            if (response_message < 1000) {
+                Get_Diplomacy_Statement(response_message, MOX::PLAYER_NUM, current_ambassador, diplomacy_message, sizeof(diplomacy_message));
+                old_response_message = (int16_t)response_message;
+            }
             return;
         }
         Diplomacy_Mouse_Init(current_ambassador);
