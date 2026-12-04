@@ -504,13 +504,26 @@ namespace antares::combat {
                 s_out slots = entry.Add_List("slots");
                 s_out spent = entry.Add_List("spent");
                 s_out off = entry.Add_List("off");
+                // Those that can't hit it, and why: not at this kind of target (a missile launcher at
+                // a missile), out of their arc, out of range.
+                s_out wrong = entry.Add_List("wrong_target");
+                s_out out_of_arc = entry.Add_List("out_of_arc");
+                s_out out_of_range = entry.Add_List("out_of_range");
                 for (int16_t w = 0; w < 8; ++w) {
                     const s_combat_weapon_slot& slot = shooter.weapons[w];
                     if (slot.weapon_id == 0) {
                         continue;
                     }
-                    if ((slot.arc & required_arc) == 0 || CMBTFIRE::Weapon_In_Range(w, MOX::cur_ship, target, is_missile, 0) == 0 ||
-                        CMBTFIRE::Target_Is_Legal_For_Weapon(slot.weapon_id, slot.specials, target, is_missile) == 0) {
+                    if (CMBTFIRE::Target_Is_Legal_For_Weapon(slot.weapon_id, slot.specials, target, is_missile) == 0) {
+                        wrong.Append_Int(w);
+                        continue;
+                    }
+                    if ((slot.arc & required_arc) == 0) {
+                        out_of_arc.Append_Int(w);
+                        continue;
+                    }
+                    if (CMBTFIRE::Weapon_In_Range(w, MOX::cur_ship, target, is_missile, 0) == 0) {
+                        out_of_range.Append_Int(w);
                         continue;
                     }
                     if (!COMBAT1::Weapon_Is_On(MOX::cur_ship, w)) {

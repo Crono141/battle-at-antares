@@ -2939,6 +2939,14 @@ func _fire_line() -> String:
 		return "What could hit it has fired this turn"
 	if not _hover_reach("off").is_empty():
 		return "Weapons that could hit it are switched off"
+	var wrong := _hover_reach("wrong_target")
+	var all_wrong := true
+	for weapon: Dictionary in acting.get("weapons", []):
+		var ready := int(weapon.get("count", 0)) > 0 and int(weapon.get("active", 1)) == 1 and not bool(weapon.get("spent", false))
+		if ready and not wrong.has(int(weapon.get("slot", -1))):
+			all_wrong = false
+	if all_wrong:
+		return "No ready weapon can target missiles" if _hover_enemy_missile() >= 0 else "No ready weapon can target it"
 	return "No ready weapon can hit it from here"
 
 
@@ -4939,12 +4947,23 @@ func _weapon_status(weapon: Dictionary, targeted: bool, lit: bool) -> Array:
 	elif active == 0:
 		status = "held"
 	elif targeted:
-		status = "in arc" if lit else "out of reach"
+		status = "in arc" if lit else _miss_reason(int(weapon.get("slot", -1)))
 	else:
 		status = "ready" + (" · %d shots" % shots if shots > 1 and shots != count else "")
 	if ammo > 0 and ammo < 99:
 		status += " · %d left" % ammo
 	return [status, count == 0 or active != 1 or spent or (targeted and not lit)]
+
+
+## Why a ready weapon can't hit the hovered enemy (the state's per-target lists).
+func _miss_reason(slot: int) -> String:
+	if _hover_reach("wrong_target").has(slot):
+		return "can't target missiles" if _hover_enemy_missile() >= 0 else "can't target this"
+	if _hover_reach("out_of_arc").has(slot):
+		return "out of arc"
+	if _hover_reach("out_of_range").has(slot):
+		return "out of range"
+	return "out of reach"
 
 
 ## The minimap (Bridge): the field, every ship in its side's colour, the planet, the camera's view.
