@@ -5053,12 +5053,13 @@ func _short_reason(why: String) -> String:
 	return "can't target"
 
 
-## A weapon's name, with its ammo as the original's list showed it ("Merculite Missile x4").
+## A weapon's name, with its ammo after it ("Merculite Missile (4 ammo)"; owner 2026-12-04: the
+## original list's "x4" read as a count), before any modification tags.
 func _weapon_name_text(weapon: Dictionary) -> String:
 	var ammo := int(weapon.get("ammo", 0))
 	var name := String(weapon.get("name", ""))
 	if ammo > 0 and ammo < 99 and String(weapon.get("spent_kind", "")) != "recharging":
-		name += " x%d" % ammo
+		name += " (%d ammo)" % ammo
 	return name
 
 
