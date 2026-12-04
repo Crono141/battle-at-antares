@@ -1181,7 +1181,10 @@ func _draw_marks() -> void:
 		var stack_at := _missile_point(_hover_missile) if _hover_missile >= 0 else Vector2.INF
 		if _alive(hovered) and not _mine(hovered):
 			var at: Vector2 = _ships[_hover_ship].shown
-			_marks.draw_dashed_line(from, at, Color(FIRE, 0.8), 2.0 * width, 8.0 * width)
+			# Fire colour when something can fire at it; the weapon chips' dim grey when nothing can
+			# (fired this turn, switched off, or out of reach).
+			var can_fire := not _slots_against(_hover_ship).is_empty()
+			_marks.draw_dashed_line(from, at, Color(FIRE, 0.8) if can_fire else Color(DIM, 0.55), 2.0 * width, 8.0 * width)
 		elif stack_at != Vector2.INF:
 			_marks.draw_dashed_line(from, stack_at, Color(FIRE, 0.8), 2.0 * width, 8.0 * width)
 			_dashed_circle(stack_at, 18.0, Color(FIRE, 0.85), 2.0 * width)
@@ -2793,11 +2796,11 @@ func _refresh_strip() -> void:
 
 
 ## The acting ship's weapon slots that can hit `target` now (the state's "targets").
-func _slots_against(target: int) -> Dictionary:
+func _slots_against(target: int, kind := "slots") -> Dictionary:
 	var slots := {}
 	for entry: Dictionary in state.get("targets", []):
 		if int(entry.get("ship", -1)) == target:
-			for slot in entry.get("slots", []):
+			for slot in entry.get(kind, []):
 				slots[int(slot)] = true
 	return slots
 
@@ -3002,7 +3005,16 @@ func _place_card() -> void:
 		for weapon: Dictionary in acting.get("weapons", []):
 			if slots.has(int(weapon.get("slot", -1))):
 				can.append("%d %s" % [int(weapon.get("count", 0)), String(weapon.get("name", ""))])
-		_card_fire.text = ("Click to fire: " + ", ".join(can)) if not can.is_empty() else "No weapon can reach it from here"
+		# The first that applies: something can fire; the weapons that reach it have fired (or
+		# are out of ammo, or a torpedo recharges); they're all switched off; nothing reaches it.
+		if not can.is_empty():
+			_card_fire.text = "Click to fire: " + ", ".join(can)
+		elif not _slots_against(_hover_ship, "spent").is_empty():
+			_card_fire.text = "Nothing left to fire this turn"
+		elif not _slots_against(_hover_ship, "off").is_empty():
+			_card_fire.text = "Weapons that reach it are switched off"
+		else:
+			_card_fire.text = "No weapon can reach it from here"
 	_card_fire.visible = _card_fire.text != ""
 	if was_hidden:
 		_refresh_strip() # the chips (and the Bridge's and console's weapon rows) light for this target
