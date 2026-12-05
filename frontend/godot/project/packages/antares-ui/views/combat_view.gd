@@ -669,6 +669,7 @@ func _open() -> void:
 	if _log_text != null:
 		_log_text.text = ""
 	_last_missiles.clear()
+	_flyers_gone.clear() # item 66: a new battle remembers no stacks
 	_gone.clear()
 	_officer_cry.clear()
 	_hp_view.clear()
@@ -871,6 +872,12 @@ func _process(delta: float) -> void:
 			live[int(missile.get("i", -1))] = true
 		for key in _flyers.keys():
 			if not live.has(key):
+				# Play-test item 66 (owner, 2026-12-05): an attacking fighter stack leaves the state
+				# for its attack and comes back aimed at its next target; it jumped there. Where it
+				# was is kept a moment, so it glides from there when it comes back.
+				var f: Dictionary = _flyers[key]
+				_flyers_gone[key] = {"at": (f.from as Vector2).lerp(f.to, clampf((Time.get_ticks_msec() / 1000.0 - float(f.t)) / float(f.dur), 0.0, 1.0)),
+					"when": Time.get_ticks_msec() / 1000.0, "kind": f.get("kind", "")}
 				_flyers.erase(key)
 	_anim_clock += delta
 	if _anim_clock >= ANIM_TIME:
@@ -1289,8 +1296,12 @@ func _draw_marks() -> void:
 ## at 5 fps): each stack goes from where it is shown to its new place over the time since its last
 ## one (0.03 to 0.4 s), so it moves at the game's pace; a big jump (a new stack, or a far one) is
 ## taken at once. Hit tests keep the state's places.
-var _flyers := {} # stack -> {from, to, t, dur}
+var _flyers := {} # stack -> {from, to, t, dur, kind}
+var _flyers_gone := {} # stack -> {at, when, kind}: a stack that left the state (item 66)
+var flyers_back := 0 # how many came back and glided (the smoke reads it)
 const FLYER_SNAP := 300.0 # world pixels: further than this, no glide
+const FLYER_GONE_S := 3.0 # how long a stack that left the state is remembered
+const FLYER_BACK_S := 0.4 # its glide from there when it comes back
 
 
 func _flyer_at(missile: Dictionary) -> Vector2:
@@ -1298,12 +1309,22 @@ func _flyer_at(missile: Dictionary) -> Vector2:
 	var target := Vector2(float(missile.get("x", 0)), float(missile.get("y", 0)))
 	var now := Time.get_ticks_msec() / 1000.0
 	var f: Dictionary = _flyers.get(key, {})
+	# The same stack (owner and weapon), not a new launch that took its number.
+	var kind := "%s/%s" % [missile.get("owner", -1), missile.get("type", -1)]
+	if f.is_empty() and _flyers_gone.has(key):
+		var gone: Dictionary = _flyers_gone[key]
+		_flyers_gone.erase(key)
+		var back := (gone.at as Vector2)
+		if String(gone.kind) == kind and now - float(gone.when) < FLYER_GONE_S and back.distance_to(target) <= FLYER_SNAP:
+			f = {"from": back, "to": target, "t": now, "dur": FLYER_BACK_S * (0.5 if _speedx2() else 1.0), "kind": kind}
+			_flyers[key] = f
+			flyers_back += 1
 	if f.is_empty() or (f.to as Vector2).distance_to(target) > FLYER_SNAP:
-		f = {"from": target, "to": target, "t": now, "dur": 0.05}
+		f = {"from": target, "to": target, "t": now, "dur": 0.05, "kind": kind}
 		_flyers[key] = f
 	elif f.to != target:
 		var current: Vector2 = (f.from as Vector2).lerp(f.to, clampf((now - float(f.t)) / float(f.dur), 0.0, 1.0))
-		f = {"from": current, "to": target, "t": now, "dur": clampf(now - float(f.t), 0.03, 0.4)}
+		f = {"from": current, "to": target, "t": now, "dur": clampf(now - float(f.t), 0.03, 0.4), "kind": kind}
 		_flyers[key] = f
 	return (f.from as Vector2).lerp(f.to, clampf((now - float(f.t)) / float(f.dur), 0.0, 1.0))
 

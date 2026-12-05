@@ -12469,6 +12469,7 @@ func _smoke_combat(shots: String) -> bool:
 	var bare_not_empty := planet_trace.any(func(e: Array) -> bool: return int(e[2]) == 0 and int(e[0]) != 0)
 	print("smoke: planet structure [now, max, defences] %s" % [planet_trace])
 	print("smoke: combat log %d lines, last %s" % [view._log_lines.size(), view._log_lines.slice(maxi(0, view._log_lines.size() - 3))])
+	print("smoke: combat flyers: %d stacks came back after leaving the state and glided from where they were (item 66)" % view.flyers_back)
 	if planet_rose or bare_not_empty:
 		print("smoke: FAILED: the planet's structure rose or stayed above zero with no defences")
 		return false
