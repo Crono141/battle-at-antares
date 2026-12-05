@@ -5,6 +5,8 @@
 #include "antares/host.h"
 #include "antares/identity.h"
 #include "antares/input_trace.h"
+#include "antares/combat_native.h"
+#include "antares/native.h"
 #include "antares/lbx_trace.h"
 #include "antares/native_script.h"
 #include "antares/script_capture.h"
@@ -1706,6 +1708,7 @@ namespace platform {
                 const size_t at = line.find(step.command) + step.command.size();
                 step.text = line.size() > at ? line.substr(at + 1) : std::string();
             } else if (step.command == "move" || step.command == "click" || step.command == "rclick" ||
+                step.command == "press" || step.command == "drag_to" || step.command == "release" ||
                 step.command == "native_claim") {
                 (void)sscanf(line.c_str(), "%*s %d %d", &a, &b);
             } else if (step.command == "wait" || step.command == "wheel" || step.command == "wait_frames" ||
@@ -1864,6 +1867,17 @@ namespace platform {
                     g_pending_screenshot_hd = step.text;
                     g_hd_frame_valid = false; // resolve the whole frame, not only changed rows
                     Request_Present_Refresh();
+                } else if (step.command == "combat_state") {
+                    // Play-test item 69 (owner, 2026-12-05): the tactical battle for the test tools
+                    // (antares-mcp combat tools), read only: the native battle state (ships, legal
+                    // moves, targets in arc and range) plus the classic view's camera, so a tool can
+                    // play a battle on the classic client. Outside a battle: {"active":false}.
+                    if (antares::native::In_Legacy_Combat() || antares::combat::Active()) {
+                        g_control_results.push_back("{\"active\":true,\"me\":" + std::to_string((int)MOX::PLAYER_NUM) + ",\"camera\":[" + std::to_string((int)MOX::cur_combat_x) + "," +
+                            std::to_string((int)MOX::cur_combat_y) + "],\"state\":" + antares::combat::State_Json() + "}");
+                    } else {
+                        g_control_results.push_back("{\"active\":false}");
+                    }
                 } else if (step.command == "screenshot_page") {
                     g_pending_screenshot_page = step.text;
                     Request_Present_Refresh();
@@ -1881,7 +1895,14 @@ namespace platform {
                             {s_script_step{"release", step.a, step.b, {}}});
                         g_script.insert(g_script.begin() + (ptrdiff_t)g_script_position, {s_script_step{"wait", 120, 0, {}}});
                     }
+                } else if (step.command == "press" || step.command == "drag_to") {
+                    // Play-test (owner, 2026-12-05): drags for the test tools (colonists between
+                    // jobs): "press x y" holds the left button there, "drag_to x y" moves with it
+                    // held, "release x y" lets go.
+                    Set_Present_Mouse_Position((int16_t)step.a, (int16_t)step.b);
+                    Forward_Game_Mouse_State((int16_t)step.a, (int16_t)step.b, 1, false);
                 } else if (step.command == "release") {
+                    Set_Present_Mouse_Position((int16_t)step.a, (int16_t)step.b);
                     Forward_Game_Mouse_State((int16_t)step.a, (int16_t)step.b, 0, false);
                 } else if (step.command == "wheel") {
                     SDL_Event event = {};
