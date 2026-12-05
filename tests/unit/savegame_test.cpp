@@ -118,13 +118,17 @@ namespace {
         return memcmp(&star, &expected, sizeof(star)) == 0;
     }
 
+    // The colony message subtypes the committed fixtures (savegame_v*.sav) were made with: the
+    // pattern below must stay theirs when a subtype is added.
+    constexpr int k_fixture_colony_subtypes = 12;
+
     void Fill_Messages_() {
         memset(MSG_::msgs, 0, sizeof(MSG_::msgs));
         for (int i = 0; i < MAX_MESSAGES; ++i) {
             s_MSG& message = MSG_::msgs[i];
             message.msg_type = static_cast<int8_t>(
                 i < MSG_TYPE_SCRAP_LEADER + 1 ? i
-                    : i < MSG_TYPE_SCRAP_LEADER + MSG_COLONY_SUBTYPE_COUNT + 1
+                    : i < MSG_TYPE_SCRAP_LEADER + k_fixture_colony_subtypes + 1
                     ? MSG_TYPE_COLONY
                     : i % (MSG_TYPE_SCRAP_LEADER + 1));
             message.priority = static_cast<uint8_t>(i * 3);
@@ -133,9 +137,9 @@ namespace {
                     message.u.colony.planet_idx = static_cast<uint8_t>(i);
                     message.u.colony.subtype = static_cast<MSG_COLONY_SUBTYPE>(
                         i >= MSG_TYPE_SCRAP_LEADER + 1 &&
-                                i < MSG_TYPE_SCRAP_LEADER + MSG_COLONY_SUBTYPE_COUNT + 1
+                                i < MSG_TYPE_SCRAP_LEADER + k_fixture_colony_subtypes + 1
                             ? i - (MSG_TYPE_SCRAP_LEADER + 1)
-                            : i % MSG_COLONY_SUBTYPE_COUNT);
+                            : i % k_fixture_colony_subtypes);
                     switch (message.u.colony.subtype) {
                         case MSG_COLONY_SUBTYPE_BUILDING_SCRAPPED:
                             message.u.colony.c.scrap.building_id = static_cast<int16_t>(100 + i);
