@@ -9103,6 +9103,8 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		return false
 	if not await _smoke_clear_todo():
 		return false
+	if "--net-leave" in OS.get_cmdline_user_args():
+		return await _smoke_net_leave(is_host, shots)
 	var r: Dictionary = await _command({"verb": "end_turn"})
 	if not r.get("ok", false):
 		print("smoke: net-battle: %s: end_turn refused: %s" % [role, r.get("message", "")])
@@ -9238,6 +9240,69 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 	else:
 		mark.call("finished")
 	return seen and network and my_turns > 0 and saw_waiting and diplomacy_ok
+
+
+## Play-test item 57's check (--net-leave, with --net-battle): the joiner ends its turn and, in the
+## next-turn wait (the host holds its turn), quits through the wait's GAME menu: it must reach the
+## title. The host is asked about the disconnected player, answers No (item 48's check) and must
+## reach the title too.
+func _smoke_net_leave(is_host: bool, shots: String) -> bool:
+	var role := "host" if is_host else "join"
+	var waited := 0.0
+	if is_host:
+		while waited < 180.0:
+			await get_tree().create_timer(0.25).timeout
+			waited += 0.25
+			var asked: Control = _views.get("dialog")
+			if overlay.visible and asked != null and asked.visible and String(asked.get_node("Fit/Box/Text").text).contains("has disconnected"):
+				print("smoke: net-leave: host: asked about the joiner after %.1f s" % waited)
+				return await _smoke_net_drop_answer(asked, shots)
+		print("smoke: net-leave: host: never asked about the joiner (screen %d)" % native_screen)
+		return false
+	var r: Dictionary = await _command({"verb": "end_turn"})
+	if not r.get("ok", false):
+		print("smoke: net-leave: join: end_turn refused: %s" % r.get("message", ""))
+		return false
+	var wait_view: Control = null
+	while waited < 60.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		wait_view = _views.get("net_wait")
+		if wait_view != null and wait_view.visible:
+			break
+	if wait_view == null or not wait_view.visible:
+		print("smoke: net-leave: join: no wait view after the turn")
+		return false
+	await get_tree().create_timer(1.0).timeout
+	var menu: MenuButton = wait_view.game_menu
+	if menu == null or not menu.is_visible_in_tree():
+		print("smoke: net-leave: join: the wait has no GAME menu")
+		return false
+	if shots != "":
+		await host.shot(shots + "/net-leave-wait.png")
+	menu.get_popup().id_pressed.emit(0) # Quit Game
+	await get_tree().create_timer(0.5).timeout
+	var confirm: ConfirmationDialog = wait_view.quit_confirm
+	if not confirm.visible:
+		print("smoke: net-leave: join: Quit Game didn't ask")
+		return false
+	if shots != "":
+		await host.shot(shots + "/net-leave-question.png")
+	confirm.confirmed.emit()
+	confirm.hide()
+	waited = 0.0
+	while waited < 30.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		if native_screen in LOBBY_SCREENS and not wait_view.visible:
+			break
+	await get_tree().create_timer(2.0).timeout
+	var ok: bool = native_screen in LOBBY_SCREENS and not wait_view.visible and not overlay.visible
+	print("smoke: net-leave: join: after %.1f s: screen %d, wait view up %s, overlay up %s -> %s" % [waited, native_screen,
+		wait_view.visible, overlay.visible, "OK" if ok else "FAILED"])
+	if shots != "":
+		await host.shot(shots + "/net-leave-after.png")
+	return ok
 
 
 ## Item 48's check (--net-drop): the disconnect question answered No; within 30 s the game must be

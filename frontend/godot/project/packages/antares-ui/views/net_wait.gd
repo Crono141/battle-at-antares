@@ -46,6 +46,9 @@ var _hold_over := false # the hold has run out: show the wait even with everyone
 var _toast: Label
 ## The fading picture while it fades (the smoke checks it).
 var fade_picture: TextureRect
+## Item 57: the GAME menu (Quit Game) and its question (the smoke presses them).
+var game_menu: MenuButton
+var quit_confirm: ConfirmationDialog
 
 
 func _ready() -> void:
@@ -77,10 +80,31 @@ func _ready() -> void:
 	var top := VBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	_top_panel.add_child(top)
+	var top_row := HBoxContainer.new()
+	top.add_child(top_row)
 	var top_title := Label.new()
 	top_title.theme_type_variation = &"Name"
 	top_title.text = "Pastimes"
-	top.add_child(top_title)
+	top_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(top_title)
+	# Play-test item 57 (owner, 2026-12-04): "There should be a game menu in the waiting room that
+	# you can at least quit the game from." Quit Game asks, then leaves the session (net_leave).
+	game_menu = MenuButton.new()
+	game_menu.name = "GameMenu"
+	game_menu.text = "GAME"
+	game_menu.flat = false
+	game_menu.focus_mode = Control.FOCUS_NONE
+	game_menu.get_popup().add_item("Quit Game", 0)
+	game_menu.get_popup().id_pressed.connect(func(id: int):
+		if id == 0:
+			_ask_quit())
+	top_row.add_child(game_menu)
+	quit_confirm = ConfirmationDialog.new()
+	quit_confirm.borderless = true
+	quit_confirm.dialog_text = "QUIT GAME\n\nLeave this network game and go back to the title?\nThe other players are asked whether the computer takes over your empire."
+	quit_confirm.ok_button_text = "Quit Game"
+	quit_confirm.confirmed.connect(func(): command.emit({"verb": "net_leave"}))
+	add_child(quit_confirm)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -131,6 +155,16 @@ func _ready() -> void:
 	outer.add_child(_box)
 	_line = _box._line
 	resized.connect(_fit)
+
+
+## Quit Game's question, in the panes' theme (a popup window doesn't inherit it), as design_list.gd.
+func _ask_quit() -> void:
+	var node: Node = self
+	while node != null and not (node is Control and (node as Control).theme != null):
+		node = node.get_parent()
+	quit_confirm.theme = (node as Control).theme if node != null else null
+	quit_confirm.add_theme_stylebox_override("panel", get_theme_stylebox("panel", "Pane"))
+	quit_confirm.popup_centered()
 
 
 ## A pastime's title card as a thumbnail (owner, 2026-11-30); its name in the tooltip (the card

@@ -341,6 +341,18 @@ namespace antares::commands::internal {
                           }});
         table->push_back({"dev_audience_request", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
             "player: an audience request from that human arrives (ANTARES_DEV=1; tests)", Dev_Audience_Request});
+        // Play-test item 57 (owner, 2026-12-04: "There should be a game menu in the waiting room
+        // that you can at least quit the game from"): leave the session from the next-turn wait.
+        // The frontend asks first. It leaves as a lost connection does (Screen_Control's handler:
+        // the session closed, the title), with no packet of its own, so the others, Redone
+        // players included, see an ordinary disconnect and are asked whether to go on with the AI.
+        // No save: the turn is in flight.
+        table->push_back({"net_leave", e_kind::command, Screen_Bit(SCREEN_NET_NEXT_TURN), 0,
+            "leave the network game from the next-turn wait (the frontend asks first; item 57)", [](int16_t, const s_args&, s_out&) {
+                SDL_Log("net_leave: leaving the network game from the next-turn wait");
+                netcode::Net_Uninit();
+                throw netcode::session_lost{netcode::e_session_end_reason::local_save};
+            }});
         table->push_back({"net_setup_start", e_kind::command, ANY_SCREEN, 0,
             "the host's START NET GAME while players join (WP6.8)", [](int16_t, const s_args&, s_out& out) {
                 antares::native::Net_Setup_Request_Start();

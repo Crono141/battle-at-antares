@@ -1235,14 +1235,24 @@ namespace platform {
                 // during a fade or under a hidden legacy screen's palette (the native screens keep
                 // that image: AntaresGame::Apply_Cursor).
                 video::s_palette_color hd_palette[256];
+                uint8_t hd_pixels[k_cursor_pixel_count];
                 memcpy(hd_palette, g_present_palette_entries, sizeof(hd_palette));
+                memcpy(hd_pixels, cursor_state.pixels, sizeof(hd_pixels));
                 {
                     std::lock_guard<std::mutex> lock(g_pointer_palette_mutex);
                     if (g_pointer_palette_set) {
                         memcpy(hd_palette, g_pointer_palette, sizeof(hd_palette));
+                        // Play-test item 58 (owner, 2026-12-04: green highlights on the pointer
+                        // after leaving a network game): the image too, as the 1x path below. Each
+                        // palette carries its own pointer images; one taken under another screen's
+                        // palette hashed to no HD art and was coloured with the galaxy's colours.
+                        const size_t at = ((size_t)cursor_state.shape - 1) * k_cursor_pixel_count;
+                        if (cursor_state.shape != k_drawn_pointer_image + 1 && at + k_cursor_pixel_count <= sizeof(g_pointer_images)) {
+                            memcpy(hd_pixels, g_pointer_images + at, sizeof(hd_pixels));
+                        }
                     }
                 }
-                if (render::Enabled() && render::Cursor_Art(cursor_state.pixels, k_cursor_dimension, hd_palette, argb)) {
+                if (render::Enabled() && render::Cursor_Art(hd_pixels, k_cursor_dimension, hd_palette, argb)) {
                     size = k_cursor_dimension * render::SCALE;
                 } else {
                     size = k_cursor_dimension;

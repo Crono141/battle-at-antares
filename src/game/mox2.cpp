@@ -304,6 +304,10 @@ namespace MOX2 {
                     SDL_Log("Unable to dispatch multiplayer session end dialog: %s", SDL_GetError());
                 }
                 platform::Check_Exit();
+                // Antares (play-test item 59, 2026-12-04): the music stopped above stayed off on the
+                // title and into the next game until a screen with its own track (research) played
+                // one. Start the background music again, as the game's start does.
+                JIM::Play_Background_Music();
                 MOX2::pan_main_menu_panel = 0;
                 MOX::game_type = 0;
                 MOX::current_screen = SCREEN_MAIN_MENU;
