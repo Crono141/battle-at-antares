@@ -493,7 +493,7 @@ func on_animate(id: int, request: Dictionary) -> void:
 				dur = 0.25
 			_:
 				dur = 0.0
-	_animating = {"id": id, "t": 0.0, "dur": dur}
+	_animating = {"id": id, "t": 0.0, "dur": dur, "since": Time.get_ticks_msec(), "kind": event_kind}
 	if dur <= 0.0:
 		_finish_animation()
 
@@ -854,7 +854,39 @@ func _notification(what: int) -> void:
 		_set_alt_held(false)
 
 
+## Play-test item 71 (owner, 2026-12-05; also on Reddit): a battle with a space amoeba stopped on
+## the amoeba's turn, the music playing: the rules wait for an animation the view never finished.
+## An animation unanswered for ANIMATION_LOG_S is logged with what it waits on; at ANIMATION_GIVE_UP_S
+## it is finished anyway, so the battle goes on.
+const ANIMATION_LOG_S := 10.0
+const ANIMATION_GIVE_UP_S := 20.0
+var _animation_logged := -1
+
+
+func _animation_watchdog() -> void:
+	if _animating.is_empty() or smoke_hold:
+		return # a smoke holding an animation on purpose (its shots) is not a stall
+	var id := int(_animating.get("id", -1))
+	var age := (Time.get_ticks_msec() - int(_animating.get("since", Time.get_ticks_msec()))) / 1000.0
+	if age < ANIMATION_LOG_S:
+		return
+	var why := "animation %d (%s) unanswered %.0f s: t %.2f of %.2f, waits capture %d, art hold %.1f (%s), camera hold %.1f, smoke_hold %s, visible %s, effects %d" % [
+		id, _animating.get("kind", "?"), age, float(_animating.get("t", 0.0)), float(_animating.get("dur", 0.0)),
+		_animating_waits_capture, _art_hold, str(_art_wait), _cam_hold, smoke_hold, visible, _effects.size()]
+	if _animation_logged != id:
+		_animation_logged = id
+		push_warning("combat: " + why)
+		print("combat: " + why)
+	if age >= ANIMATION_GIVE_UP_S:
+		print("combat: animation %d given up after %.0f s; the battle goes on" % [id, age])
+		_animating_waits_capture = -1
+		_art_hold = 0.0
+		_cam_hold = 0.0
+		_finish_animation()
+
+
 func _process(delta: float) -> void:
+	_animation_watchdog()
 	if not visible:
 		return
 	# Alt let go where this window didn't hear it (Alt+Tab, or another window had focus): the key's
