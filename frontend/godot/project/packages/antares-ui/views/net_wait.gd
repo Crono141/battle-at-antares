@@ -49,6 +49,8 @@ var fade_picture: TextureRect
 ## Item 57: the GAME menu (Quit Game) and its question (the smoke presses them).
 var game_menu: MenuButton
 var quit_confirm: ConfirmationDialog
+## Item 63: hidden while a combat question is open over the galaxy.
+var held_for_question := false
 
 
 func _ready() -> void:
@@ -155,6 +157,20 @@ func _ready() -> void:
 	outer.add_child(_box)
 	_line = _box._line
 	resized.connect(_fit)
+
+
+## Play-test item 63 (owner, 2026-12-04): the turn's combat questions (attack, bombing) came up
+## over the wait, not over the galaxy zoomed to the star as in a single-player turn. The frontend
+## hides the wait while one is open (the galaxy behind it) and shows it again after.
+func hold_for_question() -> void:
+	held_for_question = true
+	hide()
+
+
+func release_question() -> void:
+	held_for_question = false
+	if not state.is_empty():
+		show_state(state)
 
 
 ## Quit Game's question, in the panes' theme (a popup window doesn't inherit it), as design_list.gd.
@@ -274,6 +290,7 @@ func show_state(st: Dictionary) -> void:
 	if not bool(st.get("active", false)):
 		var ended := state
 		state = {}
+		held_for_question = false
 		if visible:
 			turn_arrived(ended)
 		else:
@@ -283,6 +300,8 @@ func show_state(st: Dictionary) -> void:
 			closed.emit()
 		return
 	state = st
+	if held_for_question:
+		return # a question over the galaxy (item 63): the wait comes back when it is answered
 	if not visible and _all_done(st) and not _hold_over:
 		# Everyone has ended the turn, so it is about to come: hold the wait back for a moment and
 		# the last player stays on the galaxy (item 23). A long turn change shows it after all.

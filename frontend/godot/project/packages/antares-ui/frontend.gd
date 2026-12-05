@@ -95,6 +95,7 @@ func _update_chat_button() -> void:
 # transports from the galaxy (owner, 2026-11-19: the legacy galaxy showed behind the landing).
 const GALAXY_BEHIND_SCREENS := [Screens.MAIN, Screens.MAIN_NEXT_TURN, Screens.REPORTS, Screens.TURN_SUMMARY, 35, 30, 31, 33, 34]
 var _question_over_galaxy := false
+var _wait_release_pending := false # item 63: the network wait comes back after a combat question
 var _shot_popups := {} # the smoke's pictures of native popups, by name
 var _turn_over_galaxy := false # quiet turns passing by themselves, shown over the native galaxy
 var _turn_notice: PanelContainer
@@ -2446,7 +2447,22 @@ func _on_request(id: int, kind: String, request: Dictionary) -> void:
 	# A question from the turn's legacy galaxy (the next turn, its reports, or the galaxy itself
 	# while the native one hands over): the native galaxy shows behind it instead of the legacy
 	# frame (owner, 2026-11-12). Other legacy screens (combat, colonies) keep their frame.
-	if native and native_screen == Screens.LEGACY and not galaxy.stars.is_empty() and int(request.get("screen", -1)) in GALAXY_BEHIND_SCREENS:
+	# Play-test item 63 (owner, 2026-12-04): a network turn's combat questions (attack, bombing)
+	# come during the next-turn wait; they showed over the wait view. The galaxy shows behind them,
+	# as in a single-player turn (the popup map zooms to the star), and the wait comes back after.
+	var wait_view: Control = _views.get("net_wait")
+	var over_wait: bool = native and not galaxy.stars.is_empty() and wait_view != null and (wait_view.visible or wait_view.held_for_question) \
+			and kind == "popup" and String(request.get("popup", "")) in COMBAT_POPUPS
+	if over_wait:
+		_wait_release_pending = false
+		wait_view.hold_for_question()
+		_question_over_galaxy = true
+		for chrome in ["galaxy_bar", "side_tabs", "map_controls"]:
+			_view(chrome).show()
+		_frame_view.show()
+		legacy.hide()
+		galaxy.show()
+	elif native and native_screen == Screens.LEGACY and not galaxy.stars.is_empty() and int(request.get("screen", -1)) in GALAXY_BEHIND_SCREENS:
 		_question_over_galaxy = true
 		# The galaxy as it was behind the question: its bar and tabs too (owner, 2026-11-13: the
 		# freighters' slider blanked them, the count it asks about with them).
@@ -4612,6 +4628,23 @@ func _popup_closed() -> void:
 	overlay.hide()
 	_end_popup_map()
 	_set_combat_lock(false)
+	var wait_view: Control = _views.get("net_wait")
+	if wait_view != null and wait_view.held_for_question:
+		# Item 63: the wait back once the question is answered, unless the next one follows at once
+		# (a bombing's steps, the defender's question) or the turn has come.
+		_question_over_galaxy = false
+		_wait_release_pending = true
+		get_tree().create_timer(0.4).timeout.connect(func():
+			if not _wait_release_pending or overlay.visible:
+				return
+			_wait_release_pending = false
+			if native_screen != Screens.MAIN:
+				galaxy.hide()
+				for chrome in ["galaxy_bar", "side_tabs", "map_controls"]:
+					_view(chrome).hide()
+				_frame_view.hide()
+			wait_view.release_question())
+		return
 	if _question_over_galaxy:
 		_question_over_galaxy = false
 		if native_screen == Screens.LEGACY and not _turn_over_galaxy:
@@ -9127,6 +9160,8 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 	# question No and must land on the title with the battle view gone.
 	var drop := is_host and "--net-drop" in OS.get_cmdline_user_args()
 	var drop_marked := false
+	var question_checked := false # item 63
+	var question_ok := false
 	while waited < 480.0:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
@@ -9200,6 +9235,17 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 			continue
 		legacy_idle = 0.0
 		var dialog: Control = _views.get("dialog")
+		if overlay.visible and dialog != null and dialog.visible and String(dialog.popup_name) in COMBAT_POPUPS and not question_checked:
+			# Play-test item 63: a combat question in the network turn shows over the galaxy, not
+			# over the wait view.
+			question_checked = true
+			await get_tree().create_timer(0.5).timeout
+			var wait_up: bool = wait_view != null and wait_view.visible
+			question_ok = galaxy.visible and not wait_up
+			print("smoke: net-battle: %s: combat question '%s': galaxy shown %s, wait view up %s -> %s" % [role, dialog.popup_name,
+				galaxy.visible, wait_up, "OK" if question_ok else "FAILED"])
+			if shots != "":
+				await host.shot("%s/net-battle-%s-combat-question.png" % [shots, role])
 		if overlay.visible and dialog != null and String(dialog.popup_name) == "attack_target":
 			var picked := false
 			for i in dialog.options.size():
@@ -9239,7 +9285,9 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		await _wait_file(sync + "/finished", 120.0)
 	else:
 		mark.call("finished")
-	return seen and network and my_turns > 0 and saw_waiting and diplomacy_ok
+	if not question_checked:
+		print("smoke: net-battle: %s: no combat question came during the turn" % role)
+	return seen and network and my_turns > 0 and saw_waiting and diplomacy_ok and (question_ok or not question_checked)
 
 
 ## Play-test item 57's check (--net-leave, with --net-battle): the joiner ends its turn and, in the
