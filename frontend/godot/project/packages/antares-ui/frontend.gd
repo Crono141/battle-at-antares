@@ -9446,18 +9446,22 @@ func _smoke_net_quit_reload(is_host: bool, role_arg: String, sync: String, shots
 	if not native_screen in LOBBY_SCREENS:
 		print("smoke: net-quit-reload: host: not on the title after leaving (screen %d)" % native_screen)
 		return false
-	await get_tree().create_timer(2.0).timeout
+	var fast := "--net-quit-fast" in OS.get_cmdline_user_args() # the owner's pace: no pauses
+	await get_tree().create_timer(0.3 if fast else 2.0).timeout
 	_view("lobby")._choose("multiplayer")
 	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
 		print("smoke: net-quit-reload: host: no multiplayer screen")
 		return false
-	await get_tree().create_timer(8.0).timeout # the play-test's crash came 2 s after this screen
-	FileAccess.open(sync + "/quit_reload_host_on_mp", FileAccess.WRITE).store_string("1")
-	await get_tree().create_timer(4.0).timeout
+	if not fast:
+		await get_tree().create_timer(8.0).timeout # the play-test's crash came 2 s after this screen
+		FileAccess.open(sync + "/quit_reload_host_on_mp", FileAccess.WRITE).store_string("1")
+		await get_tree().create_timer(4.0).timeout
 	_view("multiplayer")._select("lan")
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(0.2 if fast else 1.0).timeout
 	var loaded: Dictionary = await _command({"verb": "mp_load", "slot": int(role_arg.substr(5)), "name": "battle again"})
 	print("smoke: net-quit-reload: host: load again %s" % JSON.stringify(loaded))
+	if fast:
+		FileAccess.open(sync + "/quit_reload_host_on_mp", FileAccess.WRITE).store_string("1")
 	await get_tree().create_timer(10.0).timeout
 	print("smoke: net-quit-reload: host: still running 10 s after the second load OK")
 	return loaded.get("ok", false)
