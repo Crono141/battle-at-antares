@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/input_trace.h"
 #include "antares/native.h"
 
 namespace {
@@ -96,6 +97,7 @@ namespace MULTPLAY {
         int16_t input_id;
 
         input_id = fields::Get_Input();
+        antares::input_trace::Note_Net_Wait_Poll(); // Antares: test tools see the bare wait
 
         if (MOX::mp_screen->bg_height == 0) {
             fields::active_input_field_number = MOX::mp_screen->player_field_ids[0];

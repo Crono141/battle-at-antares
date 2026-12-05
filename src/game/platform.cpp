@@ -1737,6 +1737,7 @@ namespace platform {
             json += "],\"frame\":" + std::to_string(g_presented_frames);
             json += ",\"polls\":" + std::to_string(antares::input_trace::Polls());
             json += ",\"fields\":" + std::to_string(antares::input_trace::g_last_field_count);
+            json += ",\"net_wait_loop\":" + std::string(antares::input_trace::In_Net_Wait_Loop() ? "true" : "false");
             json += ",\"screen\":" + std::to_string((int)MOX::current_screen);
             json += ",\"stardate\":" + std::to_string((int)MOX::stardate);
             json += ",\"recent_lbx\":[";

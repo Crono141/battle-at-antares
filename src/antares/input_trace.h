@@ -27,4 +27,20 @@ namespace antares::input_trace {
     inline uint64_t Polls() {
         return g_polls.load();
     }
+
+    // The poll count right after the network next-turn wait's own poll (multplay.cpp,
+    // Chat_Box_Input_Loop). Test tools tell the bare wait from a box drawn over it (a combat
+    // question, "attacks you"), which polls from its own loop on the same screen (play-test
+    // 2026-12-04: the turn player waited on such a box while the other player waited on it).
+    inline std::atomic<uint64_t> g_net_wait_poll{0};
+
+    inline void Note_Net_Wait_Poll() {
+        g_net_wait_poll = g_polls.load();
+    }
+
+    // The last polls came from the wait's loop (one other poll in between allowed).
+    inline bool In_Net_Wait_Loop() {
+        const uint64_t at = g_net_wait_poll.load();
+        return at != 0 && g_polls.load() - at <= 1;
+    }
 } // namespace antares::input_trace
