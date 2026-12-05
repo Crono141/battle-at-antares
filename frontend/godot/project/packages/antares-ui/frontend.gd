@@ -5699,6 +5699,13 @@ func _smoke_native() -> void:
 			else:
 				await host.smoke_fail("battle-save")
 			return
+		if arg.begins_with("--host-for-owner="):
+			if await _smoke_host_for_owner(int(arg.substr(17)), shots):
+				print("smoke: host-for-owner OK")
+				game.request_game_quit()
+			else:
+				await host.smoke_fail("host-for-owner")
+			return
 		if arg.begins_with("--net-battle="):
 			if await _smoke_net_battle(arg.substr(13), shots):
 				print("smoke: net-battle OK")
@@ -9465,6 +9472,80 @@ func _smoke_net_quit_reload(is_host: bool, role_arg: String, sync: String, shots
 	await get_tree().create_timer(10.0).timeout
 	print("smoke: net-quit-reload: host: still running 10 s after the second load OK")
 	return loaded.get("ok", false)
+
+
+## RC3 crash hunt (owner, 2026-12-05): `--host-for-owner=SLOT` hosts SLOT as a LAN game, takes the
+## second human's seat (Tyran) and waits for the owner to join from his own machine; after one
+## turn it returns to the title, clicks through the panel, opens Multiplayer, Load and picks the
+## same save, at the owner's pace. It reports whether the game is still running afterwards.
+func _smoke_host_for_owner(slot: int, shots: String) -> bool:
+	if not await _wait_screen(Screens.MAIN_MENU, 60.0):
+		return false
+	await get_tree().create_timer(3.0).timeout
+	_view("lobby")._choose("multiplayer")
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		return false
+	await get_tree().create_timer(1.0).timeout
+	_view("multiplayer")._select("lan")
+	await get_tree().create_timer(1.0).timeout
+	var loaded: Dictionary = await _command({"verb": "mp_load", "slot": slot, "name": "BaA-1"})
+	print("smoke: host-for-owner: hosting %s" % JSON.stringify(loaded))
+	if not loaded.get("ok", false) or not await _wait_screen(Screens.LEGACY, 15.0):
+		return false
+	await get_tree().create_timer(6.0).timeout
+	var motion := InputEventMouseMotion.new()
+	motion.position = host._game_to_screen(NET_PLAYER_ROW + Vector2(0, 36))
+	Input.parse_input_event(motion)
+	await get_tree().create_timer(0.5).timeout
+	await _smoke_net_pick_empire(1, shots, "host", NET_PLAYER_ROW + Vector2(0, 36)) # the second empire (Sakkra)
+	print("smoke: host-for-owner: seated; waiting up to 20 min for the owner to join")
+	if not await _wait_net_galaxy(1200.0):
+		print("smoke: host-for-owner: the game never started")
+		return false
+	print("smoke: host-for-owner: game started, stardate %s" % (await _query("empire")).get("stardate", "?"))
+	await get_tree().create_timer(3.0).timeout
+	while overlay.visible:
+		_smoke_answer()
+		await get_tree().create_timer(0.5).timeout
+	var date0 = (await _query("empire")).get("stardate", 0)
+	var ended: Dictionary = await _command({"verb": "end_turn"})
+	print("smoke: host-for-owner: ended my turn %s; waiting for the owner's" % ended.get("ok", false))
+	var waited := 0.0
+	while waited < 1200.0:
+		await get_tree().create_timer(1.0).timeout
+		waited += 1.0
+		if overlay.visible:
+			_smoke_answer()
+		if native_screen == Screens.MAIN and not overlay.visible and (await _query("empire")).get("stardate", 0) != date0:
+			break
+	print("smoke: host-for-owner: the turn came (stardate %s); returning to the title" % (await _query("empire")).get("stardate", "?"))
+	await get_tree().create_timer(2.0).timeout
+	_send({"verb": "leave_game", "to": "title"})
+	waited = 0.0
+	while waited < 30.0 and not (native_screen in LOBBY_SCREENS):
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		var asked: Control = _views.get("dialog")
+		if overlay.visible and asked != null and asked.visible:
+			asked._answer(1)
+	# The owner's clicks: through the panel's swing, Multiplayer, Load, the save.
+	await host.click_game(Vector2(20, 460)) # an empty corner: skips the swing
+	await get_tree().create_timer(0.3).timeout
+	_view("lobby")._choose("multiplayer")
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		print("smoke: host-for-owner: no multiplayer screen")
+		return false
+	var mp_view := _view("multiplayer")
+	mp_view._select("lan")
+	await get_tree().create_timer(0.4).timeout
+	mp_view._open_load()
+	await get_tree().create_timer(0.8).timeout
+	mp_view._load_name = "BaA-1"
+	mp_view._load(slot)
+	print("smoke: host-for-owner: picked the save again")
+	await get_tree().create_timer(15.0).timeout
+	print("smoke: host-for-owner: still running 15 s after the reload (screen %d)" % native_screen)
+	return true
 
 
 ## Item 48's check (--net-drop): the disconnect question answered No; within 30 s the game must be
