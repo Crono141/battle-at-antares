@@ -14009,7 +14009,10 @@ func _smoke_arrow_ok(where: String) -> bool:
 	var stats: Dictionary = game.get_stats()
 	var shown := bool(stats.get("arrow_shown", false))
 	var bright := int(stats.get("arrow_brightness", 0))
-	print("smoke: pointer on %s: the game's arrow %s, brightness %d" % [where, shown, bright])
+	# Item 58: the arrow's image size too (24 px: the 1x arrow; larger: HD art found). With HD art
+	# installed, the HD arrow must be found (the lookup now takes the galaxy palette's own image).
+	var size := int(stats.get("arrow_size", 0))
+	print("smoke: pointer on %s: the game's arrow %s, brightness %d, image %d px" % [where, shown, bright, size])
 	return not shown or bright >= 70
 
 
