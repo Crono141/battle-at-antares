@@ -1126,7 +1126,41 @@ namespace antares::native {
         GENDRAW::Message_Box(text);
     }
 
+    // Play-test (owner's game, 2026-12-05): a control command (the test tools' nq) that brought up
+    // a classic box (buy's "spend ... BC?") waited for a click the blocked control channel could
+    // not send. While one runs, the boxes are answered at once (Yes, or dismissed) and noted.
+    namespace {
+        int s_control_depth = 0;
+        std::vector<std::string> s_control_notes;
+    } // namespace
+
+    Control_Command_Scope::Control_Command_Scope() {
+        ++s_control_depth;
+    }
+
+    Control_Command_Scope::~Control_Command_Scope() {
+        --s_control_depth;
+    }
+
+    bool Control_Answers(const std::string& note) {
+        if (s_control_depth <= 0) {
+            return false;
+        }
+        s_control_notes.push_back(note);
+        MOX::FULL_DRAW_SCREEN_FLAG = 1;
+        return true;
+    }
+
+    std::vector<std::string> Take_Control_Notes() {
+        std::vector<std::string> notes;
+        notes.swap(s_control_notes);
+        return notes;
+    }
+
     bool Message(const char* title, const char* raw_text, uint16_t timeout_ticks) {
+        if (Control_Answers(std::string("message: ") + Without_Paragraph_Codes(raw_text))) {
+            return true;
+        }
         if (!Claimed_Kind(KIND_MESSAGE)) {
             return false;
         }
@@ -1153,6 +1187,10 @@ namespace antares::native {
     }
 
     bool Confirm(const char* text, int16_t* answer) {
+        if (Control_Answers(std::string("confirm (yes): ") + (text != nullptr ? text : ""))) {
+            *answer = 1;
+            return true;
+        }
         if (!Claimed_Kind(KIND_CONFIRM)) {
             return false;
         }
@@ -1188,6 +1226,9 @@ namespace antares::native {
     }
 
     bool Warning(const char* text) {
+        if (Control_Answers(std::string("warning: ") + (text != nullptr ? text : ""))) {
+            return true;
+        }
         if (!Claimed_Kind(KIND_WARNING)) {
             return false;
         }

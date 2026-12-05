@@ -174,6 +174,16 @@ namespace antares::native {
     // Requests from the game's generic dialogs (WP3.2b). Each returns true when the frontend
     // answered, so the legacy popup is skipped; false when no frontend claimed that kind.
     // TEXTBOX::Do_Text_Box (GENDRAW::Message_Box, Text_Box, Timed_Text_Box, User_Box 0, 2, 4, 5):
+    // While one lives (a control command for the test tools runs), the game's message, warning and
+    // confirmation boxes are answered at once (confirm: Yes) and their texts kept for the reply.
+    struct Control_Command_Scope {
+        Control_Command_Scope();
+        ~Control_Command_Scope();
+        Control_Command_Scope(const Control_Command_Scope&) = delete;
+        Control_Command_Scope& operator=(const Control_Command_Scope&) = delete;
+    };
+    bool Control_Answers(const std::string& note);
+    std::vector<std::string> Take_Control_Notes();
     bool Message(const char* title, const char* text, uint16_t timeout_ticks);
     // GENDRAW::Confirmation_Box (User_Box 1): *answer is 1 for Yes, 0 for No.
     bool Confirm(const char* text, int16_t* answer);

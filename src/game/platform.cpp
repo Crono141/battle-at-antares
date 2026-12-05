@@ -1872,7 +1872,13 @@ namespace platform {
                     // test tools, run here on the game thread and answered at once, without
                     // attaching native control (the `native` command does, and the classic client's
                     // popups then wait for a frontend that isn't there).
-                    g_control_results.push_back(antares::native::Run_Command_For_Test(MOX::current_screen, step.text));
+                    {
+                        const antares::native::Control_Command_Scope answering;
+                        g_control_results.push_back(antares::native::Run_Command_For_Test(MOX::current_screen, step.text));
+                    }
+                    for (const std::string& note : antares::native::Take_Control_Notes()) {
+                        g_control_results.push_back("box " + note); // what the game asked or said, answered
+                    }
                 } else if (step.command == "combat_state") {
                     // Play-test item 69 (owner, 2026-12-05): the tactical battle for the test tools
                     // (antares-mcp combat tools), read only: the native battle state (ships, legal
