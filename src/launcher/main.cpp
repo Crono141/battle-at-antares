@@ -242,7 +242,32 @@ namespace {
     }
 } // namespace
 
+
+namespace {
+    // Play-test (owner, 2026-12-05): the launcher opens slowly from the network share, and slower
+    // with a router line; on local disk it takes half a second. Each start writes how long its
+    // steps took to logs/launcher-start.log in the game folder, to find where the time goes.
+    Uint64 g_start_ticks = 0;
+    std::string g_start_log;
+
+    void Start_Step_(const char* step) {
+        const Uint64 now = SDL_GetTicks();
+        g_start_log += std::to_string(now - g_start_ticks) + " ms  " + step + "\n";
+    }
+
+    void Write_Start_Log_(const std::string& game_dir) {
+        const std::string folder = game_dir + "logs/";
+        SDL_CreateDirectory(folder.c_str());
+        SDL_IOStream* out = SDL_IOFromFile((folder + "launcher-start.log").c_str(), "w");
+        if (out != nullptr) {
+            SDL_WriteIO(out, g_start_log.data(), g_start_log.size());
+            SDL_CloseIO(out);
+        }
+    }
+} // namespace
+
 int main(int argc, char** argv) {
+    g_start_ticks = SDL_GetTicks();
     s_launcher_options options;
     std::string error;
     if (!Parse_Options_(argc, argv, &options, &error)) {
@@ -258,6 +283,7 @@ int main(int argc, char** argv) {
         options.game_dir += '/';
     }
 
+    Start_Step_("options read");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "launcher: SDL_Init failed: %s", SDL_GetError());
         return 1;
@@ -289,6 +315,7 @@ int main(int argc, char** argv) {
             }
         }
     }
+    Start_Step_("SDL started, folder checked");
     // The same portable-or-user-folder decision as the game's (WP5.9).
     user_paths::Init(options.game_dir.c_str(), user_paths::PLATFORM_USES_XDG);
     if (vfs::Init(options.game_dir.c_str()) == 0 || !antares::user_folder::Mount(options.game_dir)) {
@@ -298,8 +325,10 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    Start_Step_("game folder mounted (vfs)");
     launcher::c_launcher app;
     app.Init(options.game_dir, options.profile, options.select);
+    Start_Step_("packages, profiles and saves read (app.Init)");
     if (!options.settings.empty()) {
         app.Open_Settings(options.settings);
     }
@@ -422,6 +451,7 @@ int main(int argc, char** argv) {
         launcher::chrome::Style_Look(&ImGui::GetStyle()); // the saved look's rounding (WP5.20)
     }
 
+    Start_Step_("window, fonts and launcher art loaded");
     int exit_code = 0;
     int frames = 0;
     bool running = true;
@@ -489,6 +519,11 @@ int main(int argc, char** argv) {
             running = false;
         }
         SDL_RenderPresent(renderer);
+        static int presented = 0;
+        if (++presented == 1 || presented == 120) {
+            Start_Step_(presented == 1 ? "first frame shown" : "120 frames shown");
+            Write_Start_Log_(options.game_dir);
+        }
     }
 
     app.Shutdown();

@@ -30,13 +30,14 @@ namespace launcher {
         // The short page players see first.
         const std::vector<s_common_section>& Common_Sections_() {
             static const std::vector<s_common_section> sections = {
+                // Play-test item 68 (owner, 2026-12-05): first (one row), not under the long Interface list.
+                {"Multiplayer", {"interface.router"}},
                 {"Display",
                     {"interface.fullscreen", "interface.window_width", "interface.window_height", "interface.scaler", "interface.vsync_enabled"}},
                 {"Interface",
                     {"interface.legacy_ui", "interface.show_exit_message", "interface.main_menu_mod_list", "interface.screen_fade_speed", "interface.scroll_interval", "combat.bombardment_hit_frames", "interface.center_on_next_ship", "interface.no_outpost_prompt", "interface.warn_blockers", "interface.main_map_overview_markers", "interface.main_screen_tax_rate", "interface.maximum_galaxy_zoom_mode", "interface.history_graph_smoothing", "interface.sort_serious_turn_summary_first", "interface.confirm_battle_message_timeout"}},
                 {"Game rules",
                     {"game.starting_ships", "combat.max_turns", "combat.human_fleet_auto_retreat", "combat.interactive_combat_stats", "leaders.leaders_no_limit", "research.fixed_cost", "gameplay.allow_native_annihilation"}},
-                {"Multiplayer", {"interface.router"}},
                 {"For modders", {"render.art_hot_reload", "interface.debugger_enabled"}},
             };
             return sections;
