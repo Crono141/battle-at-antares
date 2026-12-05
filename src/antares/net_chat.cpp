@@ -276,6 +276,10 @@ namespace antares::net_chat {
         }
     }
 
+    bool Reads_Antares(int32_t player) {
+        return (s_reads_conversations & chat::Bit(player)) != 0;
+    }
+
     void Note_Meeting_Line(int32_t speaker, int32_t partner, const char* text) {
         const std::string clean = Clean(text);
         if (clean.empty() || !Network_Game() || chat::Bit(speaker) == 0 || chat::Bit(partner) == 0 || speaker == partner) {

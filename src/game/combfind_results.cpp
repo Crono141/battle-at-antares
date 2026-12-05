@@ -1,7 +1,9 @@
 #include "pch.h"
+#include "antares/net_status.h"
 
 namespace COMBFIND {
     void __cdecl Bomb_Results_Popups(s_battle_results* res) {
+        const antares::net_status::Scope status(antares::net_status::e_label::post_combat); // item 64
         if (res->outpost_destroyed_flag == 0) {
             if (res->info.planet_destroyed_flag == 0) {
                 if (res->bomb.damage_occurred != 0) {

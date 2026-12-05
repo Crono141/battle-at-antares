@@ -530,6 +530,13 @@ orion2re_add_unit_test(test_startup_directory
     LINK_SDL
 )
 
+orion2re_add_unit_test(test_net_status
+    SOURCES
+        tests/unit/net_status_test.cpp
+    PRODUCTION_SOURCES
+        src/antares/net_status.cpp
+)
+
 orion2re_add_unit_test(test_chat_conversations
     SOURCES
         tests/unit/chat_conversations_test.cpp
@@ -583,6 +590,7 @@ orion2re_add_unit_test(test_native_bridge
         src/config/text_encoding.cpp
         ${ORION2RE_YYJSON_SOURCES}
     FAKE_SOURCES
+        tests/fakes/fake_net_status.cpp
         tests/fakes/fake_native_runtime.cpp
         tests/fakes/fake_galaxy_runtime.cpp
         tests/fakes/fake_fleet_runtime.cpp
@@ -693,6 +701,7 @@ orion2re_add_unit_test(test_config_loader
         src/game/vfs_zip.cpp
         ${ORION2RE_YYJSON_SOURCES}
     FAKE_SOURCES
+        tests/fakes/fake_net_status.cpp
         tests/fakes/fake_config_netturn_runtime.cpp
         tests/fakes/fake_config_refresh.cpp
         tests/fakes/fake_config_runtime.cpp
@@ -1531,6 +1540,7 @@ orion2re_add_unit_test(test_netturn_host_selection
         src/game/serialization.cpp
         src/game/sha256.cpp
     FAKE_SOURCES
+        tests/fakes/fake_net_status.cpp
         tests/fakes/fake_todo_inactive.cpp
         tests/fakes/fake_allocate.cpp
         tests/fakes/fake_fields_helpers_runtime.cpp
@@ -1557,6 +1567,7 @@ orion2re_add_unit_test(test_netmox_packet_limits
         src/game/serialization.cpp
         src/game/sha256.cpp
     FAKE_SOURCES
+        tests/fakes/fake_net_status.cpp
         tests/fakes/fake_allocate.cpp
         tests/fakes/fake_exitm.cpp
         tests/fakes/fake_fields_helpers_runtime.cpp

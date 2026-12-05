@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 #include "antares/net_chat.h"
 
 #include "antares/game_files.h"
@@ -276,6 +277,7 @@ namespace MOX2 {
                 CHAT::chat_info = nullptr;
                 antares::native::Net_Wait_End(); // Antares (play-test 2026-11-29): the native wait view closes too
                 antares::net_chat::Clear();
+                antares::net_status::Clear(); // item 64
                 COMBFIND::current_star_has_player = nullptr;
                 COMBFIND::current_star_has_nonplayer = nullptr;
 

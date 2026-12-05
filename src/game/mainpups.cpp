@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 
 #include <algorithm>
 #include "antares/native.h"
@@ -599,6 +600,8 @@ namespace MAINPUPS {
     }
 
     int16_t __cdecl Dragon_New_Star_Popup(int16_t player_idx, int16_t star_idx) {
+        // Item 64 (owner): the others see "Playing turn"; naming the dragon would give it away.
+        const antares::net_status::Scope status(antares::net_status::e_label::playing);
         int16_t ret_val;
         int16_t scanned_input;
         int16_t input_val;

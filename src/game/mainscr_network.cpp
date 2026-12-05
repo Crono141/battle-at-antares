@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 #include "antares/chat_conversations.h"
 #include "antares/net_chat.h"
 
@@ -499,6 +500,10 @@ namespace MAINSCR {
             case antares::chat::k_hello_packet: {
                 // WP6.3: an Antares build's capabilities (Redone builds never send it).
                 antares::net_chat::Receive_Hello((int32_t)from_player_id, payload, payload_len);
+                break;
+            }
+            case antares::net_status::k_status_packet: {
+                antares::net_status::Receive((int32_t)from_player_id, payload, payload_len); // item 64
                 break;
             }
             case antares::chat::k_conversation_packet: {

@@ -38,6 +38,13 @@ var _pointer_in := false
 # popup; the last player to end the turn never sees the wait. The players' pips are the galaxy bar's.
 const FADE_S := 0.4
 const TOAST_S := 1.8
+## Play-test item 64 (owner, 2026-12-05): what each human is doing (the game's net_status.h keys),
+## a courtesy to those not fighting, in 1-3 words and without star names.
+const STATUS_TEXT := {
+	"playing": "Playing turn", "turn_ended": "Turn ended", "awaiting_combat": "Awaiting combat",
+	"in_combat": "In combat", "post_combat": "Post-combat", "diplomacy": "Diplomacy", "processing": "Processing",
+}
+
 ## How long a wait with everyone done is held back (the last player's turn is about to come).
 const ALL_DONE_GRACE_S := 0.6
 const TurnPips := preload("galaxy_bar.gd").TurnPips
@@ -164,7 +171,14 @@ func _ready() -> void:
 ## hides the wait while one is open (the galaxy behind it) and shows it again after.
 func hold_for_question() -> void:
 	held_for_question = true
+	_pending_open = false # item 65: the held-back wait must not open over the question
 	hide()
+
+
+## A next-turn wait is on: shown, held for a question, or held back while the last player's turn
+## comes (item 65: a combat question can come in that moment).
+func in_wait() -> bool:
+	return visible or held_for_question or not state.is_empty()
 
 
 func release_question() -> void:
@@ -339,8 +353,9 @@ func show_state(st: Dictionary) -> void:
 		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(who)
 		var status := Label.new()
-		status.text = "turn ended" if p.get("done", false) else "still playing"
-		status.theme_type_variation = &"Dim" if p.get("done", false) else &"Name"
+		var key := str(p.get("status", "turn_ended" if p.get("done", false) else "playing"))
+		status.text = STATUS_TEXT.get(key, "Playing turn")
+		status.theme_type_variation = &"Dim" if key == "turn_ended" else &"Name"
 		row.add_child(status)
 		_players.add_child(row)
 	if _chat_state.is_empty():

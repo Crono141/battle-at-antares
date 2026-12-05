@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 #include "legacy_ids.h"
 
 #include "antares/cosmetic_random.h"
@@ -909,6 +910,7 @@ namespace COMBFIND {
  * @param target_colony_idx_out Receives the chosen colony target, or -1.
  */
     void __cdecl Get_Local_Human_Target(int16_t star_idx, int16_t player_idx, int16_t* target_player_idx_out, int16_t* target_colony_idx_out) {
+        const antares::net_status::Scope status(antares::net_status::e_label::awaiting_combat); // item 64: select combat
         SYS::Clear_System_Display_Loaded_Flag();
 
         *target_colony_idx_out = -1;
@@ -1425,6 +1427,7 @@ namespace COMBFIND {
     }
 
     int16_t __cdecl Do_1_Combat(int16_t star_idx, int16_t plr2_idx, int16_t plr1_idx, int16_t planet_idx, s_battle_results* result, int8_t is_sneak_attack) {
+        const antares::net_status::Scope status(antares::net_status::e_label::in_combat); // item 64
         if (combat_in_progress) {
             exitm::Exit_With_Message("nested combat detected");
         }
@@ -1473,6 +1476,7 @@ namespace COMBFIND {
                 }
                 char* attacker_name = COLCALC::Player_Name(plr2_idx);
                 snprintf(msg_buf, sizeof(msg_buf), s_attacks_you_at_s_msg, attacker_name, star_or_planet_name);
+                const antares::net_status::Scope status_box(antares::net_status::e_label::awaiting_combat); // item 64: "attacks you"
                 TEXTBOX::Timed_Text_Box(
                     nullptr,
                     msg_buf,
@@ -1660,8 +1664,12 @@ namespace COMBFIND {
 
                 NETMOX::Mox_Send_Message(net_id, NET_PACKET_TACTICAL_COMBAT_START, nullptr, 0);
 
-                while (NETMOX::net.tactical_combat_sync_state == NET_TACTICAL_COMBAT_SYNC_WAITING_FOR_START) {
-                    RUSS::Mox_Update();
+                {
+                    // Item 64: the other side is still reading "attacks you" (or picking).
+                    const antares::net_status::Scope status_wait(antares::net_status::e_label::awaiting_combat);
+                    while (NETMOX::net.tactical_combat_sync_state == NET_TACTICAL_COMBAT_SYNC_WAITING_FOR_START) {
+                        RUSS::Mox_Update();
+                    }
                 }
 
                 combat_result_code = COMBINIT::Tactical_Combat(attacker_ships, attacker_count, defender_ships, defender_count, star_idx, colony_idx, retreat_flag);
@@ -2311,6 +2319,7 @@ namespace COMBFIND {
     }
 
     void __cdecl Strategic_Results_Popup(s_battle_results* battle_results) {
+        const antares::net_status::Scope status(antares::net_status::e_label::post_combat); // item 64
         ERICNET::Mox_Play_Sound(0x33);
         MAINSCR::Update_Ship_Icons_In_Between_Turns();
 

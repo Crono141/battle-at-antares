@@ -37,6 +37,8 @@ namespace antares::net_chat {
     // received (mainscr_network.cpp). A member who never sent them reads only the original chat.
     void Announce();
     void Receive_Hello(int32_t from_player, const void* payload, uint32_t len);
+    // Item 64: whether `player` runs an Antares build (its hello arrived; Redone builds send none).
+    bool Reads_Antares(int32_t player);
     // A diplomacy meeting's own chat line (dip_scrn.cpp, either side), kept in the leaders' pair
     // conversation too, so a meeting has one history.
     void Note_Meeting_Line(int32_t speaker, int32_t partner, const char* text);

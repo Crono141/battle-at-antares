@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 #include "antares/native.h"
 #include "antares/net_chat.h"
 
@@ -195,6 +196,7 @@ namespace NETSTART {
 
     uint8_t __cdecl Join_Net_Screen() {
         antares::net_chat::Clear(); // Antares (play-test 2026-11-29): a new session's chat
+        antares::net_status::Clear(); // item 64
         if (!Network_Lua_Is_Available()) {
             return 0;
         }
@@ -298,6 +300,7 @@ namespace NETSTART {
 
     uint8_t __cdecl Start_Net_Screen() {
         antares::net_chat::Clear(); // Antares (play-test 2026-11-29): a new session's chat
+        antares::net_status::Clear(); // item 64
         (void)antares::native::Net_Setup_Take_Start(); // Antares (WP6.8): no START from before
         (void)Host_Wait_Cancelled_(); // nor a CANCEL
         if (!Network_Lua_Is_Available()) {
@@ -601,6 +604,7 @@ namespace NETSTART {
 
     uint8_t __cdecl Load_Net_Screen() {
         antares::net_chat::Clear(); // Antares (play-test 2026-11-29): a new session's chat
+        antares::net_status::Clear(); // item 64
         (void)antares::native::Net_Setup_Take_Start(); // Antares (WP6.8): no START from before
         (void)Host_Wait_Cancelled_(); // nor a CANCEL
         if (!Network_Lua_Is_Available()) {

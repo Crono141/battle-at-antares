@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 
 #include "game/savegame.h"
 #include "lua/lua_network.h"
@@ -75,6 +76,8 @@ namespace NETTURN {
     }
 
     void __cdecl Net_Next_Turn() {
+        // Antares (item 64): the other humans see this player's turn ended, until a phase says more.
+        const antares::net_status::Scope status(antares::net_status::e_label::turn_ended);
         s_net_chat chat_buffer;
         s_net_election_msg election_msg;
 
@@ -277,6 +280,7 @@ namespace NETTURN {
         NETMOX::net.sync_state = NET_SYNC_STATE_COMBAT_READY;
         {
             const Turn_Checkpoint checkpoint;
+            const antares::net_status::Scope status(antares::net_status::e_label::processing); // item 64: the host's turn
             NEXTTURN::Next_Turn();
         }
 

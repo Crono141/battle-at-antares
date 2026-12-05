@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 
 #include "antares/native.h"
 #include "antares/net_chat.h"
@@ -364,7 +365,9 @@ namespace antares::native {
                     (fields.empty() ? "" : ",") + fields + (scene.empty() ? "" : ",\"scene_state\":" + scene) + "}";
                 s_requests.push_back({id, kind, utf8, std::move(json)});
             }
-            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "native: request %llu (%s) on screen %d", (unsigned long long)id, kind, (int)MOX::current_screen);
+            // Item 65: the popup's name too ("popup":"attack_target"), to tell the questions apart in a log.
+            const std::string named = fields.rfind("\"popup\":", 0) == 0 ? " " + fields.substr(0, fields.find(',')) : "";
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "native: request %llu (%s%s) on screen %d", (unsigned long long)id, kind, named.c_str(), (int)MOX::current_screen);
             int32_t answer = 0;
             while (true) {
                 {
@@ -1305,7 +1308,9 @@ namespace antares::native {
                 json += std::string(first ? "" : ",") + "{\"player\":" + std::to_string(p) +
                     ",\"name\":" + Json_Quote(Utf8(player.name)) + ",\"race\":" + Json_Quote(Utf8(player.race_name)) +
                     ",\"color\":" + std::to_string((int)player.color) +
-                    ",\"done\":" + (NETMOX::net.players_hit_next_turn[p] != 0 ? "true" : "false") + "}";
+                    ",\"done\":" + (NETMOX::net.players_hit_next_turn[p] != 0 ? "true" : "false") +
+                    // Item 64: what the player is doing (net_status.h), for the waiting room.
+                    ",\"status\":\"" + net_status::Key(net_status::For_Player(p, NETMOX::net.players_hit_next_turn[p] != 0)) + "\"}";
                 first = false;
             }
             // The session's chat (play-test 2026-11-29: net_chat.cpp keeps every line, not only

@@ -1933,6 +1933,7 @@ func _gap_scroll(node: Node) -> void:
 
 ## A battle's question is up (owner 2026-11-24: a side panel opened behind the select-combat
 ## window): only Options opens, over the question, with the map tools in it greyed out.
+const SCREEN_NET_NEXT_TURN := 37 # the game's next-turn wait (orion2_consts.h)
 const COMBAT_POPUPS := ["attack_target", "monster_target", "player_attacked", "colony_combat", "colony_bombing"]
 const COMBAT_LOCK_ACTIONS := ["options", "influence", "influence_off", "influence_filled", "influence_borders", "recenter"]
 var _combat_lock := false
@@ -2450,8 +2451,10 @@ func _on_request(id: int, kind: String, request: Dictionary) -> void:
 	# Play-test item 63 (owner, 2026-12-04): a network turn's combat questions (attack, bombing)
 	# come during the next-turn wait; they showed over the wait view. The galaxy shows behind them,
 	# as in a single-player turn (the popup map zooms to the star), and the wait comes back after.
+	# Item 65 (owner, 2026-12-05): also when the wait is held back (the last player to end the turn
+	# stays on the galaxy for a moment); the question came then and the wait covered it after.
 	var wait_view: Control = _views.get("net_wait")
-	var over_wait: bool = native and not galaxy.stars.is_empty() and wait_view != null and (wait_view.visible or wait_view.held_for_question) \
+	var over_wait: bool = native and not galaxy.stars.is_empty() and wait_view != null and (wait_view.in_wait() or int(request.get("screen", -1)) == SCREEN_NET_NEXT_TURN) \
 			and kind == "popup" and String(request.get("popup", "")) in COMBAT_POPUPS
 	if over_wait:
 		_wait_release_pending = false
@@ -9138,10 +9141,16 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		return false
 	if "--net-leave" in OS.get_cmdline_user_args():
 		return await _smoke_net_leave(is_host, shots)
+	# Item 65: --net-host-last: the host ends its turn after the joiner, so its wait is held back
+	# (the last player's grace) when its combat question comes.
+	if is_host and "--net-host-last" in OS.get_cmdline_user_args():
+		if not await _wait_file(sync + "/ended_join", 120.0):
+			return false
 	var r: Dictionary = await _command({"verb": "end_turn"})
 	if not r.get("ok", false):
 		print("smoke: net-battle: %s: end_turn refused: %s" % [role, r.get("message", "")])
 		return false
+	mark.call("ended_" + role)
 	# The battle.
 	var seen := false
 	var network := false
@@ -9161,6 +9170,7 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 	var drop := is_host and "--net-drop" in OS.get_cmdline_user_args()
 	var drop_marked := false
 	var question_checked := false # item 63
+	var peer_statuses := {} # item 64
 	var question_ok := false
 	while waited < 480.0:
 		await get_tree().create_timer(0.25).timeout
@@ -9223,6 +9233,11 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		# After the battle the other human's greeting can come as the legacy diplomacy screen
 		# (written before WP6.7 made network diplomacy native; kept for any classic screen left): a player clicks it away.
 		var wait_view: Control = _views.get("net_wait")
+		# Item 64: what the waiting room said of the other player through the turn.
+		if wait_view != null:
+			for wp: Dictionary in (wait_view.state as Dictionary).get("players", []):
+				if int(wp.get("player", -1)) != int((wait_view.state as Dictionary).get("me", -1)):
+					peer_statuses[str(wp.get("status", "?"))] = true
 		if seen and native_screen == Screens.LEGACY and not overlay.visible and (_scene_window == null or not _scene_window.visible) \
 				and (wait_view == null or not wait_view.visible):
 			legacy_idle += 0.25
@@ -9239,7 +9254,8 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 			# Play-test item 63: a combat question in the network turn shows over the galaxy, not
 			# over the wait view.
 			question_checked = true
-			await get_tree().create_timer(0.5).timeout
+			# Past the held-back wait's grace (item 65: it opened over the question after it).
+			await get_tree().create_timer(wait_view.ALL_DONE_GRACE_S + 0.5 if wait_view != null else 0.5).timeout
 			var wait_up: bool = wait_view != null and wait_view.visible
 			question_ok = galaxy.visible and not wait_up
 			print("smoke: net-battle: %s: combat question '%s': galaxy shown %s, wait view up %s -> %s" % [role, dialog.popup_name,
@@ -9270,6 +9286,7 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 	var summary := ",".join(keys.map(func(k: String) -> String: return "%s:%d" % [k, left[k]]))
 	print("smoke: net-battle: %s: battle seen %s, network %s, battles %d, my turns %d, saw the opponent's turn %s, last round %s, ships left [%s], legacy clicks %d" % [role,
 		seen, network, battles, my_turns, saw_waiting, last_state.get("round", "?"), summary, legacy_clicks])
+	print("smoke: net-battle: %s: the other player's waiting-room status: %s" % [role, ",".join(peer_statuses.keys())])
 	# 90 s: under the host's 120 s wait for "finished", so a stuck side is seen while connected.
 	if not await _wait_net_galaxy_clicking(90.0, role):
 		print("smoke: net-battle: %s: no native galaxy after the battle (screen %d, overlay %s)" % [role, native_screen, overlay.visible])

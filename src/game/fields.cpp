@@ -211,6 +211,7 @@ namespace fields {
 
     int16_t __cdecl Get_Input() {
         platform::Check_Exit();
+        antares::input_trace::Note_Any_Poll(); // Antares (item 62): the net wait's box check
 
         if (input_delay > 0) {
             input_delay--;
@@ -810,6 +811,7 @@ namespace fields {
         if (timeout == 0) {
             do {
                 platform::Check_Exit();
+                antares::input_trace::Note_Any_Poll(); // Antares (item 62): "attacks you" waits here
                 if (key::Keyboard_Status()) {
                     has_input = true;
                 }
@@ -822,6 +824,7 @@ namespace fields {
             uint32_t ticks = 0;
             do {
                 platform::Check_Exit();
+                antares::input_trace::Note_Any_Poll(); // Antares (item 62): "attacks you" waits here
                 if (key::Keyboard_Status()) {
                     has_input = true;
                 }

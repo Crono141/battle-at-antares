@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 #include "game/game_origin.h"
 
 #include "game/netproto.h"
@@ -1095,6 +1096,8 @@ namespace NETMOX {
             NETMOX::is_updating = 0;
             return;
         }
+
+        antares::net_status::Tick(); // Antares (item 64): this player's status, when it changes
 
         int current_player_idx;
         if (MOX::NUM_PLAYERS != 0) {
