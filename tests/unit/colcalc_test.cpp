@@ -1413,8 +1413,8 @@ DOCTEST_TEST_CASE("a repeated spy with no room at home keeps what was queued aft
 
     COLCALC::Apply_Production(colony);
 
-    DOCTEST_CHECK(colony->producing[0] == COLONY_PRODUCTION_FREIGHTERS);
-    DOCTEST_CHECK(colony->producing[1] == COLONY_PRODUCTION_NONE);
+    DOCTEST_CHECK((colony->producing[0] == COLONY_PRODUCTION_FREIGHTERS));
+    DOCTEST_CHECK((colony->producing[1] == COLONY_PRODUCTION_NONE));
     bool said_no_room = false;
     bool said_built = false;
     for (const s_MSG& message : TEST_COLONY_POP_GROWTH::services.messages) {

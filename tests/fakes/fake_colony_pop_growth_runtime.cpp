@@ -402,7 +402,9 @@ namespace COLBLDG {
     void __cdecl Delete_Prod_From_Colony_Queue(int16_t colony, int16_t product) {
         deleted_product = product;
         // As the game's: every slot with it goes, with the repeat after it; the rest move up.
-        int16_t* queue = MOX::colony[colony].producing;
+        // s_colony is packed: work on an aligned copy of the queue (UBSan: misaligned int16_t).
+        int16_t queue[7];
+        memcpy(queue, MOX::colony[colony].producing, sizeof(queue));
         int kept = 0;
         for (int slot = 0; slot < 7; ++slot) {
             if (queue[slot] == product) {
@@ -416,6 +418,7 @@ namespace COLBLDG {
         while (kept < 7) {
             queue[kept++] = COLONY_PRODUCTION_NONE;
         }
+        memcpy(MOX::colony[colony].producing, queue, sizeof(queue));
     }
 }
 
