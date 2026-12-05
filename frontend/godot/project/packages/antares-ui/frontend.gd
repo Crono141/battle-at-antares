@@ -9171,6 +9171,8 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 	var drop_marked := false
 	var question_checked := false # item 63
 	var peer_statuses := {} # item 64
+	var during_attacked := {} # item 64: the other player's status while its "attacks you" was open
+	var attacked_held := false
 	var question_ok := false
 	while waited < 480.0:
 		await get_tree().create_timer(0.25).timeout
@@ -9234,10 +9236,14 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		# (written before WP6.7 made network diplomacy native; kept for any classic screen left): a player clicks it away.
 		var wait_view: Control = _views.get("net_wait")
 		# Item 64: what the waiting room said of the other player through the turn.
+		var other := "join" if is_host else "host"
+		var other_box_open := FileAccess.file_exists(sync + "/attacked_open_" + other) and not FileAccess.file_exists(sync + "/attacked_closed_" + other)
 		if wait_view != null:
 			for wp: Dictionary in (wait_view.state as Dictionary).get("players", []):
 				if int(wp.get("player", -1)) != int((wait_view.state as Dictionary).get("me", -1)):
 					peer_statuses[str(wp.get("status", "?"))] = true
+					if other_box_open:
+						during_attacked[str(wp.get("status", "?"))] = true
 		if seen and native_screen == Screens.LEGACY and not overlay.visible and (_scene_window == null or not _scene_window.visible) \
 				and (wait_view == null or not wait_view.visible):
 			legacy_idle += 0.25
@@ -9274,6 +9280,14 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 				_smoke_answer() # no planet on offer (a fleet left over): the default answer
 			await get_tree().create_timer(0.5).timeout
 			continue
+		# Item 64 (the owner's case, 2026-12-05): the defender holds "attacks you" open a few
+		# seconds; meanwhile the attacker's waiting room must say "Awaiting combat" for it.
+		if overlay.visible and dialog != null and String(dialog.popup_name) == "player_attacked" and not attacked_held:
+			attacked_held = true
+			print("smoke: net-battle: %s: \"attacks you\" over the galaxy %s, wait view up %s" % [role, galaxy.visible, wait_view != null and wait_view.visible])
+			mark.call("attacked_open_" + role)
+			await get_tree().create_timer(4.0).timeout
+			mark.call("attacked_closed_" + role)
 		if not _smoke_answer_scene():
 			_smoke_answer()
 	var left := {}
@@ -9287,6 +9301,13 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 	print("smoke: net-battle: %s: battle seen %s, network %s, battles %d, my turns %d, saw the opponent's turn %s, last round %s, ships left [%s], legacy clicks %d" % [role,
 		seen, network, battles, my_turns, saw_waiting, last_state.get("round", "?"), summary, legacy_clicks])
 	print("smoke: net-battle: %s: the other player's waiting-room status: %s" % [role, ",".join(peer_statuses.keys())])
+	# A peer that never sent a status (a Redone build: JOIN_AS_REDONE_CHAT) shows only the
+	# turn-ended flag, as it should.
+	var peer_sends := peer_statuses.keys().any(func(k: String) -> bool: return k != "playing" and k != "turn_ended")
+	var attacked_ok := not peer_sends or during_attacked.is_empty() or during_attacked.keys() == ["awaiting_combat"]
+	if not during_attacked.is_empty():
+		print("smoke: net-battle: %s: while the other's \"attacks you\" was open its row said %s -> %s" % [role,
+			",".join(during_attacked.keys()), ("OK" if attacked_ok else "FAILED") if peer_sends else "no statuses from it (Redone-like): fallback"])
 	# 90 s: under the host's 120 s wait for "finished", so a stuck side is seen while connected.
 	if not await _wait_net_galaxy_clicking(90.0, role):
 		print("smoke: net-battle: %s: no native galaxy after the battle (screen %d, overlay %s)" % [role, native_screen, overlay.visible])
@@ -9304,7 +9325,7 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		mark.call("finished")
 	if not question_checked:
 		print("smoke: net-battle: %s: no combat question came during the turn" % role)
-	return seen and network and my_turns > 0 and saw_waiting and diplomacy_ok and (question_ok or not question_checked)
+	return seen and network and my_turns > 0 and saw_waiting and diplomacy_ok and (question_ok or not question_checked) and attacked_ok
 
 
 ## Play-test item 57's check (--net-leave, with --net-battle): the joiner ends its turn and, in the

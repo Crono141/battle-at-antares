@@ -1015,6 +1015,7 @@ orion2re_add_unit_test(test_report
         src/game/report.cpp
         src/game/random.cpp
     FAKE_SOURCES
+        tests/fakes/fake_net_status.cpp
         tests/fakes/fake_todo_inactive.cpp
         tests/fakes/fake_report_runtime.cpp
 )

@@ -218,6 +218,10 @@ namespace MAINPUPS {
     int16_t __cdecl Check_System_Display_Fields_Defense_Selection(int16_t* mouse_x, int16_t* mouse_y, int16_t* selection_made);
 
     void __cdecl Player_Attacked_Popup(int16_t attacker_idx, int16_t defender_idx, int16_t star_idx, int16_t colony_idx);
+    // Antares (play-test item 63/64, 2026-12-05): a network turn's "attacks you" notice as the
+    // native player_attacked popup (the galaxy behind it, zoomed to the star); false when no
+    // frontend takes it.
+    bool Native_Attacked_Notice(const char* text, int16_t star_idx, int16_t attacker_idx);
 
     int16_t __cdecl Slider_Popup(int16_t min, int16_t max, int16_t initial_value, char* msg, int16_t popup_style);
 

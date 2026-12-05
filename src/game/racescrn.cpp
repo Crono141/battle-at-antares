@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 
 namespace RACESCRN {
 
@@ -924,6 +925,7 @@ namespace RACESCRN {
                             }
 
                             if (MOX::player[target_player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
+                                const antares::net_status::Scope status(antares::net_status::e_label::diplomacy); // item 64: an AI audience
                                 net_state = 1;
                                 net_cancel_requested = 0;
                                 NETMOX::Net_Request_AI_Diplomacy((uint8_t)target_player_idx);

@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/net_status.h"
 #include "antares/todo.h"
 #include "antares/native.h"
 
@@ -745,6 +746,7 @@ namespace REPORT {
                         // Check for multiplayer/interactive diplomacy requirements
                         if ((MOX::game_type == 2 || MOX::game_type == 3) &&
                             DIP_SCRN::Diplomacy_Message_Is_Interactive((uint16_t)msg_id)) {
+                            const antares::net_status::Scope status(antares::net_status::e_label::diplomacy); // item 64: an AI audience
                             NETMOX::Net_Request_AI_Diplomacy((uint8_t)player_idx);
 
                             while (!NETMOX::Net_May_Begin_AI_Diplomacy()) {

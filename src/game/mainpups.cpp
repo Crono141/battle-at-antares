@@ -691,6 +691,16 @@ namespace MAINPUPS {
         return ret_val;
     }
 
+    bool Native_Attacked_Notice(const char* text, int16_t star_idx, int16_t attacker_idx) {
+        if (!antares::native::Popups_Native() || star_idx < 0 || star_idx >= MOX::NUM_STARS) {
+            return false;
+        }
+        const std::string fields = "\"title\":" + antares::native::Quote(MOX::star[star_idx].name) + "," + Native_Zoom_Json(star_idx) +
+            ",\"buttons\":[\"OK\"]" + antares::native::Combat_Fleet_Field(star_idx, {attacker_idx});
+        int32_t answer = 0;
+        return antares::native::Popup("player_attacked", text, fields, &answer);
+    }
+
     void __cdecl Player_Attacked_Popup(int16_t attacker_idx, int16_t defender_idx, int16_t star_idx, int16_t colony_idx) {
         char attacker_name[500];
         char location_name[500];

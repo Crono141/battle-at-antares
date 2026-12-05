@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "antares/net_status.h"
+#include <optional>
 #include "legacy_ids.h"
 
 #include "antares/cosmetic_random.h"
@@ -1427,7 +1428,11 @@ namespace COMBFIND {
     }
 
     int16_t __cdecl Do_1_Combat(int16_t star_idx, int16_t plr2_idx, int16_t plr1_idx, int16_t planet_idx, s_battle_results* result, int8_t is_sneak_attack) {
-        const antares::net_status::Scope status(antares::net_status::e_label::in_combat); // item 64
+        // Item 64: "In combat" only for this player's own battles (the host resolves others' too).
+        std::optional<antares::net_status::Scope> status;
+        if (MOX::PLAYER_NUM == plr1_idx || MOX::PLAYER_NUM == plr2_idx) {
+            status.emplace(antares::net_status::e_label::in_combat);
+        }
         if (combat_in_progress) {
             exitm::Exit_With_Message("nested combat detected");
         }
@@ -1477,10 +1482,13 @@ namespace COMBFIND {
                 char* attacker_name = COLCALC::Player_Name(plr2_idx);
                 snprintf(msg_buf, sizeof(msg_buf), s_attacks_you_at_s_msg, attacker_name, star_or_planet_name);
                 const antares::net_status::Scope status_box(antares::net_status::e_label::awaiting_combat); // item 64: "attacks you"
-                TEXTBOX::Timed_Text_Box(
-                    nullptr,
-                    msg_buf,
-                    confirm_battle_message_timeout);
+                // Antares (item 63): natively the galaxy shows behind it, as behind the other combat questions.
+                if (!MAINPUPS::Native_Attacked_Notice(msg_buf, star_idx, plr2_idx)) {
+                    TEXTBOX::Timed_Text_Box(
+                        nullptr,
+                        msg_buf,
+                        confirm_battle_message_timeout);
+                }
             }
         }
 

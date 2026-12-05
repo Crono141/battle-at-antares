@@ -39,6 +39,10 @@ namespace MOX {
     s_player* player = nullptr;
 } // namespace MOX
 
+namespace antares::native {
+    void Net_Wait_Refresh() {}
+} // namespace antares::native
+
 namespace antares::net_chat {
     bool Reads_Antares(int32_t player) {
         return (antares_peers & (1u << player)) != 0;
@@ -74,21 +78,28 @@ namespace {
 
 TEST_CASE("net_status: scopes nest and only Antares peers are told, once per change") {
     Setup();
+    using antares::net_status::Tick;
     CHECK(antares::net_status::Local() == e_label::playing);
     {
         const antares::net_status::Scope turn(e_label::turn_ended);
+        Tick();
         {
             const antares::net_status::Scope fight(e_label::in_combat);
+            Tick();
             {
                 const antares::net_status::Scope box(e_label::awaiting_combat);
                 CHECK(antares::net_status::Local() == e_label::awaiting_combat);
+                Tick();
             }
             CHECK(antares::net_status::Local() == e_label::in_combat);
-            antares::net_status::Tick(); // unchanged: nothing more sent
+            Tick();
+            Tick(); // unchanged: nothing more sent
         }
         CHECK(antares::net_status::Local() == e_label::turn_ended);
+        Tick();
     }
     CHECK(antares::net_status::Local() == e_label::playing);
+    Tick();
     // Every change went to player 1 only (net id 11); player 2 runs Redone.
     const e_label expected[] = {e_label::turn_ended, e_label::in_combat, e_label::awaiting_combat, e_label::in_combat,
         e_label::turn_ended, e_label::playing};
@@ -104,21 +115,29 @@ TEST_CASE("net_status: scopes nest and only Antares peers are told, once per cha
 
 TEST_CASE("net_status: nothing is sent while a packet is being received or outside a network game") {
     Setup();
+    const antares::net_status::Scope fight(e_label::in_combat);
     NETMOX::in_receive_message = 1;
-    { const antares::net_status::Scope fight(e_label::in_combat); }
+    antares::net_status::Tick();
     CHECK(sent.empty());
     NETMOX::in_receive_message = 0;
     NETMOX::net.is_network_active = 0;
-    { const antares::net_status::Scope fight(e_label::in_combat); }
+    antares::net_status::Tick();
     CHECK(sent.empty());
 }
 
-TEST_CASE("net_status: an AI audience reads as diplomacy without a scope") {
+TEST_CASE("net_status: scopes send nothing themselves; the network update does") {
     Setup();
-    NETMOX::net.sync_state = NET_SYNC_STATE_AI_DIPLOMACY_READY;
-    CHECK(antares::net_status::Local() == e_label::diplomacy);
-    NETMOX::net.sync_state = NET_SYNC_STATE_READY;
-    CHECK(antares::net_status::Local() == e_label::playing);
+    {
+        const antares::net_status::Scope talk(e_label::diplomacy);
+        CHECK(sent.empty()); // sending can throw (a dropped router): never from a scope
+        antares::net_status::Tick();
+        REQUIRE(sent.size() == 1);
+        CHECK(sent[0].status.label == (uint8_t)e_label::diplomacy);
+    }
+    CHECK(sent.size() == 1);
+    antares::net_status::Tick();
+    REQUIRE(sent.size() == 2);
+    CHECK(sent[1].status.label == (uint8_t)e_label::playing);
 }
 
 TEST_CASE("net_status: received labels, their turn, and the Redone fallback") {

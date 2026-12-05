@@ -220,6 +220,9 @@ namespace antares::native {
     void Net_Setup_Request_Action(const std::string& action, int32_t index);
     bool Net_Setup_Take_Action(std::string* action, int32_t* index);
     void Net_Wait_End();
+    // Item 64: the wait's snapshot again now (another player's status arrived while this machine
+    // isn't in the wait's own loop, e.g. waiting for a battle to start); nothing outside a wait.
+    void Net_Wait_Refresh();
     // WP6.1: popups that open a scene window over the galaxy (research room, GNN): single player.
     bool Scenes_Native();
     // A scene window open behind the requests (owner, 2026-11-14: diplomacy as a native window):

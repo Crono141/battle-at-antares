@@ -1321,6 +1321,12 @@ namespace antares::native {
         }
     } // namespace
 
+    void Net_Wait_Refresh() {
+        if (s_net_wait_active) {
+            Post_Snapshot_Json("net_wait", Net_Wait_Json(true));
+        }
+    }
+
     bool Net_Wait_Tick() {
         // The whole network turn, not only while current_screen says SCREEN_NET_NEXT_TURN: a battle
         // in the middle of it leaves current_screen changed, and the rest of the wait (the other

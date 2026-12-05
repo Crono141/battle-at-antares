@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "antares/net_status.h"
 #include "antares/net_chat.h"
+#include "antares/native.h"
 
 #include <cstring>
 
@@ -22,25 +23,20 @@ namespace antares::net_status {
         }
     } // namespace
 
+    // Scopes only record: sending can throw session_lost (a dropped router) and pump the network,
+    // so it happens in Tick from the network update (NETMOX::Mox_Net_Update), never from a
+    // destructor.
     Scope::Scope(e_label label) : m_previous(s_scope) {
         s_scope = label;
-        Tick();
     }
 
     Scope::~Scope() {
         s_scope = m_previous;
-        Tick();
     }
 
     e_label Local() {
         if (s_scope != e_label::none) {
             return s_scope;
-        }
-        // An audience with an AI empire, asked for in this player's turn (the host lets one human at
-        // a time talk to each AI): waiting for it or in it.
-        const uint8_t sync = NETMOX::net.sync_state;
-        if (sync >= NET_SYNC_STATE_AI_DIPLOMACY_REQUESTED && sync <= NET_SYNC_STATE_AI_DIPLOMACY_READY) {
-            return e_label::diplomacy;
         }
         return e_label::playing;
     }
@@ -94,8 +90,12 @@ namespace antares::net_status {
         if (label == e_label::none) {
             return;
         }
+        const bool changed = s_heard[from_player] != label || s_heard_date[from_player] != at;
         s_heard[from_player] = label;
         s_heard_date[from_player] = at;
+        if (changed) {
+            native::Net_Wait_Refresh(); // the waiting room shows it even when this machine isn't in its loop
+        }
     }
 
     void Clear() {

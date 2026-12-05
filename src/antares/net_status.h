@@ -36,7 +36,8 @@ namespace antares::net_status {
 #pragma pack(pop)
     static_assert(sizeof(s_status) == 8, "the status packet is part of the network protocol");
 
-    // While one lives, this machine's label is `label` (the innermost scope wins).
+    // While one lives, this machine's label is `label` (the innermost scope wins). It sends
+    // nothing itself: the next network update does.
     class Scope {
     public:
         explicit Scope(e_label label);
