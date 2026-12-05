@@ -248,6 +248,15 @@ func close() -> void:
 
 # ---- The place (top and cycler) ----
 
+## A leader assigned to a post and still travelling there (the `leaders` query's status 1, eta > 0).
+static func _on_the_way(leader: Dictionary) -> bool:
+	return int(leader.get("status", -1)) == 1 and int(leader.get("eta", 0)) > 0
+
+
+static func _turns(n: int) -> String:
+	return "%d turn%s" % [n, "" if n == 1 else "s"]
+
+
 func _cycle(step: int) -> void:
 	if places.is_empty():
 		return
@@ -269,6 +278,11 @@ func _show_place() -> void:
 		return
 	var p: Dictionary = places[place]
 	_place_label.text = String(p.name)
+	# A governor on the way: "Sol (Kaelen, 5 turns)", as the Leaders screen titled the system.
+	var governor := _leader(int(p.get("governor", -1))) if tab == "colony" else {}
+	if _on_the_way(governor):
+		_place_label.text = "%s (%s, %s)" % [String(p.name), String(governor.get("card", {}).get("name", "")),
+			_turns(int(governor.eta))]
 	var star := int(p.get("star", -1))
 	star_marked.emit(star)
 	if tab == "colony" and star >= 0:
@@ -287,6 +301,8 @@ func _show_place() -> void:
 			var aboard := _leader(officer) if officer >= 0 else {}
 			tile.tooltip_text = String(ship.name) + ("" if officer < 0 else "\nOfficer: %s %s" % [String(aboard.get("card", {}).get("title", "")),
 				String(aboard.get("card", {}).get("name", "an officer"))])
+			if _on_the_way(aboard):
+				tile.tooltip_text += " (arrives in %s)" % _turns(int(aboard.eta))
 			tile.set_meta("art", ["SHIPS.LBX", int(ship.picture)])
 			if art != null:
 				tile.icon = art.texture("SHIPS.LBX", int(ship.picture))
@@ -411,6 +427,16 @@ func _card(leader: Dictionary) -> Control:
 	if leader.get("for_hire", false):
 		state.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35))
 	left.add_child(state)
+	# On the way to its post: the turns left, dimmed (its bonuses start when it arrives).
+	if _on_the_way(leader):
+		state.theme_type_variation = &"Dim"
+		var turns := Label.new()
+		turns.text = _turns(int(leader.eta))
+		turns.theme_type_variation = &"Dim"
+		turns.add_theme_font_size_override("font_size", 12)
+		turns.custom_minimum_size.x = 72
+		turns.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		left.add_child(turns)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 0)
