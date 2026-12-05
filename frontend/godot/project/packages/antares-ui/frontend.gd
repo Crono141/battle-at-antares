@@ -9504,7 +9504,11 @@ func _smoke_host_for_owner(slot: int, shots: String) -> bool:
 	motion.position = host._game_to_screen(NET_PLAYER_ROW + Vector2(0, 36))
 	Input.parse_input_event(motion)
 	await get_tree().create_timer(0.5).timeout
-	await _smoke_net_pick_empire(1, shots, "host", NET_PLAYER_ROW + Vector2(0, 36)) # the second empire (Sakkra)
+	var seat := 1 # the second empire (Sakkra); --host-seat=N for another
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--host-seat="):
+			seat = int(arg.substr(12))
+	await _smoke_net_pick_empire(seat, shots, "host", NET_PLAYER_ROW + Vector2(0, 36 * seat))
 	print("smoke: host-for-owner: seated; waiting up to 20 min for the owner to join")
 	if not await _wait_net_galaxy(1200.0):
 		print("smoke: host-for-owner: the game never started")
@@ -9518,11 +9522,42 @@ func _smoke_host_for_owner(slot: int, shots: String) -> bool:
 	var ended: Dictionary = await _command({"verb": "end_turn"})
 	print("smoke: host-for-owner: ended my turn %s; waiting for the owner's" % ended.get("ok", false))
 	var waited := 0.0
+	var retreat := "--host-retreat" in OS.get_cmdline_user_args() # item 71: the amoeba battle
+	var retreated_at := -1.0
+	var last_state := ""
+	var still_since := 0.0
 	while waited < 1200.0:
 		await get_tree().create_timer(1.0).timeout
 		waited += 1.0
 		if overlay.visible:
 			_smoke_answer()
+		var view: Control = _combat
+		if retreat and view != null and view.visible:
+			if view._my_turn() and retreated_at < 0.0:
+				var ships := 0
+				for i in 12:
+					if not view._my_turn():
+						break
+					var before := int(view.state.get("ship", -1))
+					view._act({"action": "retreat"})
+					ships += 1
+					var t := 0.0
+					while t < 10.0 and view.visible and int(view.state.get("ship", -1)) == before and view._my_turn():
+						await get_tree().create_timer(0.1).timeout
+						t += 0.1
+				if view.visible and view._my_turn():
+					view._act({"action": "end_turn"})
+				retreated_at = waited
+				print("smoke: host-for-owner: in the battle (round %s): retreat ordered for %d ships, current ship now %s" % [view.state.get("round", -1), ships, view.state.get("ship", -1)])
+			var now := JSON.stringify(view.state)
+			if now == last_state:
+				still_since += 1.0
+				if still_since == 30.0:
+					print("smoke: host-for-owner: STALL: the battle state unchanged for 30 s (round %s, current ship %s, my turn %s); pid %d" % [
+						view.state.get("round", -1), view.state.get("ship", -1), view._my_turn(), OS.get_process_id()])
+			else:
+				still_since = 0.0
+				last_state = now
 		if native_screen == Screens.MAIN and not overlay.visible and (await _query("empire")).get("stardate", 0) != date0:
 			break
 	print("smoke: host-for-owner: the turn came (stardate %s); returning to the title" % (await _query("empire")).get("stardate", "?"))
