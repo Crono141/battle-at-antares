@@ -9297,19 +9297,31 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 func _smoke_net_leave(is_host: bool, shots: String) -> bool:
 	var role := "host" if is_host else "join"
 	var waited := 0.0
-	if is_host:
+	# --net-leave-host: the host quits from its wait and the joiner stays (what it is asked, or
+	# told, is printed; it must end on the title or play on).
+	var leaver_is_host := "--net-leave-host" in OS.get_cmdline_user_args()
+	if is_host != leaver_is_host:
 		while waited < 180.0:
 			await get_tree().create_timer(0.25).timeout
 			waited += 0.25
 			var asked: Control = _views.get("dialog")
 			if overlay.visible and asked != null and asked.visible and String(asked.get_node("Fit/Box/Text").text).contains("has disconnected"):
-				print("smoke: net-leave: host: asked about the joiner after %.1f s" % waited)
+				print("smoke: net-leave: %s: asked about the other player after %.1f s" % [role, waited])
 				return await _smoke_net_drop_answer(asked, shots)
-		print("smoke: net-leave: host: never asked about the joiner (screen %d)" % native_screen)
+			if overlay.visible and asked != null and asked.visible:
+				print("smoke: net-leave: %s: shown '%s'" % [role, String(asked.get_node("Fit/Box/Text").text).strip_edges().replace("\n", " ")])
+				if shots != "":
+					await host.shot("%s/net-leave-%s-shown.png" % [shots, role])
+				asked._answer(0)
+				await get_tree().create_timer(1.0).timeout
+			if native_screen in LOBBY_SCREENS:
+				print("smoke: net-leave: %s: on the title after %.1f s (not asked)" % [role, waited])
+				return true
+		print("smoke: net-leave: %s: never asked about the other player (screen %d)" % [role, native_screen])
 		return false
 	var r: Dictionary = await _command({"verb": "end_turn"})
 	if not r.get("ok", false):
-		print("smoke: net-leave: join: end_turn refused: %s" % r.get("message", ""))
+		print("smoke: net-leave: %s: end_turn refused: %s" % [role, r.get("message", "")])
 		return false
 	var wait_view: Control = null
 	while waited < 60.0:
@@ -9319,23 +9331,23 @@ func _smoke_net_leave(is_host: bool, shots: String) -> bool:
 		if wait_view != null and wait_view.visible:
 			break
 	if wait_view == null or not wait_view.visible:
-		print("smoke: net-leave: join: no wait view after the turn")
+		print("smoke: net-leave: %s: no wait view after the turn" % role)
 		return false
 	await get_tree().create_timer(1.0).timeout
 	var menu: MenuButton = wait_view.game_menu
 	if menu == null or not menu.is_visible_in_tree():
-		print("smoke: net-leave: join: the wait has no GAME menu")
+		print("smoke: net-leave: %s: the wait has no GAME menu" % role)
 		return false
 	if shots != "":
-		await host.shot(shots + "/net-leave-wait.png")
+		await host.shot(shots + "/net-leave-%s-wait.png" % role)
 	menu.get_popup().id_pressed.emit(0) # Quit Game
 	await get_tree().create_timer(0.5).timeout
 	var confirm: ConfirmationDialog = wait_view.quit_confirm
 	if not confirm.visible:
-		print("smoke: net-leave: join: Quit Game didn't ask")
+		print("smoke: net-leave: %s: Quit Game didn't ask" % role)
 		return false
 	if shots != "":
-		await host.shot(shots + "/net-leave-question.png")
+		await host.shot(shots + "/net-leave-%s-question.png" % role)
 	confirm.confirmed.emit()
 	confirm.hide()
 	waited = 0.0
@@ -9346,10 +9358,10 @@ func _smoke_net_leave(is_host: bool, shots: String) -> bool:
 			break
 	await get_tree().create_timer(2.0).timeout
 	var ok: bool = native_screen in LOBBY_SCREENS and not wait_view.visible and not overlay.visible
-	print("smoke: net-leave: join: after %.1f s: screen %d, wait view up %s, overlay up %s -> %s" % [waited, native_screen,
+	print("smoke: net-leave: %s: after %.1f s: screen %d, wait view up %s, overlay up %s -> %s" % [role, waited, native_screen,
 		wait_view.visible, overlay.visible, "OK" if ok else "FAILED"])
 	if shots != "":
-		await host.shot(shots + "/net-leave-after.png")
+		await host.shot(shots + "/net-leave-%s-after.png" % role)
 	return ok
 
 
