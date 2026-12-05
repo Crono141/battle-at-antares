@@ -225,6 +225,18 @@ namespace antares::combat {
                 weapon.Int("active", slot.active);
                 weapon.Int("shots_left", slot.shots_left);
                 weapon.Int("help", TECHDATA::weapons[slot.weapon_id].tech_app_id); // right-click help (HELP.LBX)
+                weapon.Int("damage_min", TECHDATA::weapons[slot.weapon_id].min_damage);
+                weapon.Int("damage_max", TECHDATA::weapons[slot.weapon_id].max_damage);
+                // Its modifications, as the original's Scan lists them (Combat_Draw_View_Ship: each bit
+                // of the slot's specials, by the modification's short tag, its name_plural).
+                s_out mods = weapon.Add_List("mods");
+                for (int m = 1; m < WEAPON_MOD_COUNT; ++m) {
+                    if ((slot.specials >> m) & 1) {
+                        s_out mod = mods.Append_Object();
+                        mod.Int("id", m);
+                        mod.Str("name", commands::internal::Utf8(TECHDATA::weapon_modifications[m].name_plural, 40));
+                    }
+                }
                 // Can still fire this turn (the legacy weapon list's lit lines: on, shots left).
                 weapon.Bool("ready", COMBAT1::Weapon_Is_On(i, (int16_t)w));
                 // Spent this turn, as the original's weapon list greys it (cmbtdrw1_hud.cpp): no shots
