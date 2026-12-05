@@ -9141,6 +9141,8 @@ func _smoke_net_battle(role_arg: String, shots: String) -> bool:
 		return false
 	if "--net-leave" in OS.get_cmdline_user_args():
 		return await _smoke_net_leave(is_host, shots)
+	if "--net-quit-reload" in OS.get_cmdline_user_args():
+		return await _smoke_net_quit_reload(is_host, role_arg, sync, shots)
 	# Item 65: --net-host-last: the host ends its turn after the joiner, so its wait is held back
 	# (the last player's grace) when its combat question comes.
 	if is_host and "--net-host-last" in OS.get_cmdline_user_args():
@@ -9401,6 +9403,64 @@ func _smoke_net_leave(is_host: bool, shots: String) -> bool:
 	if shots != "":
 		await host.shot(shots + "/net-leave-%s-after.png" % role)
 	return ok
+
+
+## RC3 play-test crash (owner, 2026-12-05, --net-quit-reload with --net-battle): the host returns
+## to the title in its turn (GAME menu, leave_game title), the joiner answers the disconnect
+## question No, then the host hosts a network load again. RC3 ended the game there with "net send
+## error!" (a status sent to the old session's player); the host must still run 10 s later.
+func _smoke_net_quit_reload(is_host: bool, role_arg: String, sync: String, shots: String) -> bool:
+	if not is_host:
+		# As in the play-test: the joiner has ended its turn (its hello went out) and waits.
+		var ended: Dictionary = await _command({"verb": "end_turn"})
+		print("smoke: net-quit-reload: join: ended its turn %s" % ended.get("ok", false))
+		await get_tree().create_timer(3.0).timeout
+		FileAccess.open(sync + "/quit_reload_join_ready", FileAccess.WRITE).store_string("1")
+		var waited := 0.0
+		while waited < 180.0:
+			await get_tree().create_timer(0.25).timeout
+			waited += 0.25
+			var asked: Control = _views.get("dialog")
+			if overlay.visible and asked != null and asked.visible and String(asked.get_node("Fit/Box/Text").text).contains("has disconnected"):
+				# As in the play-test: the question stays open (still in the session) while the host
+				# goes on to the Multiplayer screen.
+				print("smoke: net-quit-reload: join: asked about the host after %.1f s; holding it" % waited)
+				if not await _wait_file(sync + "/quit_reload_host_on_mp", 60.0):
+					print("smoke: net-quit-reload: join: the host never reached the Multiplayer screen")
+				return await _smoke_net_drop_answer(asked, shots)
+		print("smoke: net-quit-reload: join: never asked about the host")
+		return false
+	if not await _wait_file(sync + "/quit_reload_join_ready", 120.0):
+		return false
+	await get_tree().create_timer(2.0).timeout
+	_send({"verb": "leave_game", "to": "title"})
+	var waited := 0.0
+	while waited < 30.0 and not (native_screen in LOBBY_SCREENS):
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+		var asked: Control = _views.get("dialog")
+		if overlay.visible and asked != null and asked.visible:
+			print("smoke: net-quit-reload: host: answering '%s'" % String(asked.get_node("Fit/Box/Text").text).strip_edges().replace("\n", " "))
+			asked._answer(1)
+			await get_tree().create_timer(0.5).timeout
+	if not native_screen in LOBBY_SCREENS:
+		print("smoke: net-quit-reload: host: not on the title after leaving (screen %d)" % native_screen)
+		return false
+	await get_tree().create_timer(2.0).timeout
+	_view("lobby")._choose("multiplayer")
+	if not await _wait_screen(Screens.MULTI_PLAYER, 10.0):
+		print("smoke: net-quit-reload: host: no multiplayer screen")
+		return false
+	await get_tree().create_timer(8.0).timeout # the play-test's crash came 2 s after this screen
+	FileAccess.open(sync + "/quit_reload_host_on_mp", FileAccess.WRITE).store_string("1")
+	await get_tree().create_timer(4.0).timeout
+	_view("multiplayer")._select("lan")
+	await get_tree().create_timer(1.0).timeout
+	var loaded: Dictionary = await _command({"verb": "mp_load", "slot": int(role_arg.substr(5)), "name": "battle again"})
+	print("smoke: net-quit-reload: host: load again %s" % JSON.stringify(loaded))
+	await get_tree().create_timer(10.0).timeout
+	print("smoke: net-quit-reload: host: still running 10 s after the second load OK")
+	return loaded.get("ok", false)
 
 
 ## Item 48's check (--net-drop): the disconnect question answered No; within 30 s the game must be

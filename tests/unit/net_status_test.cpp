@@ -6,6 +6,7 @@
 #include "doctest/doctest.h"
 
 #include "antares/net_status.h"
+#include "game/netcode.h"
 
 // Play-test item 64: the waiting room's status (net_status.cpp) against a small fake network.
 namespace {
@@ -22,15 +23,34 @@ namespace {
 namespace NETMOX {
     s_network net;
     uint8_t in_receive_message = 0;
-    int32_t __cdecl Mox_Send_Message(int16_t recipient_net_id, uint16_t msg_type, void* packet, uint32_t packet_len) {
-        s_sent s{recipient_net_id, msg_type, {}};
-        if (packet_len == sizeof(s.status)) {
-            memcpy(&s.status, packet, sizeof(s.status));
+} // namespace NETMOX
+
+namespace {
+    std::vector<int16_t> members; // the session's members (net ids)
+    bool send_throws = false;
+} // namespace
+
+namespace netcode {
+    int32_t __cdecl Net_Get_Users(int16_t* users) {
+        if (users != nullptr) {
+            for (size_t i = 0; i < members.size(); ++i) {
+                users[i] = members[i];
+            }
+        }
+        return (int32_t)members.size();
+    }
+    uint32_t __cdecl Net_Send_Message(int32_t target_id, int16_t msg_type, void* data, uint32_t size) {
+        if (send_throws) {
+            throw session_lost{};
+        }
+        s_sent s{(int16_t)target_id, (uint16_t)msg_type, {}};
+        if (size == sizeof(s.status)) {
+            memcpy(&s.status, data, sizeof(s.status));
         }
         sent.push_back(s);
         return 1;
     }
-} // namespace NETMOX
+} // namespace netcode
 
 namespace MOX {
     int16_t PLAYER_NUM = 0;
@@ -68,6 +88,8 @@ namespace {
             players[p].network_player_id = (int16_t)(10 + p);
         }
         antares_peers = 1u << 1;
+        members = {10, 11, 12};
+        send_throws = false;
         antares::net_status::Clear();
     }
 
@@ -177,3 +199,23 @@ TEST_CASE("net_status: malformed packets are ignored") {
     antares::net_status::Receive(99, &good, sizeof(good)); // no such player: no crash
     CHECK(antares::net_status::Key(e_label::post_combat) == std::string("post_combat"));
 }
+
+TEST_CASE("net_status: a player who left the session gets nothing, and a failed send is no crash") {
+    // RC3 play-test (owner, 2026-12-05): the host quit to the title and its changed label went to a
+    // player who had left; the game's own send ends the game on a failure ("net send error!").
+    Setup();
+    members = {10}; // player 1 (net id 11) has left
+    {
+        const antares::net_status::Scope fight(e_label::in_combat);
+        antares::net_status::Tick();
+    }
+    CHECK(sent.empty());
+    members = {10, 11};
+    send_throws = true; // the router is gone mid-send
+    {
+        const antares::net_status::Scope fight(e_label::in_combat);
+        CHECK_NOTHROW(antares::net_status::Tick());
+    }
+    CHECK(sent.empty());
+}
+

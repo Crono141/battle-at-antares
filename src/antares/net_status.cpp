@@ -2,6 +2,7 @@
 #include "antares/net_status.h"
 #include "antares/net_chat.h"
 #include "antares/native.h"
+#include "game/netcode.h"
 
 #include <cstring>
 
@@ -47,6 +48,8 @@ namespace antares::net_status {
         }
         const e_label now = Local();
         const uint16_t date = (uint16_t)MOX::stardate;
+        int16_t members[64];
+        int32_t member_count = -1; // asked for only when something is to be sent
         for (int32_t p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
             if (p == MOX::PLAYER_NUM || !Playing_Human(p) || !net_chat::Reads_Antares(p)) {
                 continue; // Redone builds (no hello) never get it
@@ -54,10 +57,31 @@ namespace antares::net_status {
             if (s_sent[p] == now && s_sent_date[p] == date) {
                 continue;
             }
-            s_status status{k_status_magic, date, (uint8_t)now, 0};
-            NETMOX::Mox_Send_Message(MOX::player[p].network_player_id, k_status_packet, &status, sizeof(status));
             s_sent[p] = now;
             s_sent_date[p] = date;
+            // RC3 play-test (owner, 2026-12-05): after the host quit a game to the title, its label
+            // changed and the send went to a player who had left: NETMOX::Mox_Send_Message ends the
+            // game on a failed send ("net send error!"). A status is a courtesy: only to players
+            // still in the session, and a failed send is dropped.
+            if (member_count < 0) {
+                member_count = SDL_min(netcode::Net_Get_Users(nullptr), (int32_t)SDL_arraysize(members));
+                member_count = member_count > 0 ? netcode::Net_Get_Users(members) : 0;
+                member_count = SDL_min(member_count, (int32_t)SDL_arraysize(members));
+            }
+            const int16_t net_id = MOX::player[p].network_player_id;
+            bool member = false;
+            for (int32_t m = 0; m < member_count && !member; ++m) {
+                member = members[m] == net_id;
+            }
+            if (!member || net_id == -1) {
+                continue;
+            }
+            s_status status{k_status_magic, date, (uint8_t)now, 0};
+            try {
+                (void)netcode::Net_Send_Message(net_id, (int16_t)k_status_packet, &status, sizeof(status));
+            } catch (const netcode::session_lost&) {
+                // the network update that follows sees the lost session and handles it
+            }
         }
     }
 
