@@ -1130,6 +1130,9 @@ namespace antares::commands::internal {
             }
             item.Int("cost", COLCALC::Colony_Product_Cost(&colony, id));
             item.Int("turns", Turns_If_Built_Next(c, id));
+            if (id == COLONY_PRODUCTION_SPY && COLCALC::Colony_Can_Build_Product(&colony, id) == 2) {
+                item.Str("unavailable", "Home holds 63 spies, the most it can: send some out (Races) to build more");
+            }
             if (COLBLDG::Colony_Production_Is_Building(id)) {
                 item.Int("upkeep", TECHDATA::buildings[id].maintenance);
             }

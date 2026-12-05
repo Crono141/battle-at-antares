@@ -3171,8 +3171,11 @@ namespace COLCALC {
                     case COLONY_PRODUCTION_NONE:
                         return 1;
                     case COLONY_PRODUCTION_SPY:
-                        return MOX::player[owner].tech_applications[TECH_APP_SPY_NETWORK] ==
-                            TECH_RESEARCH_STATUS_RESEARCHED;
+                        if (MOX::player[owner].tech_applications[TECH_APP_SPY_NETWORK] != TECH_RESEARCH_STATUS_RESEARCHED) {
+                            return 0;
+                        }
+                        // Home holds 63 at most (a six-bit count): known, but none can be added now.
+                        return BILL::Get_Their_Spy_Number(owner, owner) >= 0x3F ? 2 : 1;
                     case COLONY_PRODUCTION_FREIGHTERS:
                         if (MOX::player[owner].tech_applications[TECH_APP_FREIGHTERS] == TECH_RESEARCH_STATUS_RESEARCHED) return 1;
                         return 0;
@@ -3648,6 +3651,7 @@ namespace COLCALC {
         bool completed_product = false;
         for (;;) {
             bool removed_existing_pop = false;
+            bool no_room_for_spy = false;
             const int16_t current_product = Prepare_Production_Item(colony_idx, colony);
 
             if (current_product == COLONY_PRODUCTION_HOUSING) {
@@ -3787,8 +3791,12 @@ namespace COLCALC {
 
                             case COLONY_PRODUCTION_SPY:
                                 if (BILL::Add_Their_Spy(static_cast<int16_t>(owner_player_idx), static_cast<int16_t>(owner_player_idx)) == 0) {
+                                    // No room at home: half the cost back, the spies (and their
+                                    // repeats) out of the queue, which then starts on what was next.
                                     player.bc += product_cost / 2;
                                     COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, COLONY_PRODUCTION_SPY);
+                                    no_room_for_spy = true;
+                                    build_msg.u.colony.subtype = MSG_COLONY_SUBTYPE_NO_ROOM_FOR_SPY;
                                 }
                                 break;
 
@@ -3893,7 +3901,9 @@ namespace COLCALC {
                                 break;
                         }
 
-                        if (colony->producing[1] == COLONY_PRODUCTION_REPEAT) {
+                        if (no_room_for_spy) {
+                            // the queue is already what comes next
+                        } else if (colony->producing[1] == COLONY_PRODUCTION_REPEAT) {
                             if (removed_existing_pop) {
                                 colony->producing[0] = COLONY_PRODUCTION_NONE;
                                 colony->producing[1] = COLONY_PRODUCTION_NONE;

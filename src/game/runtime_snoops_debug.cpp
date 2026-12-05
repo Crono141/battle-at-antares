@@ -43,6 +43,7 @@ namespace RUNTIME_SNOOPS_DEBUG {
             "Rebellion",
             "No room for android",
             "Android killed",
+            "No room for spy",
         };
 
         int16_t g_nebula_x = 0;
