@@ -7338,6 +7338,13 @@ func _smoke_native() -> void:
 				img.save_png(shots + "/shield-%d.png" % entry)
 		game.request_game_quit()
 		return
+	if "--monster-retreat" in OS.get_cmdline_user_args():
+		if await _smoke_monster_retreat(shots):
+			print("smoke: monster-retreat OK")
+			game.request_game_quit()
+		else:
+			await host.smoke_fail("monster-retreat")
+		return
 	if "--retreat" in OS.get_cmdline_user_args():
 		await _smoke_retreat(shots)
 		game.request_game_quit()
@@ -11590,6 +11597,107 @@ func _smoke_combat_speed(_shots: String) -> void:
 ## Ships ordered to retreat (owner 2026-11-23: they left the initiative order, stayed on screen and
 ## never warped out): two of the player's ships retreat, the turn ends; at the next round's start
 ## they should warp out (a retreat effect each) and leave the field.
+## Play-test item 71 (owner, 2026-12-05; also on Reddit): a battle with a space amoeba stalled after
+## Retreat ("its the Amoeba's turn, but it isn't acting"). `--monster-retreat`: the player's nearest
+## warships fly to a space monster's star, the battle comes, every ship is ordered to retreat and
+## the turn ended; the monster must act and the battle end within 90 s.
+func _smoke_monster_retreat(shots: String) -> bool:
+	var monster_stars: Array = []
+	for st: Dictionary in galaxy.stars:
+		var cf: Dictionary = await _query_args({"what": "combat_fleet", "star": int(st.id)})
+		for enemy: Dictionary in cf.get("enemies", []):
+			if int(enemy.get("player", -1)) >= 8:
+				monster_stars.append(int(st.id))
+				break
+	if monster_stars.is_empty():
+		print("smoke: monster-retreat: no star with a space monster")
+		return false
+	var me := int((await _query("empire")).get("player", 0))
+	var fleets: Dictionary = await _query("fleets")
+	var best := {}
+	var best_turns := 999
+	var star := -1
+	for f: Dictionary in fleets.get("fleets", []):
+		if int(f.get("owner", -1)) != me or bool(f.get("moving", false)):
+			continue
+		var fleet: Dictionary = await _query_args({"what": "fleet", "ship": int(f.ship)})
+		var ships: Array = (fleet.get("ships", []) as Array).filter(func(x: Dictionary) -> bool: return bool(x.get("combat", false)))
+		if ships.is_empty():
+			continue
+		var ids: Array = ships.map(func(x: Dictionary) -> int: return int(x.id))
+		for target: int in monster_stars:
+			var preview: Dictionary = await _query_args({"what": "move_preview", "ships": ids, "star": target})
+			var turns := int(preview.get("turns", 999))
+			if bool(preview.get("moving", false)) and not bool(preview.get("out_of_range", false)) and turns < best_turns:
+				best_turns = turns
+				best = {"ids": ids}
+				star = target
+	if best.is_empty():
+		print("smoke: monster-retreat: no fleet can reach a monster (stars %s)" % [monster_stars])
+		return false
+	var moved: Dictionary = await _command({"verb": "move", "ships": best.ids, "star": star})
+	print("smoke: monster-retreat: monster at star %d, sending ships %s (%d turns): %s" % [star, best.ids, best_turns, moved.get("ok", false)])
+	var view: Control = null
+	for turn in best_turns + 2:
+		_send({"verb": "end_turn"})
+		var waited := 0.0
+		while waited < 90.0:
+			await get_tree().create_timer(0.25).timeout
+			waited += 0.25
+			view = _combat
+			if view != null and view.visible and view._my_turn():
+				break
+			if native_screen == Screens.MAIN and not overlay.visible and waited > 3.0:
+				break
+			var dialog: Control = _views.get("dialog")
+			if overlay.visible and dialog != null and String(dialog.popup_name) in ["attack_target", "monster_target"]:
+				for i in dialog.options.size():
+					var item: Dictionary = dialog.options[i]
+					if int(item.get("fleet_owner", -1)) >= 8 and bool(item.get("enabled", true)):
+						dialog._answer(dialog.OPTION_ANSWER + i)
+						break
+				continue
+			_smoke_answer()
+		if view != null and view.visible and view._my_turn():
+			break
+	if view == null or not view.visible or not view._my_turn():
+		print("smoke: monster-retreat: no battle came")
+		return false
+	if shots != "":
+		await host.shot(shots + "/monster-battle.png")
+	var mine := 0
+	for i in 12:
+		if not view._my_turn():
+			break
+		var before := int(view.state.get("ship", -1))
+		view._act({"action": "retreat"})
+		mine += 1
+		var t := 0.0
+		while t < 10.0 and view.visible and int(view.state.get("ship", -1)) == before and view._my_turn():
+			await get_tree().create_timer(0.1).timeout
+			t += 0.1
+	if view.visible and view._my_turn():
+		view._act({"action": "end_turn"})
+	print("smoke: monster-retreat: retreat ordered for %d ships; current ship now %s" % [mine, view.state.get("ship", -1)])
+	var waited := 0.0
+	var acted := false
+	var last := JSON.stringify(view.state.get("ships", []))
+	while waited < 90.0 and view.visible:
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+		var now := JSON.stringify(view.state.get("ships", []))
+		if now != last:
+			acted = true
+			last = now
+		if overlay.visible:
+			_smoke_answer()
+	if shots != "":
+		await host.shot(shots + "/monster-after.png")
+	print("smoke: monster-retreat: after %.1f s: battle view up %s, anything moved %s, current ship %s, round %s" % [
+		waited, view.visible, acted, view.state.get("ship", -1), view.state.get("round", -1)])
+	return not view.visible
+
+
 func _smoke_retreat(shots: String) -> void:
 	_send({"verb": "end_turn"})
 	var view: Control = null
