@@ -246,7 +246,10 @@ namespace {
 namespace {
     // Play-test (owner, 2026-12-05): the launcher opens slowly from the network share, and slower
     // with a router line; on local disk it takes half a second. Each start writes how long its
-    // steps took to logs/launcher-start.log in the game folder, to find where the time goes.
+    // steps took to launcher-start.log in the logs folder, to find where the time goes. The logs
+    // folder is the player's own in installed builds (antares::user_folder::Logs_Directory): the
+    // game folder can be read-only (AppImage, Flatpak) or a signed macOS app, whose seal a file
+    // written inside breaks (1.0 macOS check).
     Uint64 g_start_ticks = 0;
     std::string g_start_log;
 
@@ -256,7 +259,7 @@ namespace {
     }
 
     void Write_Start_Log_(const std::string& game_dir) {
-        const std::string folder = game_dir + "logs/";
+        const std::string folder = antares::user_folder::Logs_Directory(game_dir);
         SDL_CreateDirectory(folder.c_str());
         SDL_IOStream* out = SDL_IOFromFile((folder + "launcher-start.log").c_str(), "w");
         if (out != nullptr) {
