@@ -113,7 +113,41 @@ namespace launcher {
         }
         Select_Profile_(index);
         if (!hd_defaults_done_) Enable_Installed_Hd_Packs_();
+        if (!router_default_done_) Add_Default_Router_();
         return true;
+    }
+
+    // 1.0 (owner, 2026-12-06): online play through the community router is on by default
+    // (data/antares.cfg), but an update keeps the player's own antares.cfg, which before 1.0 had no
+    // router line. The first start of a 1.0 launcher appends the line to it when it assigns no router
+    // of its own; nothing is overwritten. Done once: a router the player removes later stays removed.
+    void c_launcher::Add_Default_Router_() {
+        router_default_done_ = true;
+        Save_Settings_();
+        const std::string path = config_dir_ + antares::CONFIG_FILE;
+        std::error_code code;
+        std::string text;
+        if (!std::filesystem::exists(antares::utf8::Path(path), code) || !Read_Text_(path, &text)) {
+            SDL_Log("launcher: default router: no antares.cfg of the player's own (the shipped one has it)");
+            return;
+        }
+        config::t_variable_id router = config::CONFIG_NO_VARIABLE;
+        if (!config::Find_Variable("interface.router", SDL_strlen("interface.router"), &router)) return;
+        const std::vector<config::t_variable_id> settings = antares::profile::Profile_Settings(text);
+        if (std::find(settings.begin(), settings.end(), router) != settings.end()) {
+            SDL_Log("launcher: default router: antares.cfg has its own router line; left as it is");
+            return;
+        }
+        std::string updated = antares::profile::With_Setting(text, router, antares::profile::Quote_Cfg_String(antares::DEFAULT_ROUTER));
+        std::string error;
+        if (!Write_Text_(path, updated, &error)) {
+            SDL_Log("launcher: default router: %s", error.c_str());
+            return;
+        }
+        SDL_Log("launcher: default router: interface router = \"%s\" added to %s", antares::DEFAULT_ROUTER, path.c_str());
+        if (profiles_[profile_index_].is_base) Select_Profile_(profile_index_); // show the new line
+        message_ = (message_.empty() || message_is_error_ ? "" : message_ + " ") + "Online play switched on (community router).";
+        message_is_error_ = false;
     }
 
     // 1.0 (owner, 2026-12-04): HD art is on by default. The first time this launcher runs, every
@@ -163,6 +197,7 @@ namespace launcher {
         if (yyjson_is_str(yyjson_obj_get(root, "profile"))) last_profile_ = yyjson_get_str(yyjson_obj_get(root, "profile"));
         skip_intro_ = yyjson_get_bool(yyjson_obj_get(root, "skip_intro"));
         hd_defaults_done_ = yyjson_get_bool(yyjson_obj_get(root, "hd_defaults_done"));
+        router_default_done_ = yyjson_get_bool(yyjson_obj_get(root, "router_default_done"));
         close_on_launch_ = yyjson_get_bool(yyjson_obj_get(root, "close_on_launch"));
         if (yyjson_is_bool(yyjson_obj_get(root, "auto_window_size"))) auto_window_ = yyjson_get_bool(yyjson_obj_get(root, "auto_window_size"));
         if (yyjson_is_bool(yyjson_obj_get(root, "check_updates"))) update_.check = yyjson_get_bool(yyjson_obj_get(root, "check_updates"));
@@ -181,6 +216,7 @@ namespace launcher {
         yyjson_mut_obj_add_strcpy(document, root, "profile", profile.c_str());
         yyjson_mut_obj_add_bool(document, root, "skip_intro", skip_intro_);
         yyjson_mut_obj_add_bool(document, root, "hd_defaults_done", hd_defaults_done_);
+        yyjson_mut_obj_add_bool(document, root, "router_default_done", router_default_done_);
         yyjson_mut_obj_add_int(document, root, "load_save", load_save_);
         yyjson_mut_obj_add_bool(document, root, "close_on_launch", close_on_launch_);
         yyjson_mut_obj_add_bool(document, root, "auto_window_size", auto_window_);

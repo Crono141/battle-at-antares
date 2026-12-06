@@ -22,6 +22,9 @@ namespace antares {
     inline constexpr const char* NETWORK_BUILD = PRODUCT_VERSION_LABEL;
 
     inline constexpr char CONFIG_FILE[] = "antares.cfg";
+    /** The online router data/antares.cfg ships with (1.0: the community router Redone's default
+     *  config uses); the launcher appends it once to a player's own antares.cfg that has none. */
+    inline constexpr char DEFAULT_ROUTER[] = "209.38.39.19";
     /** Read on first run when antares.cfg doesn't exist yet. */
     inline constexpr char LEGACY_CONFIG_FILE[] = "orion2re.cfg";
 

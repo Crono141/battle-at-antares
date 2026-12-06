@@ -66,8 +66,10 @@ installer, the Windows and Linux archives and the AppImage install it and start 
 and the Mac version open this page instead. Saves, settings and HD packs stay as they are; 0.9
 saves load in 1.0.
 
-**Online play after updating:** your own settings are kept, so online play isn't switched on for
-you. In the launcher, **Settings > Common > Multiplayer**, set the router to `209.38.39.19`.
+**Online play after updating:** the first time the 1.0 launcher starts, it adds the community
+router to your settings, unless you already set a router of your own. Nothing else in your
+settings is changed. To use another router, change it in the launcher, under **Settings > Common
+> Multiplayer**.
 
 **From 0.7 or earlier:** see the [0.8.0 release](https://github.com/Crono141/battle-at-antares/releases/tag/v0.8.0).
 
