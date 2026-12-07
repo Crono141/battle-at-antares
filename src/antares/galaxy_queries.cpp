@@ -1261,7 +1261,7 @@ namespace antares::commands::internal {
     }
 
     // A leader as the officer screens show one (OFFICER::Print_Officer_Data): name, title, level,
-    // portrait, then its special skills (colony or ship ones, by its type) and its general ones,
+    // portrait, arrival, then its special skills (colony or ship ones, by its type) and its general ones,
     // each with its icon, its name, its bonus as printed and its help. `owner` is the player whose
     // bonuses apply (the player a leader for hire would join).
     void Leader_Card(int16_t leader_idx, int16_t owner, s_out g) {
@@ -1272,6 +1272,8 @@ namespace antares::commands::internal {
         g.Int("level", Leader_Level(leader_idx));
         g.Str("type", leader.type == LEADER_TYPE_SHIP ? "ship" : "colony");
         g.Int("portrait", k_officer_portraits + leader.pict_num);
+        // Turns until an assigned leader reaches their colony or ship (0: there, or not assigned).
+        g.Int("arriving", leader.status == 1 && leader.eta > 0 ? leader.eta : 0);
         const uint8_t special_type = leader.type == LEADER_TYPE_SHIP ? 1 : 2;
         s_out skills = g.Add_List("skills");
         for (int pass = 0; pass < 2; ++pass) {

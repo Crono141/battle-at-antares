@@ -194,6 +194,7 @@ func _ship_row(ship: Dictionary) -> Control:
 		if art:
 			face.bind(art)
 			face.show_sprite("OFFICER.LBX", int(officer.get("portrait", -1)))
+		preload("leader_star.gd").decorate_portrait(face, officer, 13.0, false)
 		frame.add_child(face)
 		row.add_child(frame)
 		line.offset_right = -46 # the bars stop short of it
@@ -257,6 +258,7 @@ func _show_ship(ship: Dictionary) -> void:
 		if art:
 			portrait.bind(art)
 			portrait.show_sprite("OFFICER.LBX", int(officer.get("portrait", -1)))
+		preload("leader_star.gd").decorate_portrait(portrait, officer, 18.0)
 		row.add_child(portrait)
 		var names := VBoxContainer.new()
 		names.add_theme_constant_override("separation", 1)
