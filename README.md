@@ -26,10 +26,8 @@ as Master of Orion II does, and saves, mods and multiplayer are unchanged.
 (the original's station rebuilt in 3D, fighters flying past), the new game set up step by step,
 with help on every choice, and the Hall of Fame.
 
-**Multiplayer.** Since 1.0 network and hotseat games play in the new interface too: hosting,
-joining and the race pick as native screens, a next-turn wait with every player's status, chat
-and pastimes, battles and meetings between players. Online games use the community router Orion2
-Redone uses, and Battle at Antares and Redone players can play together on the same rules.
+**Multiplayer.** Since 1.0 network and hotseat games play in the new interface too, with chat
+everywhere and a pastime while you wait: see [Multiplayer](#multiplayer) below.
 
 **The galaxy** is the home view. The wheel zooms smoothly, a drag pans, and wide screens show more
 of the galaxy. Influence borders, fleets with their routes and arrival times, and the map's hidden
@@ -131,9 +129,64 @@ leader offers and news, instead of stopping the turn for each one. Turn notices,
 leaders for hire, the turn summary, the battle target choice and the bombing and invasion choices
 show over the map; diplomacy, the news and ground combat play in a window over it.
 
-**Still the original screens:** only the main menu with its new-game setup, and the high scores.
-The original interface everywhere is one setting away: **Legacy interface** in the launcher's
+**The original screens** are one setting away: **Legacy interface** in the launcher's
 settings; in the game, Ctrl+G switches to it, battles included.
+
+## Multiplayer
+
+Since 1.0, network and hotseat games play on the same galaxy map, panels and battles as single
+player, and add a few things the original's multiplayer never had.
+
+![The galaxy map in a network game, with the chat open mid-turn](docs/screenshots/mp-chat.jpg)
+
+**Chat everywhere.** In the original you could only talk on the next-turn wait screen, and a line
+sent while someone was busy never reached them. Now the galaxy's **CHAT** button opens the chat
+mid-turn, it sits beside the waiting room, and it comes along into a meeting with another player.
+Next to the global channel you can start private conversations with one player or a few.
+
+**Pastimes while you wait.** Long turns are part of Master of Orion II multiplayer, so the waiting
+room has a game to pass the time: **Iso Snake**. It is also on the title screen under
+**PASTIMES**, and the waiting room is ready for more pastimes as add-ons.
+
+**See what everyone is doing.** The waiting room shows each player's status (playing their turn,
+turn ended, in combat, awaiting combat, in a meeting), not just who is done.
+
+<table>
+<tr>
+<td><img src="docs/screenshots/mp-wait.jpg" alt="The waiting room: Iso Snake on the left, every player's status and the chat on the right"></td>
+<td><img src="docs/screenshots/mp-join.jpg" alt="The network game list: choose a game to join"></td>
+</tr>
+<tr>
+<td align="center">The waiting room: a pastime, the players and the chat</td>
+<td align="center">Joining a game</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/mp-race-pick.jpg" alt="Choosing a race for a network game"></td>
+<td><img src="docs/screenshots/mp-battle.jpg" alt="A battle between two players, waiting for the other player's move"></td>
+</tr>
+<tr>
+<td align="center">The race pick, custom races too</td>
+<td align="center">A battle between two players</td>
+</tr>
+</table>
+
+**The whole game in the new interface:**
+- hosting, joining, the race pick (custom races too), and loading a saved network game;
+- battles between players in the new battle view;
+- meetings with another player in the native diplomacy room, with that race's music;
+- in hotseat, each player keeps their own view of the galaxy.
+
+**Online with no setup.** New installs use the community router that Orion2 Redone uses, so
+Battle at Antares and Redone players see each other's games. Updating from 0.9, the launcher adds
+it on its first start unless you set a router of your own (launcher **Settings > Common >
+Multiplayer**).
+
+**Cross-play.** You can host or join games with Orion2 Redone players and with players on the
+classic interface (Battle at Antares' `antares`), as long as everyone uses the same rules. New
+installs start on **Basic** rules, the same as Redone. Players on the classic interface or Redone
+see chat only on their next-turn wait screen, and their waiting-room row shows only playing or turn
+ended; the [1.0.0 release notes](https://github.com/Crono141/battle-at-antares/releases/tag/v1.0.0)
+list the known issues.
 
 ## Themes
 
