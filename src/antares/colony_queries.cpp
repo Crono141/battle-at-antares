@@ -280,15 +280,15 @@ namespace antares::commands::internal {
             out.Int("topic", topic);
             s_help_record record{};
             const bool found = Help_Record((uint16_t)topic, &record);
-            int cost = -1;
+            std::optional<int> cost;
             std::string title = found ? Help_Text(record.title, sizeof(record.title)) : std::string();
             if (title.compare(0, 5, "\xE2\x80\xA2  ") == 0) {
                 title.erase(0, 5); // " ^ Make a Treaty": a sub-topic's title
             }
             out.Str("title", title);
             out.Str("text", found ? Help_Text(record.body, sizeof(record.body), &cost) : std::string());
-            if (cost >= 0) {
-                out.Int("cost", cost); // a race pick's picks cost (the record's "Cost[n]")
+            if (cost) {
+                out.Int("cost", *cost); // a race pick's picks cost (the record's "Cost[n]")
             }
             // The record's picture, as the help box draws it (TEXTBOX: entry in the low word,
             // frame in the next byte).
@@ -1577,9 +1577,9 @@ namespace antares::commands::internal {
         }
     } // namespace
 
-    std::string Help_Text(const char* text, size_t max_length, int* cost) {
+    std::string Help_Text(const char* text, size_t max_length, std::optional<int>* cost) {
         if (cost != nullptr) {
-            *cost = -1;
+            cost->reset();
         }
         if (text == nullptr) {
             return {};

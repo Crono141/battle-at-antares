@@ -3,6 +3,7 @@
 #include "antares/native.h"
 #include "doctest/doctest.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -438,12 +439,12 @@ DOCTEST_TEST_CASE("the Colonies panel's list and settlers to another colony (WP3
 // Item 73: the help file's markup as plain text (commands_internal.h Help_Text). Synthetic records
 // in the original's and the mods' two styles.
 namespace antares::commands::internal {
-    std::string Help_Text(const char* text, size_t max_length, int* cost);
+    std::string Help_Text(const char* text, size_t max_length, std::optional<int>* cost);
 }
 
 TEST_CASE("help text: the help box's markup becomes plain lines") {
     using antares::commands::internal::Help_Text;
-    int cost = 0;
+    std::optional<int> cost;
     // The original's style: "Cost[n]:", " ^\t" bullets, a tab inside a sentence.
     const char original[] = "Cost[6]: A unified   government.\n ^\tAgents get a +15 bonus due to \tthe lack of traitors.\n ^\tMore.\n";
     CHECK(Help_Text(original, sizeof(original), &cost) ==
@@ -457,7 +458,7 @@ TEST_CASE("help text: the help box's markup becomes plain lines") {
     // A table: a row's stops split it into cells; other control bytes go.
     const char table[] = "Sizes:\n\n \aX3.Hull \aX95.Space \n \aX3.Frigate \aX105.25 \n\n     * Note\x14.";
     CHECK(Help_Text(table, sizeof(table), &cost) == "Sizes:\n\nHull\tSpace\nFrigate\t25\n\n* Note.");
-    CHECK(cost == -1);
+    CHECK(!cost.has_value());
     // No markup: unchanged; the length limit holds.
     CHECK(Help_Text("Plain text.", 6, nullptr) == "Plain");
 }

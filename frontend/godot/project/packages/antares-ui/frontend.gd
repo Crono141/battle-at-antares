@@ -7205,6 +7205,18 @@ func _smoke_native() -> void:
 			# Item 73: the help file's markup ("Cost[n]:", "^" bullets, column stops such as
 			# "\aX13.", tabs inside sentences) never reaches a help view. Unification and Feudal
 			# (race pick governments) and Hull Sizes (a table), each shown in the help pane.
+			var markup := RegEx.create_from_string("Cost\\[|\\^|X\\d+\\.|[\\x00-\\x08\\x0b-\\x1f]")
+			var records := 0
+			for topic in 1000: # every record of the help file in use
+				var any: Dictionary = await _query_args({"what": "help", "topic": topic})
+				if String(any.get("title", "")) == "" and String(any.get("text", "")) == "":
+					continue
+				records += 1
+				var found := markup.search(String(any.get("title", "")) + "\n" + String(any.get("text", "")))
+				if found != null:
+					await host.smoke_fail("help record %d kept the help file's markup: %s" % [topic, found.get_string().c_escape()])
+					return
+			print("smoke: help records checked: %d" % records)
 			for topic: int in [477, 474, 378]:
 				var help: Dictionary = await _query_args({"what": "help", "topic": topic})
 				var text := String(help.get("text", ""))
@@ -7219,6 +7231,18 @@ func _smoke_native() -> void:
 				if shots != "":
 					await host.shot(shots + "/native-help-text-%d.png" % topic)
 				preload("views/info_popup.gd").close_current()
+			# The Info panel's texts are help records too: Hull Sizes' table there.
+			_on_view_action("info")
+			await get_tree().create_timer(1.0).timeout
+			var info := _view("info_panel")
+			info._show_how_to(378, "Hull Sizes")
+			await get_tree().create_timer(1.0).timeout
+			print("smoke: info panel Hull Sizes: tab stops %s" % [info._detail_text.tab_stops])
+			if info._detail_text.tab_stops.is_empty():
+				await host.smoke_fail("the Info panel's Hull Sizes table has no columns")
+				return
+			if shots != "":
+				await host.shot(shots + "/native-help-text-info.png")
 			game.request_game_quit()
 			return
 		if arg == "--government-help":
