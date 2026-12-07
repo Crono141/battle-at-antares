@@ -2,11 +2,13 @@
 
 namespace COLONY {
     // Antares (WP3.4, D25): the colony screen's scrapping as a function of its arguments, for the
-    // landscape click and the native colony pane. Defences, star bases and the capitol can't be.
+    // landscape click and the native colony pane. Every building but the capitol: the satellites
+    // (star bases, Artemis net, portal) are scrapped by clicking them in orbit
+    // (Check_Satellite_Fields); the landscape grid's list left them out only because they never
+    // stand on the grid. 1.0.1: WP3.4 had taken that list for the rule, so the native pane could
+    // not sell them.
     bool Building_Can_Be_Scrapped(int16_t bldg_id) {
-        return bldg_id > 0 && bldg_id != BUILDING_ARTEMIS_SYSTEM_NET && bldg_id != BUILDING_DIMENSIONAL_PORTAL &&
-            bldg_id != BUILDING_STAR_BASE && bldg_id != BUILDING_STAR_FORTRESS && bldg_id != BUILDING_BATTLESTATION &&
-            bldg_id != BUILDING_CAPITOL;
+        return bldg_id > 0 && bldg_id < BUILDING_COUNT && bldg_id != BUILDING_CAPITOL;
     }
 
     int32_t Building_Scrap_Refund(int16_t bldg_id) {
@@ -23,7 +25,11 @@ namespace COLONY {
             return false;
         }
         const int32_t refund_val = Building_Scrap_Refund(bldg_id);
-        snprintf(buffer, sizeof(buffer), ESTRINGS::E_Strings(0x107), CR_Building_Name(bldg_id), refund_val);
+        // The landscape grid's name for a grid cell (its satellite ids mark housing and rubble);
+        // anywhere else the building's own (Check_Satellite_Fields' Real_Building_Name2). 1.0.1:
+        // a star fortress sold from the pane asked "Destroy Housing".
+        const char* name = landscape ? CR_Building_Name(bldg_id) : Real_Building_Name2(bldg_id);
+        snprintf(buffer, sizeof(buffer), ESTRINGS::E_Strings(0x107), name, refund_val);
         if (!GENDRAW::Confirmation_Box(buffer)) {
             return false;
         }

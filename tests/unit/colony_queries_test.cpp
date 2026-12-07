@@ -143,8 +143,37 @@ DOCTEST_TEST_CASE("the colony query reads the colony screen's values (WP3.4)") {
     DOCTEST_CHECK(Has_(c, "{\"building\":3,\"name\":\"B3\",\"built\":true,\"sprite\":16}"));
     // Garrison: race 9's marines (9 * 13 + 7) and tanks (+ 9).
     DOCTEST_CHECK(Has_(c, "\"garrison\":{\"marines\":13,\"marine_sprite\":124,\"armor\":6,\"armor_sprite\":126}"));
-    // Buildings: the barracks, not the satellites.
-    DOCTEST_CHECK(Has_(c, "\"buildings\":[{\"building\":22,\"name\":\"B22\",\"sellable\":true,\"refund\":150,"));
+    // Buildings: the Artemis net in orbit too (1.0.1: satellites were left out and so could not be
+    // sold), then the barracks.
+    DOCTEST_CHECK(Has_(c, "\"buildings\":[{\"building\":3,\"name\":\"B3\",\"sellable\":true,"));
+    DOCTEST_CHECK(Has_(c, "{\"building\":22,\"name\":\"B22\",\"sellable\":true,\"refund\":150,"));
+}
+
+DOCTEST_TEST_CASE("every standing building but the capitol is listed and can be sold; a base under a better one is not (1.0.1)") {
+    Set_Up_();
+    s_colony& col = c_colonies_[0];
+    for (int16_t id = 1; id < BUILDING_COUNT; ++id) {
+        col.buildings[id] = 1;
+    }
+    // A colony with a star fortress has no lower base (ERICNET::Remove_Building's upgrade), but
+    // the original shows only the best one anyway (Sat_Should_Be_Replaced).
+    const std::string c = Run_("{\"verb\":\"query\",\"what\":\"colony\",\"colony\":0}");
+    for (int16_t id = 1; id < BUILDING_COUNT; ++id) {
+        char entry[64];
+        snprintf(entry, sizeof(entry), "{\"building\":%d,\"name\":\"B%d\",\"sellable\":%s,", id, id, id == BUILDING_CAPITOL ? "false" : "true");
+        const bool hidden = id == BUILDING_STAR_BASE || id == BUILDING_BATTLESTATION;
+        DOCTEST_CHECK_MESSAGE(Has_(c, entry) != hidden, "building ", id);
+    }
+    // The fortress, the portal and the Artemis net sell; the hidden base and the capitol don't.
+    for (const int16_t id : {(int16_t)BUILDING_STAR_FORTRESS, (int16_t)BUILDING_DIMENSIONAL_PORTAL, (int16_t)BUILDING_ARTEMIS_SYSTEM_NET}) {
+        char verb[96];
+        snprintf(verb, sizeof(verb), "{\"verb\":\"sell_building\",\"colony\":0,\"building\":%d}", id);
+        DOCTEST_CHECK_MESSAGE(Has_(Run_(verb), "\"sold\":true"), "building ", id);
+    }
+    col.buildings[BUILDING_STAR_FORTRESS] = 1;
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"sell_building\",\"colony\":0,\"building\":40}"), "refused"));
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"sell_building\",\"colony\":0,\"building\":9}"), "refused"));
+    DOCTEST_CHECK(TEST_COLONY::sells == 3);
 }
 
 DOCTEST_TEST_CASE("colony_breakdowns gives the legacy right-click breakdowns and leaves the colony as it was") {
@@ -378,9 +407,10 @@ DOCTEST_TEST_CASE("a cluster of colonists moves together; buildings sell with th
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"sell_building\",\"colony\":0,\"building\":22}"), "\"sold\":true"));
     DOCTEST_CHECK(c_colonies_[0].buildings[BUILDING_MARINE_BARRACKS] == 0);
     DOCTEST_CHECK(+c_players_[0].bc == bc + 150);
-    // Not standing, or one that can't be scrapped: refused before any question.
+    // Not standing, or one that can't be scrapped (the capitol): refused before any question.
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"sell_building\",\"colony\":0,\"building\":22}"), "refused"));
-    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"sell_building\",\"colony\":0,\"building\":3}"), "refused"));
+    c_colonies_[0].buildings[BUILDING_CAPITOL] = 1;
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"sell_building\",\"colony\":0,\"building\":9}"), "refused"));
     DOCTEST_CHECK(TEST_COLONY::sells == 1);
 }
 

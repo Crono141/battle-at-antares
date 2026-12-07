@@ -119,6 +119,15 @@ namespace antares::commands::internal {
         // One record of an LBX record table (a u16 count and size, then the records), read as
         // farload::Far_Reload_Data reads it but without the popup's caches (pure).
 
+        // A base under a better one is not in orbit (COLONY::Sat_Should_Be_Replaced, which reads the
+        // colony screen's colony): not listed, not sold, as the original offers only what it shows.
+        bool Satellite_Hidden(const s_colony& colony, int16_t id) {
+            if (id == BUILDING_STAR_BASE) {
+                return colony.buildings[BUILDING_BATTLESTATION] != 0 || colony.buildings[BUILDING_STAR_FORTRESS] != 0;
+            }
+            return id == BUILDING_BATTLESTATION && colony.buildings[BUILDING_STAR_FORTRESS] != 0;
+        }
+
         // The help text the popup's detail box prints for an item (Draw_Current_Selection,
         // Draw_Building_Info): a building's application, a unit's fixed application, or a
         // setting's description. Ship designs show their parts instead.
@@ -541,10 +550,12 @@ namespace antares::commands::internal {
             garrison.Int("marine_sprite", race * k_raceicon_stride + 6 + (powered ? 2 : 1));
             garrison.Int("armor", colony.military[1]);
             garrison.Int("armor_sprite", race * k_raceicon_stride + 6 + (battleoids ? 4 : 3));
-            // Buildings: every one standing (colony.buildings), satellites aside.
+            // Buildings: every one standing (colony.buildings), the satellites in orbit too (the
+            // original sells those with a click in orbit; 1.0.1: they were left out, so a star base
+            // could not be sold).
             s_out buildings = out.Add_List("buildings");
-            for (int16_t id = 1; id < 49; ++id) {
-                if (colony.buildings[id] == 0 || TECHDATA::buildings[id].group == 7) {
+            for (int16_t id = 1; id < BUILDING_COUNT; ++id) {
+                if (colony.buildings[id] == 0 || Satellite_Hidden(colony, id)) {
                     continue;
                 }
                 s_out b = buildings.Append_Object();
@@ -995,7 +1006,8 @@ namespace antares::commands::internal {
                 return;
             }
             const int16_t c = (int16_t)colony_id;
-            if (MOX::colony[c].buildings[building] == 0 || !COLONY::Building_Can_Be_Scrapped((int16_t)building)) {
+            if (MOX::colony[c].buildings[building] == 0 || Satellite_Hidden(MOX::colony[c], (int16_t)building) ||
+                !COLONY::Building_Can_Be_Scrapped((int16_t)building)) {
                 out.Fail("refused", "not a building this colony can scrap");
                 return;
             }

@@ -95,7 +95,7 @@ namespace COLONY {
     bool landscape_only = false;
 
     bool Building_Can_Be_Scrapped(int16_t bldg_id) {
-        return bldg_id > 0 && bldg_id != BUILDING_STAR_BASE && bldg_id != BUILDING_ARTEMIS_SYSTEM_NET;
+        return bldg_id > 0 && bldg_id < BUILDING_COUNT && bldg_id != BUILDING_CAPITOL; // as the game's
     }
     int32_t Building_Scrap_Refund(int16_t bldg_id) {
         return TECHDATA::buildings[bldg_id].cost / 2;
