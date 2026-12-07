@@ -473,7 +473,7 @@ func _update_buttons() -> void:
 	_hire.disabled = l.is_empty() or not for_hire
 	_assign.disabled = l.is_empty() or for_hire or places.is_empty() or (tab == "ship" and picked_ship < 0)
 	_pool.disabled = l.is_empty() or int(l.get("status", -1)) != 1
-	_dismiss.disabled = l.is_empty() or for_hire
+	_dismiss.disabled = l.is_empty()
 
 
 func _act(what: String) -> void:

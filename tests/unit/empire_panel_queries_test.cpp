@@ -89,5 +89,12 @@ DOCTEST_TEST_CASE("the Races panel's spies, ignore and war, the Leaders panel's 
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"leader_pool\",\"leader\":3}"), "refused")); // no post now
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"leader_dismiss\",\"leader\":3}"), "\"dismissed\":true"));
     DOCTEST_CHECK(TEST_EMPIRE_PANEL::dismissed == 1);
+    // A leader for hire (offered and declined) can be dismissed too, as on the original's screen.
+    e_leaders_[5].player_index = 0;
+    e_leaders_[5].type = LEADER_TYPE_SHIP;
+    e_leaders_[5].status = 4;
+    e_leaders_[5].location = -1;
+    DOCTEST_CHECK(Has_(Run_("{\"verb\":\"leader_dismiss\",\"leader\":5}"), "\"dismissed\":true"));
+    DOCTEST_CHECK(TEST_EMPIRE_PANEL::dismissed == 2);
     DOCTEST_CHECK(Has_(Run_("{\"verb\":\"leader_pool\",\"leader\":7}"), "bad_args")); // not the player's
 }
