@@ -8045,14 +8045,26 @@ func _smoke_colony(pane: Control, shots: String) -> bool:
 		await get_tree().create_timer(0.1).timeout
 		waited += 0.1
 	await get_tree().create_timer(0.8).timeout
+	# A building the pane lists: one not queued already (the options include queued ones, which the
+	# pane hides; 2026-12-07, save 5's Justa I had its only one, Pleasure Dome, queued, and the step
+	# queued it twice, so it never came back to the list). None left: a plain unit (freighters or a
+	# spy) for Cancel and OK, and the list check the other way round. Not trade goods or housing: an item after them makes
+	# the game ask to delete them (Handle_Queue_Blockers), which the design step below would meet.
 	var pick := -1
 	for item: Dictionary in build.options.buildings:
-		if int(item.id) > 0:
+		if int(item.id) > 0 and not build._queued(int(item.id)):
 			pick = int(item.id)
 			break
+	var building_pick := pick != -1
+	if not building_pick:
+		for want in [-15, -7]: # COLONY_PRODUCTION_FREIGHTERS, COLONY_PRODUCTION_SPY
+			if build.options.units.any(func(u: Dictionary) -> bool: return int(u.get("id", 0)) == want):
+				pick = want
+				break
+		print("smoke: build pane: every building is queued already; adding unit %d" % pick)
 	print("smoke: build pane: %d buildings, %d units, queue %s, auto %s; adding %d" % [build.options.buildings.size(),
 		build.options.units.size(), build.options.queue.map(func(q: Dictionary) -> String: return q.name), build.options.auto, pick])
-	if pick < 0 or build.options.units.is_empty():
+	if pick == -1 or build.options.units.is_empty():
 		await host.smoke_fail("the build pane offered nothing")
 		return false
 	# Beside the colony pane at its real width (owner, 2026-11-19: the build list sat over it).
@@ -8097,28 +8109,48 @@ func _smoke_colony(pane: Control, shots: String) -> bool:
 		await get_tree().create_timer(0.1).timeout
 		waited += 0.1
 	await get_tree().create_timer(0.6).timeout
-	build._add(pick)
 	# A building queued leaves the BUILDINGS list; taken off the queue it comes back (owner,
-	# 2026-11-19: the same building could be queued again and again).
+	# 2026-11-19: the same building could be queued again and again). Every building queued already:
+	# the other way round, one of the queued ones taken off (back in the list), then queued again.
+	var check := pick
+	if not building_pick:
+		check = -1
+		for q: Dictionary in build._queue:
+			if build.options.buildings.any(func(o: Dictionary) -> bool: return int(o.get("id", 0)) == int(q.id) and int(q.id) > 0):
+				check = int(q.id)
+				break
 	var listed := func() -> bool:
 		for b in build.items_box.get_children():
-			if b is Button and not b.is_queued_for_deletion() and (b as Button).text == String(build._names.get(pick, {}).get("name", "")):
+			if b is Button and not b.is_queued_for_deletion() and (b as Button).text == String(build._names.get(check, {}).get("name", "")):
 				return true
 		return false
+	var slot_of := func() -> int:
+		for slot in build._queue.size():
+			if int(build._queue[slot].id) == check:
+				return slot
+		return build._queue.size() - 1
 	# The lists are rebuilt (the old buttons freed at the frame's end): checked a few frames on,
 	# and the item taken off by its own slot.
-	for i in 3:
-		await get_tree().process_frame
-	var hidden_after_add: bool = pick in [build.HOUSING, build.TRADE_GOODS] or not listed.call()
-	var queued_slot: int = build._queue.size() - 1
-	for slot in build._queue.size():
-		if int(build._queue[slot].id) == pick:
-			queued_slot = slot
-	build._delete(queued_slot)
-	for i in 3:
-		await get_tree().process_frame
-	var back_after_delete: bool = listed.call()
-	print("smoke: build list: building %d hidden once queued %s, back once removed %s" % [pick, hidden_after_add, back_after_delete])
+	var hidden_after_add := true
+	var back_after_delete := true
+	if check != -1:
+		if building_pick:
+			build._add(check)
+			for i in 3:
+				await get_tree().process_frame
+			hidden_after_add = not listed.call()
+		build._delete(slot_of.call())
+		for i in 3:
+			await get_tree().process_frame
+		back_after_delete = listed.call()
+		if not building_pick:
+			build._add(check) # queued again (at the end), as the save had it
+			for i in 3:
+				await get_tree().process_frame
+			hidden_after_add = not listed.call()
+		print("smoke: build list: building %d hidden once queued %s, back once removed %s" % [check, hidden_after_add, back_after_delete])
+	else:
+		print("smoke: build list: no building to check (none offered or queued)")
 	if not back_after_delete:
 		print("smoke: build list debug: queue %s; listed %s; option ids %s" % [build._queue.map(func(q: Dictionary) -> int: return int(q.id)),
 			build.items_box.get_children().filter(func(b: Node) -> bool: return b is Button and not b.is_queued_for_deletion()).map(func(b: Node) -> String: return (b as Button).text),
