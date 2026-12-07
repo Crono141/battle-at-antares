@@ -484,6 +484,15 @@ func _show_fleets() -> void:
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.expand_icon = true
 		button.tooltip_text = "\n".join(fleet.get("lines", []).map(func(line: Dictionary) -> String: return line.text))
+		var aboard: Array = fleet.get("leaders", [])
+		if not aboard.is_empty():
+			var star := preload("leader_star.gd")
+			button.tooltip_text += "\nLeaders aboard:" if aboard.size() > 1 else "\nLeader aboard:"
+			var all_coming := true
+			for leader: Dictionary in aboard:
+				button.tooltip_text += "\n  " + star.describe(String(leader.name), int(leader.level), int(leader.get("eta", 0)))
+				all_coming = all_coming and int(leader.get("eta", 0)) > 0
+			star.add_to(button, 14.0, 0.0, -1, all_coming)
 		var ship := int(fleet.ship)
 		button.pressed.connect(func(): fleet_chosen.emit(ship))
 		fleets_row.add_child(button)

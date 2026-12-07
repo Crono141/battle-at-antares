@@ -73,6 +73,8 @@ namespace antares::commands::internal {
     // A leader's card for native views and popups (galaxy_queries.cpp): name, title, level, type,
     // portrait, skills with bonuses for `owner`.
     void Leader_Card(int16_t leader_idx, int16_t owner, s_out g);
+    // A leader's level from its experience, as its rank and bonuses use it (0 the first).
+    int32_t Leader_Level(int16_t leader_idx);
     std::string Leader_Card_Json(int16_t leader_idx, int16_t owner);
     // A system special's description (the discovery window's text), read from its file.
     std::string Special_Description(int16_t special);

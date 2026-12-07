@@ -85,6 +85,11 @@ func show_fleet(result: Dictionary, auto_select := false) -> void:
 		button.visible = true
 		button.disabled = not ship.orderable
 		button.tooltip_text = "%s (%s)" % [ship.name, ship.type]
+		if ship.has("officer_level"):
+			var star := preload("leader_star.gd")
+			var eta := int(ship.get("officer_eta", 0))
+			button.tooltip_text += "\nLeader: " + star.describe(String(ship.get("officer_name", "")), int(ship.officer_level), eta)
+			star.add_to(button, 18.0, 2.0, int(ship.officer_level), eta > 0)
 		button.button_pressed = ship.orderable and (int(ship.id) in keep or (auto_select and result.auto_select))
 		button.toggled.connect(func(_on): _on_selection())
 		button.mouse_entered.connect(func(): _show_status(ship.name, false))
