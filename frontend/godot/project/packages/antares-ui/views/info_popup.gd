@@ -25,6 +25,7 @@ static func open(owner: Control, at: Control, title: String, text: String, foote
 	body.custom_minimum_size.x = 360
 	body.add_theme_font_size_override("font_size", 16)
 	box.add_child(body)
+	body.custom_minimum_size.x = maxf(360.0, fit_tabs(body))
 	if footer != "":
 		var line := Label.new()
 		line.theme_type_variation = &"Dim"
@@ -68,6 +69,37 @@ static func _place(owner: Control, tip: Control, rect: Rect2) -> Control:
 	tip.size = wanted
 	_current = tip
 	return tip
+
+
+## A help table's columns (the help query splits a table row's cells with tabs): tab stops as wide
+## as each column's widest cell plus a gap, on a Label or RichTextLabel already under its theme.
+## Returns the table's width (0 when the text has no tabs).
+static func fit_tabs(label: Control) -> float:
+	var text := String(label.get("text"))
+	if not "\t" in text:
+		label.set("tab_stops", PackedFloat32Array())
+		return 0.0
+	var rich := label is RichTextLabel
+	var font: Font = label.get_theme_font(&"normal_font" if rich else &"font")
+	var size: int = label.get_theme_font_size(&"normal_font_size" if rich else &"font_size")
+	var widths: Array[float] = []
+	for line in text.split("\n"):
+		var cells := line.split("\t")
+		if cells.size() < 2:
+			continue
+		for i in cells.size():
+			var w := font.get_string_size(cells[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + size * 1.5
+			if i >= widths.size():
+				widths.append(w)
+			else:
+				widths[i] = maxf(widths[i], w)
+	var stops := PackedFloat32Array()
+	var total := 0.0
+	for w in widths:
+		stops.append(w)
+		total += w
+	label.set("tab_stops", stops)
+	return total
 
 
 ## The open help pane, if any.

@@ -16,6 +16,12 @@ namespace antares::commands::internal {
     std::string Utf8(const char* text, size_t max_length);
     // An application's help text (HELP.LBX), empty if none (colony_queries.cpp).
     std::string Application_Help(int16_t app);
+    // A help record's body (CP850, the help box's markup) as plain UTF-8 for the native views
+    // (item 73): a leading "Cost[n]" (a race pick's cost) goes to `cost` (-1 when there is none);
+    // a "^" line is a bullet ("•  "); a line that starts at a column stop ("\aX13.") continues
+    // the line before it; a line with several stops is a table row (cells split by tabs); a tab
+    // inside a sentence is a space; other control bytes are dropped (colony_queries.cpp).
+    std::string Help_Text(const char* text, size_t max_length, int* cost = nullptr);
     // Record-table LBX entries (the help LBX): one record's bytes as UTF-8, the record count, and
     // a whole help record (colony_queries.cpp).
     std::string Lbx_Record(const char* lbx, int32_t entry, uint16_t record, size_t offset, size_t length);

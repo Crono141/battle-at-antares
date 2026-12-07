@@ -458,6 +458,7 @@ func _show_topic(result: Dictionary) -> void:
 		return
 	_detail_title.text = String(result.get("title", "")).strip_edges()
 	_detail_text.text = String(result.get("text", "")).strip_edges()
+	preload("info_popup.gd").fit_tabs(_detail_text) # the help's tables (Hull Sizes)
 	var picture: Dictionary = result.get("picture", {})
 	var topic := int(result.get("topic", -1))
 	if picture.is_empty() and topic >= 0 and topic < APPLICATIONS:

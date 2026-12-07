@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "antares/commands_internal.h"
+#include "config/text_encoding.h"
 #include "game/build_queue.h"
 #include "yyjson.h"
 
@@ -276,15 +277,22 @@ namespace antares::commands::internal {
                 out.Fail("bad_args", "topic: a help record");
                 return;
             }
-            char lbx[20];
-            TEXTBOX::Get_Help_Lbx_Name(lbx, sizeof(lbx));
             out.Int("topic", topic);
-            out.Str("title", Lbx_Record(lbx, 0, (uint16_t)topic, 0, sizeof(s_help_record::title)));
-            out.Str("text", Lbx_Record(lbx, 0, (uint16_t)topic, offsetof(s_help_record, body), sizeof(s_help_record::body)));
+            s_help_record record{};
+            const bool found = Help_Record((uint16_t)topic, &record);
+            int cost = -1;
+            std::string title = found ? Help_Text(record.title, sizeof(record.title)) : std::string();
+            if (title.compare(0, 5, "\xE2\x80\xA2  ") == 0) {
+                title.erase(0, 5); // " ^ Make a Treaty": a sub-topic's title
+            }
+            out.Str("title", title);
+            out.Str("text", found ? Help_Text(record.body, sizeof(record.body), &cost) : std::string());
+            if (cost >= 0) {
+                out.Int("cost", cost); // a race pick's picks cost (the record's "Cost[n]")
+            }
             // The record's picture, as the help box draws it (TEXTBOX: entry in the low word,
             // frame in the next byte).
-            s_help_record record;
-            if (Help_Record((uint16_t)topic, &record) && record.anim_lbx[0] != '\0') {
+            if (found && record.anim_lbx[0] != '\0') {
                 s_out picture = out.Add_Object("picture");
                 picture.Str("lbx", Utf8(record.anim_lbx, sizeof(record.anim_lbx)));
                 picture.Int("entry", (int64_t)(record.anim_info & 0xFFFF));
@@ -1509,9 +1517,138 @@ namespace antares::commands::internal {
         if (app < 0) {
             return {};
         }
-        char lbx[20];
-        TEXTBOX::Get_Help_Lbx_Name(lbx, sizeof(lbx));
-        return Lbx_Record(lbx, 0, (uint16_t)app, offsetof(s_help_record, body), sizeof(s_help_record::body));
+        s_help_record record{};
+        return Help_Record((uint16_t)app, &record) ? Help_Text(record.body, sizeof(record.body)) : std::string();
+    }
+
+    namespace {
+        bool Space_(char c) {
+            return c == ' ' || c == '\t';
+        }
+
+        std::string Trim_(const std::string& text) {
+            size_t first = 0;
+            size_t last = text.size();
+            while (first < last && Space_(text[first])) {
+                ++first;
+            }
+            while (last > first && Space_(text[last - 1])) {
+                --last;
+            }
+            return text.substr(first, last - first);
+        }
+
+        // Runs of spaces and tabs as one space; other control bytes dropped.
+        std::string Plain_(const std::string& text) {
+            std::string plain;
+            for (const char c : text) {
+                if (Space_(c)) {
+                    if (!plain.empty() && plain.back() != ' ') {
+                        plain.push_back(' ');
+                    }
+                } else if ((unsigned char)c >= 0x20) {
+                    plain.push_back(c);
+                }
+            }
+            return Trim_(plain);
+        }
+
+        // A help line's column stops ("\a" + a letter + up to 8 bytes + "."): the text between them.
+        std::vector<std::string> Cells_(const std::string& line, bool* starts_at_stop) {
+            std::vector<std::string> cells(1);
+            *starts_at_stop = false;
+            for (size_t i = 0; i < line.size(); ++i) {
+                if (line[i] == '\a') {
+                    const size_t dot = line.find('.', i);
+                    if (dot != std::string::npos && dot - i <= 10) {
+                        if (Trim_(cells.back()).empty() && cells.size() == 1) {
+                            *starts_at_stop = true; // the line's first column: only an indent
+                            cells.back().clear();
+                        } else {
+                            cells.emplace_back();
+                        }
+                        i = dot;
+                        continue;
+                    }
+                }
+                cells.back().push_back(line[i]);
+            }
+            return cells;
+        }
+    } // namespace
+
+    std::string Help_Text(const char* text, size_t max_length, int* cost) {
+        if (cost != nullptr) {
+            *cost = -1;
+        }
+        if (text == nullptr) {
+            return {};
+        }
+        std::string raw(text, strnlen(text, max_length));
+        // "Cost[6]:" (or "Cost[18] ") before a race pick's description.
+        if (raw.compare(0, 5, "Cost[") == 0) {
+            const size_t close = raw.find(']');
+            if (close != std::string::npos && close <= 10) {
+                if (cost != nullptr) {
+                    *cost = std::atoi(raw.c_str() + 5);
+                }
+                raw.erase(0, close + 1);
+                if (!raw.empty() && raw[0] == ':') {
+                    raw.erase(0, 1);
+                }
+            }
+        }
+        std::vector<std::string> lines;
+        size_t start = 0;
+        while (start <= raw.size()) {
+            size_t end = raw.find('\n', start);
+            if (end == std::string::npos) {
+                end = raw.size();
+            }
+            bool continues = false;
+            const std::vector<std::string> cells = Cells_(raw.substr(start, end - start), &continues);
+            std::string line;
+            if (cells.size() > 1) { // a table row
+                for (size_t i = 0; i < cells.size(); ++i) {
+                    line += (i > 0 ? "\t" : "") + Plain_(cells[i]);
+                }
+            } else {
+                line = Plain_(cells[0]);
+                if (!line.empty() && line[0] == '^') {
+                    line = "\x07" + Plain_(line.substr(1)); // a bullet (marked until decoded)
+                } else if (continues && !lines.empty() && !lines.back().empty()) {
+                    lines.back() += " " + line;
+                    start = end + 1;
+                    continue;
+                }
+            }
+            lines.push_back(line);
+            start = end + 1;
+        }
+        std::string joined;
+        int blank = 0;
+        for (const std::string& line : lines) {
+            if (line.empty()) {
+                ++blank;
+                continue;
+            }
+            if (!joined.empty()) {
+                joined += blank > 0 ? "\n\n" : "\n";
+            }
+            blank = 0;
+            joined += line;
+        }
+        std::string decoded;
+        config::Decode_Cp850_To_Utf8(joined.data(), joined.size(), &decoded);
+        std::string clean;
+        for (const char c : decoded) {
+            if (c == '\x07') {
+                clean += "\xE2\x80\xA2  ";
+            } else if ((unsigned char)c >= 0x20 || c == '\n' || c == '\t') {
+                clean.push_back(c);
+            }
+        }
+        return clean;
     }
 
     void Add_Colony_Entries(std::vector<s_entry>* table) {

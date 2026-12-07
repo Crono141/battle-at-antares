@@ -528,10 +528,8 @@ func _help_on_right_click(control: Control, topic: int) -> void:
 ## A help record's answer (the `help` query), beside what was right-clicked.
 func help_record(result: Dictionary) -> void:
 	if result.get("ok", false) and is_instance_valid(_help_at) and visible:
-		# The help file's markup: "Cost[n]:" (a race pick's cost) and "^" (a new line).
-		var text := RegEx.create_from_string("^Cost\\[-?\\d+\\]:\\s*").sub(String(result.text).strip_edges(), "")
-		text = text.replace("^", "\n").strip_edges()
-		_show_help(String(result.title).strip_edges(), text, _help_at)
+		# (The help query has already turned the help file's markup into plain lines.)
+		_show_help(String(result.title).strip_edges(), String(result.text).strip_edges(), _help_at)
 
 
 func _show_governor() -> void:

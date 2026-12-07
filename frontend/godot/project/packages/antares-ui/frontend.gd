@@ -7201,6 +7201,26 @@ func _smoke_native() -> void:
 				return
 			game.request_game_quit()
 			return
+		if arg == "--help-text":
+			# Item 73: the help file's markup ("Cost[n]:", "^" bullets, column stops such as
+			# "\aX13.", tabs inside sentences) never reaches a help view. Unification and Feudal
+			# (race pick governments) and Hull Sizes (a table), each shown in the help pane.
+			for topic: int in [477, 474, 378]:
+				var help: Dictionary = await _query_args({"what": "help", "topic": topic})
+				var text := String(help.get("text", ""))
+				var leftover := RegEx.create_from_string("Cost\\[|\\^|X\\d+\\.|[\\x00-\\x08\\x0b-\\x1f]").search(text)
+				print("smoke: help %d \"%s\" (cost %s): %s" % [topic, help.get("title", ""), help.get("cost", "none"), text.c_escape()])
+				if not help.get("ok", false) or text == "" or leftover != null:
+					await host.smoke_fail("help record %d kept the help file's markup: %s" % [topic, leftover.get_string() if leftover else "no text"])
+					return
+				var at: Control = _view("galaxy_bar") if _view("galaxy_bar") else native_layer
+				preload("views/info_popup.gd").open(at, at, String(help.title), text)
+				await get_tree().create_timer(0.5).timeout
+				if shots != "":
+					await host.shot(shots + "/native-help-text-%d.png" % topic)
+				preload("views/info_popup.gd").close_current()
+			game.request_game_quit()
+			return
 		if arg == "--government-help":
 			var home := -1
 			for c in 64:

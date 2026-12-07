@@ -434,3 +434,30 @@ DOCTEST_TEST_CASE("the Colonies panel's list and settlers to another colony (WP3
     MOX::NUM_COLONIES = 2;
     TEST_COLONY::event_colony = -1;
 }
+
+// Item 73: the help file's markup as plain text (commands_internal.h Help_Text). Synthetic records
+// in the original's and the mods' two styles.
+namespace antares::commands::internal {
+    std::string Help_Text(const char* text, size_t max_length, int* cost);
+}
+
+TEST_CASE("help text: the help box's markup becomes plain lines") {
+    using antares::commands::internal::Help_Text;
+    int cost = 0;
+    // The original's style: "Cost[n]:", " ^\t" bullets, a tab inside a sentence.
+    const char original[] = "Cost[6]: A unified   government.\n ^\tAgents get a +15 bonus due to \tthe lack of traitors.\n ^\tMore.\n";
+    CHECK(Help_Text(original, sizeof(original), &cost) ==
+        "A unified government.\n\xE2\x80\xA2  Agents get a +15 bonus due to the lack of traitors.\n\xE2\x80\xA2  More.");
+    CHECK(cost == 6);
+    // The mods' style: "^  " bullets whose next line starts at a column stop ("\aX13.").
+    const char mods[] = "Cost[-4] Intro:\n\n^  A +50% bonus to all food\n\aX13.and industry.\n^  Ignored.\n\nMore:\n\n^  Doubled.";
+    CHECK(Help_Text(mods, sizeof(mods), &cost) ==
+        "Intro:\n\n\xE2\x80\xA2  A +50% bonus to all food and industry.\n\xE2\x80\xA2  Ignored.\n\nMore:\n\n\xE2\x80\xA2  Doubled.");
+    CHECK(cost == -4);
+    // A table: a row's stops split it into cells; other control bytes go.
+    const char table[] = "Sizes:\n\n \aX3.Hull \aX95.Space \n \aX3.Frigate \aX105.25 \n\n     * Note\x14.";
+    CHECK(Help_Text(table, sizeof(table), &cost) == "Sizes:\n\nHull\tSpace\nFrigate\t25\n\n* Note.");
+    CHECK(cost == -1);
+    // No markup: unchanged; the length limit holds.
+    CHECK(Help_Text("Plain text.", 6, nullptr) == "Plain");
+}
