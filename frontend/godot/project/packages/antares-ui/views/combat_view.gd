@@ -39,6 +39,7 @@ const PLAYER_COLORS := [
 	Color(0.30, 0.50, 1.0), Color(0.62, 0.42, 0.25), Color(0.70, 0.30, 0.90), Color(1.0, 0.55, 0.15)]
 const MONSTER_COLOR := Color(0.72, 0.76, 0.84)
 const AMBER := Color(0.95, 0.70, 0.24)
+const CARD_WIDTH := 290.0 # the hover card: the shield row's four labelled arcs beside its name
 const FIRE := Color(1.0, 0.48, 0.29)
 const FIRE_AIM := Color(0.40, 0.90, 0.45) # the acting ship can fire at the hovered enemy
 const MINE_AIM := Color(0.38, 0.66, 1.0) # the player's missile, torpedo or fighter stack heading for its target
@@ -2489,23 +2490,23 @@ func _build_hud() -> void:
 	add_child(_card)
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 5)
-	cv.custom_minimum_size = Vector2(230, 0)
+	cv.custom_minimum_size = Vector2(CARD_WIDTH, 0)
 	_card.add_child(cv)
 	_card_box = cv
 	_card_title = _label("", 14, AMBER)
 	cv.add_child(_card_title)
-	_card_bars = _bars_control(Vector2(230, 8))
+	_card_bars = _bars_control(Vector2(CARD_WIDTH, 8))
 	cv.add_child(_card_bars)
 	_card_rows = VBoxContainer.new()
 	_card_rows.add_theme_constant_override("separation", 0)
 	cv.add_child(_card_rows)
 	_card_body = _label("", 12)
 	_card_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_card_body.custom_minimum_size = Vector2(230, 0)
+	_card_body.custom_minimum_size = Vector2(CARD_WIDTH, 0)
 	cv.add_child(_card_body)
 	_card_fire = _label("", 12, FIRE)
 	_card_fire.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_card_fire.custom_minimum_size = Vector2(230, 0)
+	_card_fire.custom_minimum_size = Vector2(CARD_WIDTH, 0)
 	cv.add_child(_card_fire)
 
 	_build_scan()
@@ -3497,28 +3498,15 @@ func _place_card() -> void:
 	_card_title.text = String(ship.get("name", "")) + ("" if _mine(ship) else "   ·   " + _side_name(int(ship.get("owner", -1))))
 	_card_title.add_theme_color_override("font_color", AMBER if _mine(ship) else _color(ship).lightened(0.25))
 	_set_bars(_card_bars, ship)
-	var shield: Dictionary = ship.get("shield", {})
-	var arcs: Array = shield.get("arcs", [0, 0, 0, 0])
-	var armor: Dictionary = ship.get("armor", {})
-	var structure: Dictionary = ship.get("structure", {})
 	var systems: Dictionary = ship.get("systems", {})
 	var scan: Dictionary = ship.get("scan", {})
 	_clear_rows(_card_rows)
 	_card_rows.visible = true
-	# The shield's four arcs (front, right, rear, left) of their maximum: what a fight turns on.
-	var shield_value := "down"
-	if int(shield.get("layers", 0)) > 0:
-		shield_value = "%d · %d · %d · %d of %d" % [int(arcs[0]), int(arcs[1]), int(arcs[2]), int(arcs[3]), int(shield.get("max", 0))]
-		if int(scan.get("shield_blocked", 0)) > 0:
-			shield_value += " · blocks %d" % int(scan.shield_blocked)
-	_card_rows.add_child(ROW.make("shield", String(scan.get("shield", "Shield")), shield_value, 0.85, 12))
-	_card_rows.add_child(ROW.make("armor", String(scan.get("armor", "Armor")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))], 0.85, 12))
-	_card_rows.add_child(ROW.make("structure", String(scan.get("structure_name", "Structure")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))], 0.85, 12))
+	_add_system_rows(_card_rows, ship, 0.85, 12, _moves_text(ship), false)
+	_card_rows.add_child(_stats_table(ship, 12))
 	var lines := []
 	var sys_max := maxf(float(systems.get("max", 0)), 1.0)
 	var status := "Systems %d%%" % int(round(100.0 * float(systems.get("now", 0)) / sys_max))
-	if _mine(ship):
-		status += "   ·   %d moves" % int(ship.get("moves", 0))
 	lines.append(status)
 	var colony: Dictionary = scan.get("colony", {})
 	if not colony.is_empty():
@@ -3536,7 +3524,7 @@ func _place_card() -> void:
 
 ## The card's width and place (shared by a ship's card and a stack's).
 func _size_card(console: bool) -> void:
-	var inner_w := 230.0
+	var inner_w := CARD_WIDTH
 	if console:
 		# From the hover area's set width, never its current one: that one grows with the card, so
 		# the card would widen itself every frame. Room is kept for the scroll bar a tall card
@@ -3679,7 +3667,7 @@ var _scan_anim := 1.0 # 0: at the ship, 1: in place (tweened when it opens)
 var _scan_from := Vector2.ZERO # the scanned ship on screen when it opened
 var _scan_picture: TextureRect
 var _scan_systems: VBoxContainer
-var _scan_values: Label
+var _scan_values_box: VBoxContainer # the attack and defense table
 
 
 func _build_scan() -> void:
@@ -3737,8 +3725,8 @@ func _build_scan() -> void:
 	_scan_picture.add_child(arcs_overlay)
 	_scan_bars = _bars_control(Vector2(170, 10))
 	pv.add_child(_scan_bars)
-	_scan_values = _label("", 12, DIM)
-	v.add_child(_scan_values)
+	_scan_values_box = VBoxContainer.new()
+	v.add_child(_scan_values_box)
 	# Weapons and specials scroll; the panel never outgrows the room between the frames.
 	_scan_scroll = ScrollContainer.new()
 	_scan_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3756,26 +3744,7 @@ func _hide_scan() -> void:
 
 
 func _draw_scan_arcs(item: Control) -> void:
-	var ship := _ship(_scan_ship)
-	var shield: Dictionary = ship.get("shield", {})
-	if int(shield.get("max", 0)) <= 0:
-		return
-	var arcs: Array = shield.get("arcs", [0, 0, 0, 0])
-	var font := get_theme_default_font()
-	var size_px := 13
-	var c := item.size / 2.0
-	var places := [Vector2(item.size.x - 4.0, c.y), Vector2(c.x, item.size.y - 2.0), Vector2(4.0, c.y), Vector2(c.x, 14.0)]
-	for a in 4:
-		var text := str(int(arcs[a]))
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
-		var at: Vector2 = places[a]
-		var pos := Vector2(at.x - w / 2.0, at.y)
-		if a == 0:
-			pos.x = at.x - w
-		elif a == 2:
-			pos.x = at.x
-		item.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, 4, Color(0, 0, 0, 0.9))
-		item.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Color(0.6, 1.0, 0.8))
+	_draw_arcs_of(item, _scan_ship)
 
 
 ## A right click on `control` shows help record `topic` (as the design panel's rows do).
@@ -3838,24 +3807,10 @@ func _show_scan(index: int) -> void:
 	for child in _scan_systems.get_children():
 		_scan_systems.remove_child(child)
 		child.queue_free()
-	var shield: Dictionary = ship.get("shield", {})
-	var arcs: Array = shield.get("arcs", [0, 0, 0, 0])
-	var armor: Dictionary = ship.get("armor", {})
-	var structure: Dictionary = ship.get("structure", {})
-	var shield_detail := ROW.battle_shield_value(arcs, int(shield.get("max", 0)), int(scan.get("shield_blocked", 0)) if int(shield.get("layers", 0)) > 0 else 0)
-	if not scan.has("shield_blocked"): # a planet: its shield's maximum only
-		shield_detail = "max %d" % int(shield.get("max", 0)) if int(shield.get("max", 0)) > 0 else ""
-	var helps: Dictionary = scan.get("help", {})
-	_scan_systems.add_child(_with_help(ROW.make("shield", String(scan.get("shield", "")), shield_detail), int(helps.get("shield", -1))))
-	_scan_systems.add_child(_with_help(ROW.make("armor", String(scan.get("armor", "")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))]), int(helps.get("armor", -1))))
-	_scan_systems.add_child(ROW.make("structure", String(scan.get("structure_name", "")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))]))
-	_scan_systems.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "%+d beam attack" % int(scan.get("attack", 0))), int(helps.get("computer", -1))))
-	if scan.has("drive"):
-		_scan_systems.add_child(_with_help(ROW.make("drive", String(scan.drive), ROW.battle_drive_value(int(ship.get("speed", 0)), int(scan.get("parsecs", 0)))), int(helps.get("drive", -1))))
-	var values := ["%+d beam defense" % int(scan.get("defense", 0)), "%d%% missile evasion" % int(scan.get("evade", 0))]
-	if int(ship.get("marines", 0)) > 0:
-		values.append("Marines %d" % int(ship.get("marines", 0)))
-	_scan_values.text = "      ".join(values)
+	_clear_rows(_scan_values_box)
+	var drive := ROW.battle_drive_value(int(ship.get("speed", 0)), int(scan.get("parsecs", 0)))
+	_add_system_rows(_scan_systems, ship, 1.0, 0, drive, true)
+	_scan_values_box.add_child(_stats_table(ship, 13))
 	for child in _scan_body.get_children():
 		_scan_body.remove_child(child)
 		child.queue_free()
@@ -5070,7 +5025,7 @@ var _bridge_sub: Label
 var _bridge_picture: TextureRect
 var _bridge_arcs: Control
 var _bridge_bars: Control
-var _bridge_values: Label
+var _bridge_values: VBoxContainer # the attack and defense table
 var _bridge_rows: VBoxContainer # the acting ship's systems (system_row.gd), as the scan lists them
 var _bridge_scroll: ScrollContainer
 var _bridge_weapons: VBoxContainer
@@ -5163,7 +5118,7 @@ func _build_bridge() -> void:
 	_bridge_rows = VBoxContainer.new()
 	_bridge_rows.add_theme_constant_override("separation", 0)
 	v.add_child(_bridge_rows)
-	_bridge_values = _label("", 12)
+	_bridge_values = VBoxContainer.new()
 	v.add_child(_bridge_values)
 	var weapons_head := _label("WEAPONS")
 	weapons_head.theme_type_variation = &"Section"
@@ -5238,7 +5193,8 @@ func _bridge_set_width(w: float) -> void:
 	_minimap.reset_size()
 
 
-## The shield's four arcs written round a ship's picture (the scan panel's and the bridge card's).
+## The shield's four arcs written round a ship's picture by label (the scan panel's and the bridge
+## card's): front at the right, back at the left, the right arc below and the left above.
 func _draw_arcs_of(item: Control, index: int) -> void:
 	var ship := _ship(index)
 	var shield: Dictionary = ship.get("shield", {})
@@ -5250,7 +5206,7 @@ func _draw_arcs_of(item: Control, index: int) -> void:
 	var c := item.size / 2.0
 	var places := [Vector2(item.size.x - 4.0, c.y), Vector2(c.x, item.size.y - 2.0), Vector2(4.0, c.y), Vector2(c.x, 14.0)]
 	for a in 4:
-		var text := str(int(arcs[a]))
+		var text := "%s %d" % [ROW.ARC_LABELS[a], int(arcs[a])]
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
 		var at: Vector2 = places[a]
 		var pos := Vector2(at.x - w / 2.0, at.y)
@@ -5284,19 +5240,10 @@ func _refresh_bridge() -> void:
 	_bridge_picture.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
 	_bridge_arcs.queue_redraw()
 	_set_bars(_bridge_bars, _view_ship(acting))
-	var armor: Dictionary = acting.get("armor", {})
-	var structure: Dictionary = acting.get("structure", {})
-	var shield: Dictionary = acting.get("shield", {})
-	var helps: Dictionary = scan.get("help", {})
 	_clear_rows(_bridge_rows)
-	_bridge_rows.add_child(_with_help(ROW.make("shield", String(scan.get("shield", "")),
-		ROW.shield_value(int(shield.get("max", 0)), int(scan.get("shield_blocked", 0)), true, int(shield.get("layers", 0)) > 0), 0.85, 12), int(helps.get("shield", -1))))
-	_bridge_rows.add_child(_with_help(ROW.make("armor", String(scan.get("armor", "")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))], 0.85, 12), int(helps.get("armor", -1))))
-	_bridge_rows.add_child(ROW.make("structure", String(scan.get("structure_name", "")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))], 0.85, 12))
-	_bridge_rows.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "%+d beam attack" % int(scan.get("attack", 0)), 0.85, 12), int(helps.get("computer", -1))))
-	_bridge_rows.add_child(_with_help(ROW.make("drive", String(scan.get("drive", "")), "%d moves left" % int(acting.get("moves", 0)), 0.85, 12), int(helps.get("drive", -1))))
-	_bridge_values.text = "Marines %d" % int(acting.get("marines", 0))
-	_bridge_values.visible = int(acting.get("marines", 0)) > 0
+	_add_system_rows(_bridge_rows, acting, 0.85, 12, _moves_text(acting), true)
+	_clear_rows(_bridge_values)
+	_bridge_values.add_child(_stats_table(acting, 12))
 	for child in _bridge_weapons.get_children():
 		_bridge_weapons.remove_child(child)
 		child.queue_free()
@@ -5336,6 +5283,69 @@ func _refresh_bridge() -> void:
 	if not specials.is_empty():
 		sys.append(", ".join(specials))
 	_bridge_systems.text = "\n".join(sys)
+
+
+## A ship's five systems as rows (the hover card's, the Bridge's and the scan's): the shield's arcs by
+## label, armor, structure, computer, and the drive with `drive_text`. `helps` adds each part's
+## right-click help.
+func _add_system_rows(box: Container, ship: Dictionary, scale: float, font: int, drive_text: String, helps: bool) -> void:
+	var scan: Dictionary = ship.get("scan", {})
+	var help: Dictionary = scan.get("help", {}) if helps else {}
+	var shield: Dictionary = ship.get("shield", {})
+	var armor: Dictionary = ship.get("armor", {})
+	var structure: Dictionary = ship.get("structure", {})
+	var shield_max := int(shield.get("max", 0))
+	var shield_text := ROW.battle_shield_value(shield.get("arcs", [0, 0, 0, 0]), shield_max,
+		int(scan.get("shield_blocked", 0)) if int(shield.get("layers", 0)) > 0 else 0)
+	if not scan.has("shield_blocked"): # a planet: its shield's maximum only
+		shield_text = "max %d" % shield_max if shield_max > 0 else ""
+	box.add_child(_with_help(ROW.make("shield", String(scan.get("shield", "Shield")), shield_text, scale, font), int(help.get("shield", -1))))
+	box.add_child(_with_help(ROW.make("armor", String(scan.get("armor", "Armor")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))], scale, font), int(help.get("armor", -1))))
+	box.add_child(ROW.make("structure", String(scan.get("structure_name", "Structure")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))], scale, font))
+	box.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "", scale, font), int(help.get("computer", -1))))
+	if scan.has("drive"):
+		box.add_child(_with_help(ROW.make("drive", String(scan.drive), drive_text, scale, font), int(help.get("drive", -1))))
+
+
+## The drive's value on the hover card and the Bridge: moves a battle turn, or the player's ship's
+## moves left of them.
+func _moves_text(ship: Dictionary) -> String:
+	var speed := int(ship.get("speed", 0))
+	if _mine(ship):
+		return "%d of %d moves left" % [int(ship.get("moves", 0)), speed]
+	return "%d moves a turn" % speed
+
+
+## Beam and missile attack and defense, and marines aboard of those it came in with (the hover card's,
+## the Bridge's and the scan's). Missile attack is what the side's scanner takes off a target's evasion.
+func _stats_table(ship: Dictionary, font: int) -> Control:
+	var scan: Dictionary = ship.get("scan", {})
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 0)
+	var cell := func(text: String, color: Color, tip := "") -> void:
+		var l := _label(text, font, color)
+		l.tooltip_text = tip
+		if tip != "":
+			l.mouse_filter = Control.MOUSE_FILTER_PASS
+		grid.add_child(l)
+	cell.call("", DIM)
+	cell.call("Attack", DIM)
+	cell.call("Defense", DIM)
+	cell.call("Beam", DIM)
+	cell.call("%+d" % int(scan.get("attack", 0)), TEXT, "Added to a beam weapon's chance to hit (its computer, crew and officer)")
+	cell.call("%+d" % int(scan.get("defense", 0)), TEXT, "Taken off a beam's chance to hit it")
+	cell.call("Missile", DIM)
+	var scanner := String(scan.get("scanner", ""))
+	cell.call("%+d" % int(scan.get("missile_attack", 0)), TEXT,
+		("%s: its missiles take %d off a target's evasion" % [scanner, int(scan.get("missile_attack", 0))]) if scanner != "" else "No scanner: its missiles face a target's full evasion")
+	cell.call("%d%% evasion" % int(scan.get("evade", 0)), TEXT, "The chance a missile misses it, less the firing side's scanner")
+	var marines := int(ship.get("marines", -1))
+	if marines >= 0 and scan.has("marines_max"):
+		cell.call("Marines", DIM)
+		cell.call("%d / %d" % [marines, int(scan.marines_max)], TEXT, "Marines aboard, of those it came into the battle with")
+	return grid
 
 
 func _clear_rows(box: Container) -> void:

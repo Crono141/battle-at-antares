@@ -253,7 +253,8 @@ namespace antares::combat {
                 // without firing): a second volley after this one (combat_firing.cpp refills its shots).
                 weapon.Bool("charged", slot.status == 1);
             }
-            item.Int("marines", ship.marine_count);
+            // Ships that cannot carry marines (not warships) hold 255 (combat_lifecycle: -1).
+            item.Int("marines", ship.marine_count == UINT8_MAX ? -1 : ship.marine_count);
             item.Int("crew", ship.crew_quality);
             // Lasting looks (CMBTDRW1::Draw_Ship, Full_Draw_Combat_Screen): webbed, in a black hole
             // (its vortex's second half when black_hole_flag != 1), an absorber's charge, the ship a
@@ -313,6 +314,14 @@ namespace antares::combat {
                 const bool hard = COMBINIT::Does_Combat_Ship_Have_Special(i, SPECIAL_HARD_SHIELDS) != 0;
                 const bool up = ship.shield_type > 0 && ship.shield_current_hits > 0 && (MOX::in_nebula_flag == 0 || hard);
                 scan.Int("shield_blocked", up ? commands::internal::Ship_Shield_Blocked(ship.shield_type, hard) : 0);
+                if (ship.marine_count != UINT8_MAX) {
+                    // The marines it came in with: the hull's, doubled by Troop Pods (combat_lifecycle).
+                    int marines_max = TECHDATA::hull_data[SDL_clamp((int)ship.size_class, 0, 5)].marines;
+                    if (struct_::Test_Bit_Field(const_cast<uint8_t*>(ship.special_device_flags), SPECIAL_TROOP_PODS)) {
+                        marines_max *= 2;
+                    }
+                    scan.Int("marines_max", SDL_max(marines_max, (int)ship.marine_count));
+                }
             }
             scan.Str("shield", Utf8(TECHDATA::shields[ship.shield_type].name, 40));
             scan.Str("computer", Utf8(TECHDATA::computers[ship.computer_type].name, 40));
@@ -328,6 +337,29 @@ namespace antares::combat {
             scan.Int("attack", ship.tac_val_attack);
             scan.Int("defense", ship.tac_val_defense);
             scan.Int("evade", ship.tac_val_evade);
+            // What its side's missiles take off a target's evasion (CMBTMIS: the best scanner the
+            // empire has; monsters fire as with a Neutron Scanner).
+            int16_t scanner = TECH_APP_NEUTRON_SCANNER;
+            int missile_attack = CMBTMIS::missile_defense.neutron_scanner;
+            if (ship.owner >= 0 && ship.owner < MAX_PLAYERS) {
+                const auto& apps = MOX::player[ship.owner].tech_applications;
+                scanner = -1;
+                missile_attack = 0;
+                if (apps[TECH_APP_SENSORS] == TECH_RESEARCH_STATUS_RESEARCHED) {
+                    scanner = TECH_APP_SENSORS;
+                    missile_attack = CMBTMIS::missile_defense.sensors;
+                } else if (apps[TECH_APP_NEUTRON_SCANNER] == TECH_RESEARCH_STATUS_RESEARCHED) {
+                    scanner = TECH_APP_NEUTRON_SCANNER;
+                    missile_attack = CMBTMIS::missile_defense.neutron_scanner;
+                } else if (apps[TECH_APP_TACHYON_SCANNER] == TECH_RESEARCH_STATUS_RESEARCHED) {
+                    scanner = TECH_APP_TACHYON_SCANNER;
+                    missile_attack = CMBTMIS::missile_defense.tachyon_scanner;
+                }
+            }
+            scan.Int("missile_attack", missile_attack);
+            if (scanner >= 0) {
+                scan.Str("scanner", Utf8(TECH::Technology_Applications_Name(scanner, ship.owner < MAX_PLAYERS ? ship.owner : MOX::PLAYER_NUM), 64));
+            }
             scan.Str("attack_label", Utf8(HAROLD::H_Message(0x99), 40));
             scan.Str("defense_label", Utf8(HAROLD::H_Message(0x9A), 40));
             if (ship.officer_idx >= 0) {
