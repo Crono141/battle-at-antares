@@ -3,8 +3,10 @@ extends "side_panel.gd"
 ## screen as a panel that flies out from the right, against the side tabs, with the native galaxy
 ## zoomed out beside it in place of the screen's small map. One of the player's fleets at a time
 ## (the `fleet` query): its ships as pictures in a grid, filtered by SUPPORT / COMBAT (the screen's
-## radio buttons: one or neither), the fleet cycler (◀ ▶, `next_fleet`), and in a strip below the
-## grid the hovered (else first selected) ship's detail (`ship_detail`, the screen's box).
+## radio buttons: one or neither), the fleet cycler (◀ ▶, `next_fleet`; with a filter on, it and the
+## filter itself go only to fleets with such ships, and the panel says when there are none), and in
+## a strip below the grid the hovered (else first shown) ship's detail (`ship_detail`, the screen's
+## box).
 ##
 ## Ships are picked by clicking (ALL picks every one, again none). With ships picked a click on a
 ## star sends them there (`move`, the galaxy previews the route on the hovered star); without, a
@@ -46,6 +48,7 @@ var _all: Button
 var _relocate: Button
 var _scrap: Button
 var _hint: Label
+var _empty: Label # "No support fleets" / "No combat fleets"
 
 
 func _ready() -> void:
@@ -90,6 +93,11 @@ func _ready() -> void:
 	_combat.toggled.connect(func(on: bool): _set_filter("combat" if on else ""))
 	filters.add_child(_combat)
 	# The ships.
+	_empty = Label.new()
+	_empty.theme_type_variation = &"Dim"
+	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty.hide()
+	box.add_child(_empty)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -186,10 +194,18 @@ func show_fleet(result: Dictionary) -> void:
 	fleet = result
 	_cycler_label.text = String(result.title)
 	_cycler_label.tooltip_text = String(result.get("status", ""))
+	_empty.hide()
 	_fill_grid(keep)
 	fleet_marked.emit(int(result.ship))
-	var first: int = keep[0] if not keep.is_empty() else (int(result.ships[0].id) if not (result.ships as Array).is_empty() else -1)
-	_show_detail(first)
+	_show_detail(keep[0] if not keep.is_empty() else _first_shown())
+
+
+## The first ship the grid shows (the filter's), or -1.
+func _first_shown() -> int:
+	for ship: Dictionary in fleet.get("ships", []):
+		if _tiles.has(int(ship.id)):
+			return int(ship.id)
+	return -1
 
 
 ## A click on the galaxy's star: moves the picked ships there, sets a relocation, or shows the
@@ -318,18 +334,45 @@ func _set_filter(kind: String) -> void:
 	_combat.set_pressed_no_signal(kind == "combat")
 	Themes.glow(_support)
 	Themes.glow(_combat)
+	if _empty.visible and not fleet.is_empty():
+		_show(int(fleet.ship)) # back from "No ... fleets": the fleet it was on, under this filter
+		return
 	_fill_grid(selected_ships())
+	_detail_ship = -1
+	_show_detail(_first_shown())
+	# A fleet with none of them: on to the next that has some, as the Fleets screen did.
+	if _tiles.is_empty() and filter != "" and not fleet.is_empty():
+		_cycle(0)
+
+
+## No fleet of the player's has a ship the filter shows.
+func _show_none() -> void:
+	_clear(_grid)
+	_tiles.clear()
+	_show_detail(-1)
+	_empty.text = "No %s fleets" % filter
+	_empty.show()
+	_cycler_label.text = ""
+	_cycler_label.tooltip_text = ""
+	fleet_marked.emit(-1)
+	_all.disabled = true
+	_scrap.disabled = true
 
 
 func _cycle(dir: int) -> void:
 	if fleet.is_empty():
 		return
-	command.emit({"verb": "query", "what": "next_fleet", "fleet": int(fleet.ship), "dir": dir, "_reply_to": "_after_cycle"})
+	command.emit({"verb": "query", "what": "next_fleet", "fleet": int(fleet.ship), "dir": dir, "filter": filter, "_reply_to": "_after_cycle"})
 
 
+## The next fleet the filter shows; with none, the panel says so.
 func _after_cycle(result: Dictionary) -> void:
-	if result.get("ok", false) and int(result.ship) >= 0:
+	if not result.get("ok", false):
+		return
+	if int(result.ship) >= 0:
 		_show(int(result.ship))
+	elif filter != "":
+		_show_none()
 
 
 ## After a move or a scrap: the fleet again (its first ship may have changed: the first of the
