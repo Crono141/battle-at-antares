@@ -3829,8 +3829,7 @@ func _show_scan(index: int) -> void:
 	var arcs: Array = shield.get("arcs", [0, 0, 0, 0])
 	var armor: Dictionary = ship.get("armor", {})
 	var structure: Dictionary = ship.get("structure", {})
-	# Each arc's strength is written round the picture; the row gives their maximum.
-	var shield_detail := ROW.shield_value(int(shield.get("max", 0)), int(scan.get("shield_blocked", 0)), true, int(shield.get("layers", 0)) > 0)
+	var shield_detail := ROW.battle_shield_value(arcs, int(shield.get("max", 0)), int(scan.get("shield_blocked", 0)) if int(shield.get("layers", 0)) > 0 else 0)
 	if not scan.has("shield_blocked"): # a planet: its shield's maximum only
 		shield_detail = "max %d" % int(shield.get("max", 0)) if int(shield.get("max", 0)) > 0 else ""
 	var helps: Dictionary = scan.get("help", {})
@@ -3839,7 +3838,7 @@ func _show_scan(index: int) -> void:
 	_scan_systems.add_child(ROW.make("structure", String(scan.get("structure_name", "")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))]))
 	_scan_systems.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "%+d beam attack" % int(scan.get("attack", 0))), int(helps.get("computer", -1))))
 	if scan.has("drive"):
-		_scan_systems.add_child(_with_help(ROW.make("drive", String(scan.drive), ROW.drive_value(int(scan.get("parsecs", 0)), int(scan.get("speed", 0)))), int(helps.get("drive", -1))))
+		_scan_systems.add_child(_with_help(ROW.make("drive", String(scan.drive), ROW.battle_drive_value(int(ship.get("speed", 0)), int(scan.get("parsecs", 0)))), int(helps.get("drive", -1))))
 	var values := ["%+d beam defense" % int(scan.get("defense", 0)), "%d%% missile evasion" % int(scan.get("evade", 0))]
 	if int(ship.get("marines", 0)) > 0:
 		values.append("Marines %d" % int(ship.get("marines", 0)))

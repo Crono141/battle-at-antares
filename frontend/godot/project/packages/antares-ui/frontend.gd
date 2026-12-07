@@ -3176,7 +3176,7 @@ func _smoke_fleets_panel(shots: String) -> bool:
 	# and effective value (owner 2026-12-06): the structure named, the design panel's values.
 	var texts: Array = panel._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 	var structure_named := texts.any(func(t: String) -> bool: return t == "Standard Structure" or t == "Reinforced Hull")
-	var values := texts.any(func(t: String) -> bool: return t.ends_with("beam attack")) and texts.any(func(t: String) -> bool: return " pc · " in t)
+	var values := texts.any(func(t: String) -> bool: return t.ends_with("beam attack")) and texts.any(func(t: String) -> bool: return " parsecs a turn · " in t)
 	var named := structure_named and values and not texts.any(func(t: String) -> bool: return t in ["DRIVE", "ARMOUR", "COMPUTER", "SHIELD", "STRUCTURE"])
 	print("smoke: fleets detail card: structure named %s, values %s, rows %s" % [structure_named, values, named])
 	if not named:

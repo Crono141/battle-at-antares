@@ -4,6 +4,9 @@ extends RefCounted
 ## drop-down) and its effective value at the right. Kinds: shield, armor, structure, computer, drive.
 
 
+const ARC_LABELS := ["F", "R", "B", "L"]
+
+
 ## `part_font` 0 keeps the theme's size; `scale` sizes the rest (the ship card's smaller look).
 static func make(kind: String, part: Variant, value: String, scale := 1.0, part_font := 0) -> HBoxContainer:
 	var line := HBoxContainer.new()
@@ -71,16 +74,33 @@ static func _draw_glyph(g: Control, kind: String) -> void:
 			g.draw_polyline(PackedVector2Array([c + Vector2(0, -r * 0.5), c + Vector2(r, 0), c + Vector2(0, r * 0.5)]), ink, 1.5, true)
 
 
-## The shield's value: out of battle each arc's strength and what a hit loses to it (the design
-## panel's), in battle the arcs' maximum (each arc is shown on the ship) or down.
-static func shield_value(strength: int, blocked: int, in_battle := false, up := true) -> String:
+## The shield's value out of battle: an arc's strength (each recharges to it every battle turn) and
+## what a hit loses to it (the design panel's).
+static func shield_value(strength: int, blocked: int) -> String:
 	if strength <= 0 and blocked <= 0:
 		return ""
-	if in_battle:
-		return "max %d · blocks %d" % [strength, blocked] if up and blocked > 0 else "down"
 	return "%d · blocks %d" % [strength, blocked]
 
 
-## The drive's value: parsecs a turn and combat speed (the design panel's).
+## The shield's value in battle: each arc by the original's labels (front, right, back, left), their
+## maximum and what a hit loses to it, or down (the generator out, or a nebula without Hard Shields).
+static func battle_shield_value(arcs: Array, strength: int, blocked: int) -> String:
+	if strength <= 0:
+		return ""
+	if blocked <= 0:
+		return "down"
+	var parts := []
+	for a in 4:
+		parts.append("%s %d" % [ARC_LABELS[a], int(arcs[a]) if a < arcs.size() else 0])
+	return "%s of %d · blocks %d" % [" · ".join(parts), strength, blocked]
+
+
+
+## The drive's value out of battle: parsecs a turn in the galaxy and combat speed.
 static func drive_value(parsecs: int, speed: int) -> String:
-	return "%d pc · %d speed" % [parsecs, speed]
+	return "%d parsecs a turn · combat speed %d" % [parsecs, speed]
+
+
+## The drive's value on the battle scan: moves a battle turn and parsecs a turn (in the galaxy).
+static func battle_drive_value(speed: int, parsecs: int) -> String:
+	return "%d moves a turn · %d parsecs a turn" % [speed, parsecs]
