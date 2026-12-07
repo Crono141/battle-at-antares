@@ -65,4 +65,72 @@ static func draw_star(canvas: CanvasItem, center: Vector2, radius: float, alpha 
 
 
 func _draw() -> void:
+	if name == &"InTransit":
+		_draw_transit()
+		return
 	draw_star(self, size * 0.5, minf(size.x, size.y) * 0.5, 1.0, level, get_theme_default_font(), hollow)
+
+
+# ---- Leader portraits: the level star in the corner; a leader on the way in black and white,
+# with "IN TRANSIT" and the turns left in red across the picture between two lines (the original
+# prints the turns there, OFFICER::Print_ETA_On_Officer_Picture).
+
+const TRANSIT_RED := Color(0.95, 0.2, 0.15)
+const GREY_SHADER := """shader_type canvas_item;
+void fragment() {
+	float g = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
+	COLOR = vec4(vec3(g * 0.85), COLOR.a);
+}
+"""
+static var _grey: ShaderMaterial
+
+
+## Marks `portrait` (a control showing a leader's picture) from `card` (a leader card: `level`,
+## `arriving`): the level star `star_size` across in its corner (0: none), or, while the leader is
+## on the way, grey with the banner (`banner` false, for small pictures: grey with a hollow star
+## instead). Called again, it replaces the marks it made; an empty card clears them.
+static func decorate_portrait(portrait: CanvasItem, card: Dictionary, star_size := 18.0, banner := true) -> void:
+	for child in portrait.get_children():
+		if child.name in [&"LeaderStar", &"InTransit"]:
+			portrait.remove_child(child)
+			child.queue_free()
+	var arriving := int(card.get("arriving", 0))
+	if card.is_empty():
+		portrait.material = null
+		return
+	if arriving > 0:
+		if _grey == null:
+			var shader := Shader.new()
+			shader.code = GREY_SHADER
+			_grey = ShaderMaterial.new()
+			_grey.shader = shader
+		portrait.material = _grey
+		if banner and portrait is Control:
+			var mark: Control = load("res://packages/antares-ui/views/leader_star.gd").new()
+			mark.name = "InTransit"
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mark.set_meta("turns", arriving)
+			mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			portrait.add_child(mark)
+		elif portrait is Control and star_size > 0.0:
+			add_to(portrait, star_size, 1.0, -1, true)
+		return
+	portrait.material = null
+	if portrait is Control and star_size > 0.0:
+		add_to(portrait, star_size, 1.0, int(card.get("level", 0)))
+
+
+func _draw_transit() -> void:
+	var font := get_theme_default_font()
+	var turns := int(get_meta("turns", 0))
+	var lines: Array[String] = ["IN TRANSIT", "%d TURN%s" % [turns, "" if turns == 1 else "S"]]
+	var font_size := clampi(int(size.x / 6.0), 8, 16)
+	var line_h := font.get_height(font_size)
+	var band := Rect2(0.0, size.y * 0.62 - line_h, size.x, line_h * 2.0 + 4.0)
+	draw_rect(band, Color(0, 0, 0, 0.55))
+	draw_line(band.position, Vector2(band.end.x, band.position.y), TRANSIT_RED, 1.0)
+	draw_line(Vector2(band.position.x, band.end.y), band.end, TRANSIT_RED, 1.0)
+	for n in lines.size():
+		var y := band.position.y + 2.0 + line_h * n + font.get_ascent(font_size)
+		draw_string_outline(font, Vector2(0.0, y), lines[n], HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, 3, Color.BLACK)
+		draw_string(font, Vector2(0.0, y), lines[n], HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, TRANSIT_RED)

@@ -282,6 +282,7 @@ func _leader_card(leader: Dictionary) -> Control:
 	if art:
 		portrait.bind(art)
 		portrait.show_sprite("OFFICER.LBX", int(leader.get("portrait", -1)))
+	preload("leader_star.gd").decorate_portrait(portrait, leader, 22.0)
 	row.add_child(portrait)
 	var names := VBoxContainer.new()
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
