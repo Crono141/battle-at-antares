@@ -30,6 +30,7 @@ const WHEEL_NOTCH_ZOOM := 1.12
 ## as the galaxy map's `PAN_NOTCH_DELTA`.
 const PAN_NOTCH_DELTA := 25.0
 const SHIELD_SHADER := preload("combat_shield.gdshader")
+const LEADER_STAR := preload("leader_star.gd")
 const BeamDraw := preload("beam_draw.gd")
 const Themes := preload("../themes.gd")
 const BeamVolley := preload("beam_volley.gd")
@@ -1239,6 +1240,20 @@ func _draw_marks() -> void:
 			continue
 		if _always_health or _alt_held or index == _hover_ship:
 			_draw_crescent(_ships[index].shown, _radius(index) + 9.0 * maxf(1.0, 1.2 / _zoom), _view_ship(ship), width)
+	# A leader aboard (any side, as the scan names them): the galaxy's leader star with the level
+	# inside, on the hull's top-left corner, its screen size kept; faded as the ship is. Hollow while
+	# the leader is still on the way.
+	for index in _ships.keys():
+		var ship := _ship(index)
+		if not _alive(ship) or not ship.has("officer_level"):
+			continue
+		var alpha: float = (_ships[index].sprite as CanvasItem).self_modulate.a
+		if alpha <= 0.01:
+			continue
+		var half := _hull_half(index) * 0.8
+		_marks.draw_set_transform((_ships[index].shown as Vector2) - Vector2(half, half), 0.0, Vector2(width, width))
+		LEADER_STAR.draw_star(_marks, Vector2.ZERO, 10.0, alpha, int(ship.officer_level), get_theme_default_font(), bool(ship.get("officer_coming", false)))
+		_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Previews: a move to the hovered square, or fire at the hovered enemy (its channel is drawn
 	# below, with the stacks', once their lanes are known).
 	var fire := {}
@@ -1405,6 +1420,23 @@ func _radius(index: int) -> float:
 	var e: Dictionary = _ships.get(index, {})
 	var s: Vector2 = e.get("size", Vector2(40, 40))
 	return maxf(s.x, s.y) * 0.5
+
+
+## Half the hull's drawn size in world units: the frame without its flames, its empty margin and the
+## shield's room (measured once per ship); the frame's half until the art arrives.
+func _hull_half(index: int) -> float:
+	var e: Dictionary = _ships.get(index, {})
+	if e.has("hull_half"):
+		return float(e.hull_half)
+	var s: Dictionary = art.sprite(String(e.get("lbx", "")), int(e.get("entry", -1))) if not e.is_empty() else {}
+	if s.is_empty() or (s.frames as Array).is_empty():
+		return _radius(index)
+	var image: Image = (s.frames[0] as Texture2D).get_image()
+	if image == null:
+		return _radius(index)
+	var used := image.get_used_rect()
+	e["hull_half"] = maxf(used.size.x, used.size.y) * 0.5 / float(s.scale)
+	return float(e.hull_half)
 
 
 ## A ship's body for the aim channels: a square a little inside its picture.
@@ -3433,6 +3465,10 @@ func _chip(index: int, acting: bool) -> Control:
 		# order changes; owner 2026-11-22: chips came up empty).
 		_chip_waiting.append([rect, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1))])
 	pic.add_child(rect)
+	if ship.has("officer_level"):
+		var coming := bool(ship.get("officer_coming", false))
+		pic.tooltip_text += ("\nLeader on the way, level %d" if coming else "\nLeader aboard, level %d") % (int(ship.officer_level) + 1)
+		LEADER_STAR.add_to(rect, 16.0, 0.0, int(ship.officer_level), coming)
 	box.add_child(pic)
 	var side := ColorRect.new()
 	side.color = _color(ship)

@@ -6,6 +6,7 @@ extends Node2D
 ## fleet whose panel is open is framed, with the route preview to the hovered star (WP3.3c: green
 ## when the ships can go, red when something blocks them, as MAINSCR::Draw_ETA_Destination_Line).
 
+const LEADER_STAR := preload("../views/leader_star.gd")
 const OWN_LINE := Color(0.35, 0.95, 0.35, 0.9)
 const ENEMY_LINE := Color(1.0, 0.3, 0.25, 0.9)
 ## Icon widths at the legacy zoom levels, closest first (BUFFER0.LBX), by kind.
@@ -88,7 +89,7 @@ func _draw() -> void:
 
 ## An empire's fleet as its lead ship's picture (SHIPS.LBX, the `fleets` query's `picture`), fitted
 ## into the icon's rectangle, with its ship count on a badge in the owner's colour and a star when
-## one of the player's leaders is aboard. False for fleets without a picture (monsters, Antarans);
+## one of the player's leaders is aboard (hollow while they are all still on the way). False for fleets without a picture (monsters, Antarans);
 ## while the picture loads, nothing is drawn.
 func _draw_lead_ship(fleet: Dictionary, rect: Rect2, alpha: float, px: float, font: Font, eta_size: int) -> bool:
 	var entry := int(fleet.get("picture", -1))
@@ -121,9 +122,9 @@ func _draw_lead_ship(fleet: Dictionary, rect: Rect2, alpha: float, px: float, fo
 	_draw_pill(badge.grow(-2.0), Color(0.04, 0.05, 0.08, 0.9 * shown))
 	draw_string(font, Vector2(badge.position.x, badge.position.y + (h + font.get_ascent(badge_font) - font.get_descent(badge_font)) * 0.5),
 		text, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, badge_font, Color(1, 1, 1, shown))
-	if fleet.get("leader", false):
+	if fleet.get("leader", false) or fleet.get("leader_coming", false):
 		draw_set_transform(rect.position, 0.0, Vector2(px, px))
-		_draw_star(Vector2(0.0, 0.0), h * 0.55, shown)
+		LEADER_STAR.draw_star(self, Vector2(0.0, 0.0), h * 0.55, shown, -1, null, not fleet.get("leader", false))
 	draw_set_transform(Vector2.ZERO)
 	return true
 
@@ -134,18 +135,6 @@ func _draw_pill(rect: Rect2, colour: Color) -> void:
 	draw_circle(rect.position + Vector2(r, r), r, colour, true, -1.0, true)
 	draw_circle(rect.end - Vector2(r, r), r, colour, true, -1.0, true)
 	draw_rect(Rect2(rect.position + Vector2(r, 0.0), Vector2(maxf(rect.size.x - 2.0 * r, 0.0), rect.size.y)), colour)
-
-
-## The leader-aboard star, five points around `center`.
-func _draw_star(center: Vector2, radius: float, alpha: float) -> void:
-	var points := PackedVector2Array()
-	for k in 10:
-		var r := radius if k % 2 == 0 else radius * 0.45
-		var angle := -PI * 0.5 + k * PI / 5.0
-		points.append(center + Vector2(cos(angle), sin(angle)) * r)
-	draw_colored_polygon(points, Color(1.0, 0.84, 0.3, alpha))
-	points.append(points[0])
-	draw_polyline(points, Color(0.25, 0.16, 0.0, alpha), 1.0, true)
 
 
 ## The icon's rectangle in world units, for picking (galaxy.gd).

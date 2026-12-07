@@ -434,6 +434,11 @@ namespace antares::commands::internal {
                 }
                 item.Bool("orderable", mine && HACCESS::Player_Can_Order_Ship(MOX::PLAYER_NUM, &MOX::ship[id]));
                 item.Int("officer", mine ? item_ship.officer_index : -1);
+                if (mine && item_ship.officer_index >= 0 && item_ship.officer_index < MAX_LEADERS) {
+                    item.Int("officer_level", Leader_Level(item_ship.officer_index));
+                    item.Str("officer_name", Utf8(OFFICER::Leader_Name(item_ship.officer_index, 0), 80));
+                    item.Int("officer_eta", MOX::leaders[item_ship.officer_index].eta > 0 ? MOX::leaders[item_ship.officer_index].eta : 0);
+                }
             }
 
             // The context buttons (FLEETPOP::Set_Added_Button_Stuff), by the stack (D25 argument form).
@@ -943,7 +948,7 @@ namespace antares::commands::internal {
         table->push_back({"engage", e_kind::command, galaxy, 0, "fleet: ship id", Engage});
         table->push_back({"attack_antares", e_kind::command, galaxy, 0, "ships: [ship id]", Attack_Antares});
         table->push_back({"merge_relocations", e_kind::command, galaxy, 0, "star: star id (optional)", Merge_Relocations});
-        table->push_back({"fleet", e_kind::query, ANY_SCREEN, 1, "ship: ship id", Query_Fleet});
+        table->push_back({"fleet", e_kind::query, ANY_SCREEN, 2, "ship: ship id", Query_Fleet});
         table->push_back({"move_preview", e_kind::query, ANY_SCREEN, 1, "ships: [ship id], star: star id", Query_Move_Preview});
         table->push_back({"next_fleet", e_kind::query, ANY_SCREEN, 1, "fleet: ship id, dir: 0 or 1", Query_Next_Fleet});
     }
