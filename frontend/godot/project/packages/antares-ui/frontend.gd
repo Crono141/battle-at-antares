@@ -1571,9 +1571,13 @@ func _open_todo() -> void:
 	_todo_shown_stardate = _todo_turn_of(_todo)
 	if not todo.item_chosen.is_connected(_on_todo_item):
 		todo.item_chosen.connect(_on_todo_item)
+		# The list stays open into the next turn and shows its list; with nothing in that one it
+		# closes. A turn that does not end gives the button back.
 		todo.end_turn_requested.connect(func():
-			todo.close()
-			_send({"verb": "end_turn"}))
+			todo.ending_turn()
+			_send({"verb": "end_turn"}, func(result: Dictionary):
+				if not result.get("ok", false) and todo.visible:
+					todo.show_todo(_todo)))
 	_todo_seen = _todo_total()
 	_todo_pending = false
 	_bring_up(todo)
