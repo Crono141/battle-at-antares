@@ -14,8 +14,8 @@ If you enjoy Battle at Antares, you can support it on [Ko-fi](https://ko-fi.com/
 - **Online, LAN and hotseat games in the new interface:** hosting, joining, the race pick (custom
   races too), loading a saved network game and picking your empire, all as native screens.
 - **The next-turn wait** shows every player with their status (turn ended, in combat, in a
-  meeting...) and a chat on the side. While you wait there are pastimes: **Iso Snake**, and
-  **Battle to Orion**, a shoot-'em-up, also on the title screen under **PASTIMES**.
+  meeting...) and a chat on the side. While you wait there's a pastime, **Iso Snake**, also on
+  the title screen under **PASTIMES**.
 - **Chat** between turns and during the turn, in conversations with one player or several.
 - **Battles between players** in the new battle view, and **meetings with another player** in the
   native diplomacy room, with its music and a chat.
