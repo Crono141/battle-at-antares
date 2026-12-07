@@ -63,6 +63,14 @@ var _end_turn: Button
 
 ## END TURN on the title's row, at its right: disabled while choices hold the turn (owner,
 ## 2026-11-21); in the same place however long the list (owner 2026-11-23).
+## END TURN pressed: held until the next turn's list arrives (show_todo), so it is not sent twice.
+func ending_turn() -> void:
+	if _end_turn != null:
+		_end_turn.disabled = true
+		_end_turn.text = "ENDING TURN…"
+		_end_turn.tooltip_text = ""
+
+
 func _show_end_turn(open: int) -> void:
 	if _end_turn == null:
 		var title: Label = $Fit/Box/Title
