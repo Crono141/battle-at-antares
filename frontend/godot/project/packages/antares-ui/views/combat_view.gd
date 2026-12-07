@@ -217,6 +217,7 @@ var _card_box: VBoxContainer
 var _card_held := -1 # Command Console: the ship its hover area last showed
 var _card_body: Label
 var _card_bars: Control
+var _card_rows: VBoxContainer # the ship's shield, armor and structure (system_row.gd)
 var _card_fire: Label
 var _toast: Label
 
@@ -2495,6 +2496,9 @@ func _build_hud() -> void:
 	cv.add_child(_card_title)
 	_card_bars = _bars_control(Vector2(230, 8))
 	cv.add_child(_card_bars)
+	_card_rows = VBoxContainer.new()
+	_card_rows.add_theme_constant_override("separation", 0)
+	cv.add_child(_card_rows)
 	_card_body = _label("", 12)
 	_card_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_card_body.custom_minimum_size = Vector2(230, 0)
@@ -3498,19 +3502,27 @@ func _place_card() -> void:
 	var armor: Dictionary = ship.get("armor", {})
 	var structure: Dictionary = ship.get("structure", {})
 	var systems: Dictionary = ship.get("systems", {})
-	var lines := []
+	var scan: Dictionary = ship.get("scan", {})
+	_clear_rows(_card_rows)
+	_card_rows.visible = true
+	# The shield's four arcs (front, right, rear, left) of their maximum: what a fight turns on.
+	var shield_value := "down"
 	if int(shield.get("layers", 0)) > 0:
-		lines.append("Shields %d / %d / %d / %d  of %d  (front, right, rear, left)" % [int(arcs[0]), int(arcs[1]), int(arcs[2]), int(arcs[3]), int(shield.get("max", 0))])
-	else:
-		lines.append("Shields   down")
-	lines.append("Armor %d / %d   Structure %d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0)), int(structure.get("now", 0)), int(structure.get("max", 0))])
+		shield_value = "%d · %d · %d · %d of %d" % [int(arcs[0]), int(arcs[1]), int(arcs[2]), int(arcs[3]), int(shield.get("max", 0))]
+		if int(scan.get("shield_blocked", 0)) > 0:
+			shield_value += " · blocks %d" % int(scan.shield_blocked)
+	_card_rows.add_child(ROW.make("shield", String(scan.get("shield", "Shield")), shield_value, 0.85, 12))
+	_card_rows.add_child(ROW.make("armor", String(scan.get("armor", "Armor")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))], 0.85, 12))
+	_card_rows.add_child(ROW.make("structure", String(scan.get("structure_name", "Structure")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))], 0.85, 12))
+	var lines := []
 	var sys_max := maxf(float(systems.get("max", 0)), 1.0)
-	lines.append("Systems %d%%" % int(round(100.0 * float(systems.get("now", 0)) / sys_max)))
-	var colony: Dictionary = ship.get("scan", {}).get("colony", {})
+	var status := "Systems %d%%" % int(round(100.0 * float(systems.get("now", 0)) / sys_max))
+	if _mine(ship):
+		status += "   ·   %d moves" % int(ship.get("moves", 0))
+	lines.append(status)
+	var colony: Dictionary = scan.get("colony", {})
 	if not colony.is_empty():
 		lines.append_array(_colony_lines(colony))
-	if _mine(ship):
-		lines.append("%d moves" % int(ship.get("moves", 0)))
 	_card_body.text = "\n".join(lines)
 	_card_fire.text = ""
 	if _turn_shown() and not _mine(ship) and shown == _hover_ship:
@@ -3565,6 +3577,7 @@ func _show_missile_card(stack: Dictionary, console: bool) -> void:
 	_card_title.text = "%d %s" % [count, weapon] + ("" if mine else "   ·   " + _side_name(owner))
 	_card_title.add_theme_color_override("font_color", AMBER if mine else Color(FIRE).lightened(0.25))
 	_card_bars.visible = false
+	_card_rows.visible = false
 	var target := int(stack.get("target", -1))
 	var target_name := ""
 	if bool(stack.get("target_missile", false)):
@@ -5058,6 +5071,7 @@ var _bridge_picture: TextureRect
 var _bridge_arcs: Control
 var _bridge_bars: Control
 var _bridge_values: Label
+var _bridge_rows: VBoxContainer # the acting ship's systems (system_row.gd), as the scan lists them
 var _bridge_scroll: ScrollContainer
 var _bridge_weapons: VBoxContainer
 var _bridge_systems: Label
@@ -5146,6 +5160,9 @@ func _build_bridge() -> void:
 	_bridge_picture.add_child(_bridge_arcs)
 	_bridge_bars = _bars_control(Vector2(BRIDGE_WIDTH, 10))
 	v.add_child(_bridge_bars)
+	_bridge_rows = VBoxContainer.new()
+	_bridge_rows.add_theme_constant_override("separation", 0)
+	v.add_child(_bridge_rows)
 	_bridge_values = _label("", 12)
 	v.add_child(_bridge_values)
 	var weapons_head := _label("WEAPONS")
@@ -5269,9 +5286,17 @@ func _refresh_bridge() -> void:
 	_set_bars(_bridge_bars, _view_ship(acting))
 	var armor: Dictionary = acting.get("armor", {})
 	var structure: Dictionary = acting.get("structure", {})
-	_bridge_values.text = "Armor %d / %d    Structure %d / %d\n%d moves%s" % [int(armor.get("now", 0)), int(armor.get("max", 0)),
-		int(structure.get("now", 0)), int(structure.get("max", 0)), int(acting.get("moves", 0)),
-		("    ·    marines %d" % int(acting.get("marines", 0))) if int(acting.get("marines", 0)) > 0 else ""]
+	var shield: Dictionary = acting.get("shield", {})
+	var helps: Dictionary = scan.get("help", {})
+	_clear_rows(_bridge_rows)
+	_bridge_rows.add_child(_with_help(ROW.make("shield", String(scan.get("shield", "")),
+		ROW.shield_value(int(shield.get("max", 0)), int(scan.get("shield_blocked", 0)), true, int(shield.get("layers", 0)) > 0), 0.85, 12), int(helps.get("shield", -1))))
+	_bridge_rows.add_child(_with_help(ROW.make("armor", String(scan.get("armor", "")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))], 0.85, 12), int(helps.get("armor", -1))))
+	_bridge_rows.add_child(ROW.make("structure", String(scan.get("structure_name", "")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))], 0.85, 12))
+	_bridge_rows.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "%+d beam attack" % int(scan.get("attack", 0)), 0.85, 12), int(helps.get("computer", -1))))
+	_bridge_rows.add_child(_with_help(ROW.make("drive", String(scan.get("drive", "")), "%d moves left" % int(acting.get("moves", 0)), 0.85, 12), int(helps.get("drive", -1))))
+	_bridge_values.text = "Marines %d" % int(acting.get("marines", 0))
+	_bridge_values.visible = int(acting.get("marines", 0)) > 0
 	for child in _bridge_weapons.get_children():
 		_bridge_weapons.remove_child(child)
 		child.queue_free()
@@ -5305,15 +5330,18 @@ func _refresh_bridge() -> void:
 			if b != null and b.button_index == MOUSE_BUTTON_LEFT:
 				accept_event())
 		_bridge_weapons.add_child(row)
-	var sys := []
-	for key: Array in [["computer", "Computer"], ["drive", "Drive"], ["shield", "Shield"]]:
-		if scan.has(key[0]) and String(scan[key[0]]) != "":
-			sys.append("%s: %s" % [key[1], String(scan[key[0]])])
+	var sys := [] # the specials (the systems are the rows above)
 	var specials: Array = (scan.get("specials", []) as Array).map(func(s: Dictionary) -> String:
 		return String(s.get("name", "")) + (" (damaged)" if bool(s.get("damaged", false)) else ""))
 	if not specials.is_empty():
 		sys.append(", ".join(specials))
 	_bridge_systems.text = "\n".join(sys)
+
+
+func _clear_rows(box: Container) -> void:
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
 
 
 ## A weapon's status line and whether it reads dim (the strip's chips and the bridge card's rows).
