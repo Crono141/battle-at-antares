@@ -221,6 +221,7 @@ namespace antares::commands::internal {
             armor.Str("name", Utf8(TECHDATA::armor[d.armor_type].name, 40));
             armor.Int("structure", DESIGN::Current_Design_Structural_Points());
             armor.Int("armor", DESIGN::Current_Design_Armor_Absorption());
+            armor.Str("structure_name", Structure_Name(DESIGN::Current_Design_Has_Special_System(&s_work, SPECIAL_REINFORCED_HULL) != 0));
             s_out shield = out.Add_Object("shield");
             shield.Int("shield", d.shield);
             shield.Str("name", d.shield == SHIELD_NO_SHIELD ? Utf8(HAROLD::H_Message(HESTR_036_NO_SHIELD), 40) : Utf8(TECHDATA::shields[d.shield].name, 40));

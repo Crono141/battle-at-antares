@@ -33,6 +33,7 @@ const SHIELD_SHADER := preload("combat_shield.gdshader")
 const BeamDraw := preload("beam_draw.gd")
 const Themes := preload("../themes.gd")
 const BeamVolley := preload("beam_volley.gd")
+const ROW := preload("system_row.gd")
 const PLAYER_COLORS := [
 	Color(0.95, 0.20, 0.20), Color(1.0, 0.90, 0.20), Color(0.25, 0.85, 0.30), Color(0.78, 0.78, 0.82),
 	Color(0.30, 0.50, 1.0), Color(0.62, 0.42, 0.25), Color(0.70, 0.30, 0.90), Color(1.0, 0.55, 0.15)]
@@ -3502,7 +3503,7 @@ func _place_card() -> void:
 		lines.append("Shields %d / %d / %d / %d  of %d  (front, right, rear, left)" % [int(arcs[0]), int(arcs[1]), int(arcs[2]), int(arcs[3]), int(shield.get("max", 0))])
 	else:
 		lines.append("Shields   down")
-	lines.append("Armour %d / %d   Structure %d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0)), int(structure.get("now", 0)), int(structure.get("max", 0))])
+	lines.append("Armor %d / %d   Structure %d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0)), int(structure.get("now", 0)), int(structure.get("max", 0))])
 	var sys_max := maxf(float(systems.get("max", 0)), 1.0)
 	lines.append("Systems %d%%" % int(round(100.0 * float(systems.get("now", 0)) / sys_max)))
 	var colony: Dictionary = ship.get("scan", {}).get("colony", {})
@@ -3681,14 +3682,18 @@ func _build_scan() -> void:
 	v.add_child(head)
 	_scan_title = _label("")
 	_scan_title.theme_type_variation = &"Heading"
-	_scan_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scan_title.clip_text = true
 	head.add_child(_scan_title)
+	# Hull, crew and officer on the name's line (a ship's name is at most 15 characters).
+	_scan_sub = _label("", 0, DIM)
+	_scan_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scan_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_scan_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_scan_sub.clip_text = true
+	_scan_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(_scan_sub)
 	var close := _flat_button("X", "Esc", _hide_scan)
 	close.custom_minimum_size = Vector2(34, 30)
 	head.add_child(close)
-	_scan_sub = _label("", 0, DIM)
-	v.add_child(_scan_sub)
 	# The top: the systems' frame beside the picture's frame (the design panel's).
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
@@ -3760,44 +3765,6 @@ func _draw_scan_arcs(item: Control) -> void:
 		item.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Color(0.6, 1.0, 0.8))
 
 
-## A system's glyph (drawn in the label colour): shield, armor, structure, computer, drive.
-func _glyph(kind: String) -> Control:
-	var g := Control.new()
-	g.custom_minimum_size = Vector2(20, 20)
-	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	g.draw.connect(_draw_glyph.bind(g, kind))
-	return g
-
-
-func _draw_glyph(g: Control, kind: String) -> void:
-	var c := g.size / 2.0
-	var r := minf(g.size.x, g.size.y) * 0.42
-	var ink := g.get_theme_color("font_color", "Label")
-	match kind:
-		"shield": # a shield's outline
-			var pts := PackedVector2Array([c + Vector2(-r, -r * 0.8), c + Vector2(0, -r), c + Vector2(r, -r * 0.8), c + Vector2(r, 0),
-				c + Vector2(0, r), c + Vector2(-r, 0), c + Vector2(-r, -r * 0.8)])
-			g.draw_polyline(pts, ink, 1.5, true)
-		"armor": # stacked plates
-			for k in 3:
-				var y := c.y - r + k * r * 0.75
-				g.draw_rect(Rect2(Vector2(c.x - r, y), Vector2(r * 2.0, r * 0.55)), ink, false, 1.5)
-		"structure": # a girder
-			g.draw_rect(Rect2(c - Vector2(r, r * 0.6), Vector2(r * 2.0, r * 1.2)), ink, false, 1.5)
-			g.draw_line(c + Vector2(-r, -r * 0.6), c + Vector2(0, r * 0.6), ink, 1.5, true)
-			g.draw_line(c + Vector2(0, r * 0.6), c + Vector2(r, -r * 0.6), ink, 1.5, true)
-		"computer": # a chip with pins
-			g.draw_rect(Rect2(c - Vector2(r * 0.6, r * 0.6), Vector2(r * 1.2, r * 1.2)), ink, false, 1.5)
-			for k in [-0.3, 0.3]:
-				for side in [-1.0, 1.0]:
-					g.draw_line(c + Vector2(r * k, side * r * 0.6), c + Vector2(r * k, side * r), ink, 1.5)
-					g.draw_line(c + Vector2(side * r * 0.6, r * k), c + Vector2(side * r, r * k), ink, 1.5)
-		"drive": # an exhaust flame behind a nozzle
-			g.draw_colored_polygon(PackedVector2Array([c + Vector2(-r, -r * 0.5), c + Vector2(0, -r * 0.5), c + Vector2(0, r * 0.5),
-				c + Vector2(-r, r * 0.5)]), Color(ink, 0.25))
-			g.draw_polyline(PackedVector2Array([c + Vector2(0, -r * 0.5), c + Vector2(r, 0), c + Vector2(0, r * 0.5)]), ink, 1.5, true)
-
-
 ## A right click on `control` shows help record `topic` (as the design panel's rows do).
 func _with_help(control: Control, topic: int) -> Control:
 	if topic < 0:
@@ -3810,26 +3777,6 @@ func _with_help(control: Control, topic: int) -> Control:
 			help_requested.emit(topic, control)
 			control.accept_event())
 	return control
-
-
-## One system line, as the design panel's: glyph, small dim title, the part, the detail at the right.
-func _scan_line(kind: String, title: String, value: String, detail: String) -> Control:
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
-	line.custom_minimum_size.y = 24
-	line.add_child(_glyph(kind))
-	var t := _label(title, 11, DIM)
-	t.custom_minimum_size.x = 76
-	line.add_child(t)
-	var v := _label(value)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.clip_text = true
-	v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	line.add_child(v)
-	var d := _label(detail, 12, DIM)
-	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	line.add_child(d)
-	return line
 
 
 ## The weapon slot's arc (combat data) as the arc glyph's (0 forward, 1 forward wide, 2 back wide,
@@ -3868,7 +3815,8 @@ func _show_scan(index: int) -> void:
 	for key in ["hull", "crew", "officer"]:
 		if scan.has(key):
 			sub.append(String(scan[key]))
-	_scan_sub.text = "   ·   ".join(sub)
+	_scan_sub.text = "  ·  ".join(sub)
+	_scan_sub.tooltip_text = _scan_sub.text
 	var sprite_info: Dictionary = ship.get("sprite", {})
 	_scan_picture.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
 	_set_bars(_scan_bars, ship)
@@ -3881,15 +3829,18 @@ func _show_scan(index: int) -> void:
 	var arcs: Array = shield.get("arcs", [0, 0, 0, 0])
 	var armor: Dictionary = ship.get("armor", {})
 	var structure: Dictionary = ship.get("structure", {})
-	var shield_detail := "none" if int(shield.get("max", 0)) <= 0 else "max %d" % int(shield.get("max", 0)) # each arc's on the picture
+	# Each arc's strength is written round the picture; the row gives their maximum.
+	var shield_detail := ROW.shield_value(int(shield.get("max", 0)), int(scan.get("shield_blocked", 0)), true, int(shield.get("layers", 0)) > 0)
+	if not scan.has("shield_blocked"): # a planet: its shield's maximum only
+		shield_detail = "max %d" % int(shield.get("max", 0)) if int(shield.get("max", 0)) > 0 else ""
 	var helps: Dictionary = scan.get("help", {})
-	_scan_systems.add_child(_with_help(_scan_line("shield", "SHIELD", String(scan.get("shield", "")), shield_detail), int(helps.get("shield", -1))))
-	_scan_systems.add_child(_with_help(_scan_line("armor", "ARMOUR", String(scan.get("armor", "")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))]), int(helps.get("armor", -1))))
-	_scan_systems.add_child(_scan_line("structure", "STRUCTURE", "", "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))]))
-	_scan_systems.add_child(_with_help(_scan_line("computer", "COMPUTER", String(scan.get("computer", "")), "%s %d" % [String(scan.get("attack_label", "Beam OCV")), int(scan.get("attack", 0))]), int(helps.get("computer", -1))))
+	_scan_systems.add_child(_with_help(ROW.make("shield", String(scan.get("shield", "")), shield_detail), int(helps.get("shield", -1))))
+	_scan_systems.add_child(_with_help(ROW.make("armor", String(scan.get("armor", "")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))]), int(helps.get("armor", -1))))
+	_scan_systems.add_child(ROW.make("structure", String(scan.get("structure_name", "")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))]))
+	_scan_systems.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "%+d beam attack" % int(scan.get("attack", 0))), int(helps.get("computer", -1))))
 	if scan.has("drive"):
-		_scan_systems.add_child(_with_help(_scan_line("drive", "DRIVE", String(scan.drive), "speed %d" % int(scan.get("speed", 0))), int(helps.get("drive", -1))))
-	var values := ["%s %d" % [String(scan.get("defense_label", "Beam DCV")), int(scan.get("defense", 0))], "Missile evasion %d" % int(scan.get("evade", 0))]
+		_scan_systems.add_child(_with_help(ROW.make("drive", String(scan.drive), ROW.drive_value(int(scan.get("parsecs", 0)), int(scan.get("speed", 0)))), int(helps.get("drive", -1))))
+	var values := ["%+d beam defense" % int(scan.get("defense", 0)), "%d%% missile evasion" % int(scan.get("evade", 0))]
 	if int(ship.get("marines", 0)) > 0:
 		values.append("Marines %d" % int(ship.get("marines", 0)))
 	_scan_values.text = "      ".join(values)
@@ -5319,7 +5270,7 @@ func _refresh_bridge() -> void:
 	_set_bars(_bridge_bars, _view_ship(acting))
 	var armor: Dictionary = acting.get("armor", {})
 	var structure: Dictionary = acting.get("structure", {})
-	_bridge_values.text = "Armour %d / %d    Structure %d / %d\n%d moves%s" % [int(armor.get("now", 0)), int(armor.get("max", 0)),
+	_bridge_values.text = "Armor %d / %d    Structure %d / %d\n%d moves%s" % [int(armor.get("now", 0)), int(armor.get("max", 0)),
 		int(structure.get("now", 0)), int(structure.get("max", 0)), int(acting.get("moves", 0)),
 		("    ·    marines %d" % int(acting.get("marines", 0))) if int(acting.get("marines", 0)) > 0 else ""]
 	for child in _bridge_weapons.get_children():
@@ -5801,7 +5752,7 @@ func _refresh_console() -> void:
 	var lines := []
 	var armor: Dictionary = acting.get("armor", {})
 	var structure: Dictionary = acting.get("structure", {})
-	lines.append("Armour %d / %d   Structure %d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0)), int(structure.get("now", 0)), int(structure.get("max", 0))])
+	lines.append("Armor %d / %d   Structure %d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0)), int(structure.get("now", 0)), int(structure.get("max", 0))])
 	lines.append("%d moves%s" % [int(acting.get("moves", 0)), ("   ·   marines %d" % int(acting.get("marines", 0))) if int(acting.get("marines", 0)) > 0 else ""])
 	for key: Array in [["computer", "Computer"], ["drive", "Drive"], ["shield", "Shield"]]:
 		if scan.has(key[0]) and String(scan[key[0]]) != "":

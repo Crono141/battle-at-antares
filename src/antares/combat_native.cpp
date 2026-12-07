@@ -305,6 +305,14 @@ namespace antares::combat {
                 scan.Str("drive", Utf8(TECHDATA::drives[ship.ftl_type].name, 40));
                 scan.Int("speed", ship.combat_speed_base);
                 scan.Str("crew", Utf8(CMBTDRW1::Crew_Quality_String(ship.crew_quality), 60));
+                scan.Int("parsecs", TECHDATA::drives[ship.ftl_type].warp_speed);
+                scan.Str("structure_name", commands::internal::Structure_Name(
+                    struct_::Test_Bit_Field(const_cast<uint8_t*>(ship.special_device_flags), SPECIAL_REINFORCED_HULL) != 0));
+                // What a hit loses to the shield now (CMBTFIRE's rule): nothing with the generator
+                // out, or in a nebula without Hard Shields.
+                const bool hard = COMBINIT::Does_Combat_Ship_Have_Special(i, SPECIAL_HARD_SHIELDS) != 0;
+                const bool up = ship.shield_type > 0 && ship.shield_current_hits > 0 && (MOX::in_nebula_flag == 0 || hard);
+                scan.Int("shield_blocked", up ? commands::internal::Ship_Shield_Blocked(ship.shield_type, hard) : 0);
             }
             scan.Str("shield", Utf8(TECHDATA::shields[ship.shield_type].name, 40));
             scan.Str("computer", Utf8(TECHDATA::computers[ship.computer_type].name, 40));
