@@ -142,7 +142,7 @@ func _ship_row(ship: Dictionary) -> Control:
 	var picture: TextureRect = preload("sprite_rect.gd").new()
 	picture.custom_minimum_size = Vector2(64, 56)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.set("whole_frame", true) # each hull at the game's scale, as the fleet box draws them
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if art:
 		picture.bind(art)
