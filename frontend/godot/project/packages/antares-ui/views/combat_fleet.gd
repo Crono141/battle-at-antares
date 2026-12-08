@@ -194,7 +194,11 @@ func _ship_row(ship: Dictionary) -> Control:
 		if art:
 			face.bind(art)
 			face.show_sprite("OFFICER.LBX", int(officer.get("portrait", -1)))
-		preload("leader_star.gd").decorate_portrait(face, officer, 13.0, false)
+		# The level star goes on the ship's picture, as the Fleets panel's tiles carry it; the
+		# portrait is only greyed while the leader is on the way.
+		preload("leader_star.gd").decorate_portrait(face, officer, 0.0, false)
+		var arriving := int(officer.get("arriving", 0)) > 0
+		preload("leader_star.gd").add_to(picture, 18.0, 2.0, -1 if arriving else int(officer.get("level", 0)), arriving)
 		frame.add_child(face)
 		row.add_child(frame)
 		line.offset_right = -46 # the bars stop short of it
