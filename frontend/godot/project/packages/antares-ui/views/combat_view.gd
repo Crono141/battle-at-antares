@@ -5334,13 +5334,18 @@ func _stats_table(ship: Dictionary, font: int) -> Control:
 	cell.call("Attack", DIM)
 	cell.call("Defense", DIM)
 	cell.call("Beam", DIM)
-	cell.call("%+d" % int(scan.get("attack", 0)), TEXT, "Added to a beam weapon's chance to hit (its computer, crew and officer)")
-	cell.call("%+d" % int(scan.get("defense", 0)), TEXT, "Taken off a beam's chance to hit it")
+	# Each value's parts when the battle gives them (Electronic Computer +25, Veteran Crew +15, ...).
+	var parts: Array = scan.get("bonus_parts", [])
+	var bonus := func(stat: String, fallback: String) -> String:
+		var listed := ROW.bonus_tip(parts, stat)
+		return listed if listed != "" else fallback
+	cell.call("%+d" % int(scan.get("attack", 0)), TEXT, bonus.call("attack", "Added to a beam weapon's chance to hit (its computer, crew and officer)"))
+	cell.call("%+d" % int(scan.get("defense", 0)), TEXT, bonus.call("defense", "Taken off a beam's chance to hit it"))
 	cell.call("Missile", DIM)
 	var scanner := String(scan.get("scanner", ""))
 	cell.call("%+d" % int(scan.get("missile_attack", 0)), TEXT,
 		("%s: its missiles take %d off a target's evasion" % [scanner, int(scan.get("missile_attack", 0))]) if scanner != "" else "No scanner: its missiles face a target's full evasion")
-	cell.call("%d%% evasion" % int(scan.get("evade", 0)), TEXT, "The chance a missile misses it, less the firing side's scanner")
+	cell.call("%d%% evasion" % int(scan.get("evade", 0)), TEXT, bonus.call("evasion", "The chance a missile misses it, less the firing side's scanner"))
 	var marines := int(ship.get("marines", -1))
 	if marines >= 0 and scan.has("marines_max"):
 		cell.call("Marines", DIM)

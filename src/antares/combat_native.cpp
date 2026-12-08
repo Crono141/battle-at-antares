@@ -28,6 +28,82 @@ namespace antares::combat {
     using commands::s_out;
 
     namespace {
+        // Where a battle ship's beam attack, beam defense and missile evasion come from, as
+        // CMBTFIR2's Offensive_Combat_Bonus and Defensive_Combat_Bonus add them up now:
+        // {stat, name, value} in `bonus_parts`. Left out when the parts don't give the values the
+        // battle holds (they are refreshed as the ship moves).
+        void Battle_Bonus_Parts(int16_t i, s_out scan) {
+            const s_combat_data& ship = MOX::combat_data[i];
+            struct s_part {
+                const char* stat;
+                std::string name;
+                int16_t value;
+                bool always = false; // shown at 0 too (the computer, the speed)
+            };
+            std::vector<s_part> parts;
+            const int8_t owner = ship.owner;
+            const std::string crew = commands::internal::Utf8(CMBTDRW1::Crew_Quality_String(ship.crew_quality), 60);
+            const std::string race = owner >= 0 && owner < MAX_PLAYERS ?
+                commands::internal::Utf8(MOX::player[owner].race_name, sizeof(MOX::player[owner].race_name)) + " race" : std::string("Race");
+
+            const int16_t computer = CMBTFIR2::Computer_Bonus(i);
+            parts.push_back({"attack", ship.computer_current_hits < 1 ? std::string("Computer (destroyed)") :
+                commands::internal::Utf8(TECHDATA::computers[ship.computer_type].name, 40), computer, true});
+            parts.push_back({"attack", crew, CMBTFIR2::Crew_Attack_Bonus(i)});
+            parts.push_back({"attack", "Specials", CMBTFIR2::Ship_Specials_Offensive_Bonus(i)});
+            parts.push_back({"attack", "Fleet (officers, specials)", CMBTFIR2::Fleet_Offensive_Bonus(owner)});
+            if (owner < MAX_PLAYERS) {
+                parts.push_back({"attack", race, (int16_t)MOX::player[owner].traits[TRAIT_SHIP_ATTACK]});
+            }
+
+            for (int16_t target_type = 0; target_type < 2; ++target_type) {
+                const char* stat = target_type == 0 ? "defense" : "evasion";
+                int16_t crew_bonus = CMBTFIR2::Crew_Defense_Bonus(i);
+                if (target_type == 0) {
+                    const int16_t speed = ship.current_speed;
+                    parts.push_back({stat, speed == 0 ? std::string("Not moving") : "Speed " + std::to_string(speed) + " x 5",
+                        (int16_t)(speed == 0 ? -20 : speed * 5), true});
+                } else {
+                    crew_bonus /= 2;
+                }
+                parts.push_back({stat, crew, crew_bonus});
+                int16_t specials_base = 0;
+                int16_t fleet_base = 0;
+                int16_t specials = CMBTFIR2::Ship_Specials_Defensive_Bonus(i, target_type, &specials_base);
+                int16_t fleet = CMBTFIR2::Fleet_Defensive_Bonus(owner, target_type, &fleet_base);
+                if (fleet_base > specials_base) {
+                    specials -= specials_base;
+                } else {
+                    fleet -= fleet_base;
+                }
+                parts.push_back({stat, "Specials", specials});
+                parts.push_back({stat, "Fleet (officers, specials)", fleet});
+                if ((ship.ship_idx != -1 || CMBTFIR2::satellite_racial_defense_bonus) && owner < MAX_PLAYERS) {
+                    parts.push_back({stat, race, (int16_t)MOX::player[owner].traits[TRAIT_SHIP_DEFENSE]});
+                }
+            }
+
+            int attack = 0, defense = 0, evasion = 0;
+            for (const s_part& part : parts) {
+                (part.stat[0] == 'a' ? attack : part.stat[0] == 'd' ? defense : evasion) += part.value;
+            }
+            if (attack != ship.tac_val_attack || defense != ship.tac_val_defense || evasion != ship.tac_val_evade) {
+                return;
+            }
+            s_out list = scan.Add_List("bonus_parts");
+            for (const s_part& part : parts) {
+                if (part.value == 0 && !part.always) {
+                    continue;
+                }
+                s_out item = list.Append_Object();
+                item.Str("stat", part.stat);
+                item.Str("name", part.name);
+                item.Int("value", part.value);
+            }
+        }
+    } // namespace
+
+    namespace {
         bool s_active = false;
         int16_t s_star = -1;
         uint64_t s_last_frame_ms = 0;
@@ -337,6 +413,7 @@ namespace antares::combat {
             scan.Int("attack", ship.tac_val_attack);
             scan.Int("defense", ship.tac_val_defense);
             scan.Int("evade", ship.tac_val_evade);
+            Battle_Bonus_Parts(i, scan);
             // What its side's missiles take off a target's evasion (CMBTMIS: the best scanner the
             // empire has; monsters fire as with a Neutron Scanner).
             int16_t scanner = TECH_APP_NEUTRON_SCANNER;
