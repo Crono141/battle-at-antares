@@ -836,6 +836,92 @@ namespace INITSHIP {
         return result;
     }
 
+    std::vector<s_combat_bonus_part> Combat_Bonus_Parts(const s_ship_design& design_in, int16_t ship_idx) {
+        std::vector<s_combat_bonus_part> parts;
+        s_ship_design design;
+        memcpy(&design, &design_in, sizeof(s_ship_design));
+        auto add = [&](e_combat_bonus_stat stat, e_combat_bonus_source source, int16_t id, int16_t value) {
+            parts.push_back({stat, source, id, value});
+        };
+        auto has = [&](int16_t special) { return struct_::Test_Bit_Field(design.special_device_flags, special) != 0; };
+
+        // Get_Design_Combat_Bonuses
+        add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_COMPUTER, design.computer_type, TECHDATA::computers[design.computer_type].bonus);
+        if (has(SPECIAL_BATTLE_SCANNER)) {
+            add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_SPECIAL, SPECIAL_BATTLE_SCANNER, CMBTFIR2::combat_bonus.battle_scanner_beam_offense);
+        }
+        int16_t speed = design.combat_speed;
+        if (has(SPECIAL_AUGMENTED_ENGINES)) {
+            speed += DESIGN::augmented_engines_speed_bonus;
+        }
+        add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_COMBAT_SPEED, speed, (int16_t)(speed * 5));
+        if (has(SPECIAL_ECM_JAMMER)) {
+            add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_SPECIAL, SPECIAL_ECM_JAMMER, CMBTMIS::missile_defense.ecm_jammer_missile_defense);
+        }
+        if (has(SPECIAL_INERTIAL_NULLIFIER)) {
+            add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_SPECIAL, SPECIAL_INERTIAL_NULLIFIER, CMBTFIR2::combat_bonus.inertial_nullifier_beam_defense);
+            add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_SPECIAL, SPECIAL_INERTIAL_NULLIFIER, CMBTMIS::missile_defense.inertial_nullifier_missile_defense);
+        }
+        if (has(SPECIAL_INERTIAL_STABILIZER)) {
+            add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_SPECIAL, SPECIAL_INERTIAL_STABILIZER, CMBTFIR2::combat_bonus.inertial_stabilizer_beam_defense);
+            add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_SPECIAL, SPECIAL_INERTIAL_STABILIZER, CMBTMIS::missile_defense.inertial_stabilizer_missile_defense);
+        }
+        if (has(SPECIAL_MULTI_WAVE_ECM_JAMMER)) {
+            add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_SPECIAL, SPECIAL_MULTI_WAVE_ECM_JAMMER, CMBTMIS::missile_defense.multi_wave_jammer_missile_defense);
+        }
+        if (has(SPECIAL_WIDE_AREA_JAMMER)) {
+            add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_SPECIAL, SPECIAL_WIDE_AREA_JAMMER, CMBTMIS::missile_defense.wide_area_jammer_missile_defense);
+        }
+        if (ship_idx < 0) {
+            return parts;
+        }
+
+        // Get_Ship_Combat_Bonuses
+        const s_ship_data* ship = &MOX::ship[ship_idx];
+        if (ship->officer_index > -1) {
+            const int16_t helmsman = CMBTFIR2::Helmsman_Bonus(ship->officer_index);
+            if (helmsman != 0) {
+                add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_HELMSMAN, ship->officer_index, helmsman);
+                add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_HELMSMAN, ship->officer_index, (int16_t)(helmsman / 2));
+            }
+            const int16_t weaponry = CMBTFIR2::Weaponry_Bonus(ship->officer_index);
+            if (weaponry != 0) {
+                add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_WEAPONRY, ship->officer_index, weaponry);
+            }
+        }
+        const s_crew_data& crew = MOX::crew_data[(int)ship->crew_quality];
+        if (crew.defense != 0) {
+            add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_CREW, ship->crew_quality, crew.defense);
+            add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_CREW, ship->crew_quality, (int16_t)(crew.defense / 2));
+        }
+        if (crew.attack != 0) {
+            add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_CREW, ship->crew_quality, crew.attack);
+        }
+        if (ship->owner < MAX_PLAYERS) {
+            const s_player* owner = &MOX::player[(int)ship->owner];
+            const int16_t trait_defense = (int16_t)owner->traits[TRAIT_SHIP_DEFENSE];
+            if (trait_defense != 0) {
+                add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_RACE, ship->owner, trait_defense);
+                add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_RACE, ship->owner, trait_defense);
+            }
+            const int16_t trait_attack = (int16_t)owner->traits[TRAIT_SHIP_ATTACK];
+            if (trait_attack != 0) {
+                add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_RACE, ship->owner, trait_attack);
+            }
+            if (ship->d.ship_type != SHIP_TYPE_COMBAT) {
+                std::erase_if(parts, [](const s_combat_bonus_part& part) { return part.stat != BONUS_STAT_BEAM_ATTACK; });
+                add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_NOT_WARSHIP, 0, 0);
+                add(BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_NOT_WARSHIP, 0, 0);
+            } else if (MOX::settings.strategic_combat_flag != 0) {
+                add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_STRATEGIC, 0,
+                    (int16_t)((Best_Warp_Drive(ship->owner) - DRIVE_NUCLEAR_DRIVE) * 10 + TECHDATA::hull_data[ship->d.size].strat_def_bonus));
+            } else if (owner->traits[TRAIT_TRANS_DIMENSIONAL] != 0) {
+                add(BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_TRANS_DIMENSIONAL, 0, (int16_t)(COMBAT1::td_combat_speed_bonus * 5));
+            }
+        }
+        return parts;
+    }
+
     void __cdecl Get_Ship_Combat_Bonuses(int16_t ship_idx, int16_t* ship_defense, int16_t* ship_missile_defense, int16_t* ship_attack) {
         int16_t defense_bonus = 0;
         int16_t missile_defense_bonus = 0;

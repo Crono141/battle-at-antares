@@ -1,4 +1,6 @@
 #pragma once
+
+#include <vector>
 #include <cstdint>
 
 struct s_ship_data;
@@ -175,6 +177,31 @@ namespace INITSHIP {
     int16_t __cdecl Cost_Of_Strategic_Design(int16_t govt_type, struct s_ship_design* design);
 
     void __cdecl Get_Design_Combat_Bonuses(s_ship_design design, int16_t* attack_bonus_out, int16_t* defense_rating_out, int16_t* missile_defense_out);
+
+    // Where Get_Design_Combat_Bonuses' and Get_Ship_Combat_Bonuses' numbers come from, part by
+    // part, for the interface to explain them. Each stat's parts add up to the totals those give.
+    enum e_combat_bonus_stat : int8_t { BONUS_STAT_BEAM_ATTACK, BONUS_STAT_BEAM_DEFENSE, BONUS_STAT_MISSILE_EVASION };
+    enum e_combat_bonus_source : int8_t {
+        BONUS_SOURCE_COMPUTER, // id: the computer
+        BONUS_SOURCE_SPECIAL, // id: the special device
+        BONUS_SOURCE_COMBAT_SPEED, // id: the combat speed (Augmented Engines included), value its x5
+        BONUS_SOURCE_CREW, // id: the crew quality
+        BONUS_SOURCE_HELMSMAN, // id: the officer
+        BONUS_SOURCE_WEAPONRY, // id: the officer
+        BONUS_SOURCE_RACE, // id: the owner
+        BONUS_SOURCE_STRATEGIC, // strategic combat: the best drive and the hull
+        BONUS_SOURCE_TRANS_DIMENSIONAL,
+        BONUS_SOURCE_NOT_WARSHIP, // defense and evasion are 0 for any other ship
+    };
+    struct s_combat_bonus_part {
+        e_combat_bonus_stat stat;
+        e_combat_bonus_source source;
+        int16_t id;
+        int16_t value;
+    };
+    // ship_idx -1: the design alone (Get_Design_Combat_Bonuses); otherwise that ship, with its
+    // crew, officer and owner (Get_Ship_Combat_Bonuses on ship_idx, whose design is `design`).
+    std::vector<s_combat_bonus_part> Combat_Bonus_Parts(const s_ship_design& design, int16_t ship_idx);
 
     /** Loads the standard transport ship design for a player.
      * @param player_idx Player index whose current tech determines the loadout.

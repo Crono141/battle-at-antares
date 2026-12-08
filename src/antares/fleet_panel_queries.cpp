@@ -44,6 +44,29 @@ namespace antares::commands::internal {
         }
     }
 
+    void Combat_Bonus_Parts(const s_ship_design& design, int16_t ship_idx, s_out out) {
+        s_out list = out.Add_List("bonus_parts");
+        for (const INITSHIP::s_combat_bonus_part& part : INITSHIP::Combat_Bonus_Parts(design, ship_idx)) {
+            std::string name;
+            switch (part.source) {
+                case INITSHIP::BONUS_SOURCE_COMPUTER: name = Utf8(TECHDATA::computers[part.id].name, 40); break;
+                case INITSHIP::BONUS_SOURCE_SPECIAL: name = Utf8(TECHDATA::specials[part.id].name, 40); break;
+                case INITSHIP::BONUS_SOURCE_COMBAT_SPEED: name = "Combat speed " + std::to_string(part.id) + " x 5"; break;
+                case INITSHIP::BONUS_SOURCE_CREW: name = Utf8(CMBTDRW1::Crew_Quality_String(part.id), 60); break;
+                case INITSHIP::BONUS_SOURCE_HELMSMAN: name = Utf8(OFFICER::Leader_Name(part.id, 1), 80) + ", helmsman"; break;
+                case INITSHIP::BONUS_SOURCE_WEAPONRY: name = Utf8(OFFICER::Leader_Name(part.id, 1), 80) + ", weaponry"; break;
+                case INITSHIP::BONUS_SOURCE_RACE: name = Utf8(MOX::player[part.id].race_name, sizeof(MOX::player[part.id].race_name)) + " race"; break;
+                case INITSHIP::BONUS_SOURCE_STRATEGIC: name = "Strategic combat: drive and hull"; break;
+                case INITSHIP::BONUS_SOURCE_TRANS_DIMENSIONAL: name = "Trans-dimensional"; break;
+                case INITSHIP::BONUS_SOURCE_NOT_WARSHIP: name = "Not a warship"; break;
+            }
+            s_out item = list.Append_Object();
+            item.Str("stat", part.stat == INITSHIP::BONUS_STAT_BEAM_ATTACK ? "attack" : part.stat == INITSHIP::BONUS_STAT_BEAM_DEFENSE ? "defense" : "evasion");
+            item.Str("name", name);
+            item.Int("value", part.value);
+        }
+    }
+
     namespace {
 
         // OFFICER.LBX: the leaders' portraits (as the colony leaders' cards).
@@ -84,6 +107,7 @@ namespace antares::commands::internal {
             card.Int("attack", attack);
             card.Int("defense", defense);
             card.Int("evade", missile_defense);
+            Combat_Bonus_Parts(d, s, card);
             card.Str("attack_label", Utf8(HAROLD::H_Message(0x99), 40));
             card.Str("defense_label", Utf8(HAROLD::H_Message(0x9A), 40));
             if (ship.officer_index >= 0 && ship.officer_index < MAX_LEADERS) {
