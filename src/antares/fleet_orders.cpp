@@ -60,6 +60,17 @@ namespace antares::commands::internal {
             return -1;
         }
 
+        // The Fleets screen's filters (FLT2::Ok_To_Add_Ship): combat ships, or support ships
+        // (transports, colony and outpost ships).
+        bool Combat_Ship(int16_t ship) {
+            return MOX::ship[ship].d.ship_type == SHIP_TYPE_COMBAT;
+        }
+
+        bool Support_Ship(int16_t ship) {
+            const uint8_t type = MOX::ship[ship].d.ship_type;
+            return type == SHIP_TYPE_TRANSPORT || type == SHIP_TYPE_COLONY || type == SHIP_TYPE_OUTPOST;
+        }
+
         // The stack's ships in node order: the order of the legacy box's icons.
         std::vector<int16_t> Stack_Ships(int16_t stack) {
             std::vector<int16_t> ships;
@@ -415,11 +426,8 @@ namespace antares::commands::internal {
                 item.Int("id", id);
                 item.Str("name", Ship_Label(id));
                 item.Str("type", Ship_Type_Name(item_ship.d.ship_type));
-                // The Fleets screen's filters (FLT2::Ok_To_Add_Ship): combat, or support (transports,
-                // colony and outpost ships).
-                item.Bool("combat", item_ship.d.ship_type == SHIP_TYPE_COMBAT);
-                item.Bool("support", item_ship.d.ship_type == SHIP_TYPE_TRANSPORT || item_ship.d.ship_type == SHIP_TYPE_COLONY ||
-                    item_ship.d.ship_type == SHIP_TYPE_OUTPOST);
+                item.Bool("combat", Combat_Ship(id));
+                item.Bool("support", Support_Ship(id));
                 item.Int("hull", (int8_t)item_ship.d.size);
                 // KEN::Do_Get_Ship_Picture_Seg: SHIPS.LBX, picture + colour of the builder * 50.
                 const int16_t builder = (int8_t)item_ship.d.previous_owner;
@@ -512,6 +520,21 @@ namespace antares::commands::internal {
                 out.Fail("bad_args", "dir: 0 next, 1 previous");
                 return;
             }
+            // `filter` (optional): only fleets with a ship the Fleets screen's filter shows, as
+            // its arrows step (FLT1::Next_Ship_Icon over Fltscrn_Ships_To_Be_Displayed).
+            std::string filter;
+            args.Str("filter", &filter);
+            auto shown = [&](int16_t stack) {
+                if (filter != "support" && filter != "combat") {
+                    return true;
+                }
+                for (const int16_t id : Stack_Ships(stack)) {
+                    if (filter == "support" ? Support_Ship(id) : Combat_Ship(id)) {
+                        return true;
+                    }
+                }
+                return false;
+            };
             const int16_t start = Stack_Of(ship);
             const int16_t count = (int16_t)MOX::ship_stack_count;
             const int16_t owner = MOX::ship[ship].owner;
@@ -519,7 +542,7 @@ namespace antares::commands::internal {
             for (int16_t step = 1; start >= 0 && step <= count && found < 0; ++step) {
                 const int16_t stack = (int16_t)(dir == 0 ? (start + step) % count : (start - step + count) % count);
                 const int16_t head = Head_Ship(stack);
-                if (MOX::ship[head].owner == owner && MOX::ship[head].status < 3) {
+                if (MOX::ship[head].owner == owner && MOX::ship[head].status < 3 && shown(stack)) {
                     found = stack;
                 }
             }
@@ -945,7 +968,7 @@ namespace antares::commands::internal {
         table->push_back({"merge_relocations", e_kind::command, galaxy, 0, "star: star id (optional)", Merge_Relocations});
         table->push_back({"fleet", e_kind::query, ANY_SCREEN, 1, "ship: ship id", Query_Fleet});
         table->push_back({"move_preview", e_kind::query, ANY_SCREEN, 1, "ships: [ship id], star: star id", Query_Move_Preview});
-        table->push_back({"next_fleet", e_kind::query, ANY_SCREEN, 1, "fleet: ship id, dir: 0 or 1", Query_Next_Fleet});
+        table->push_back({"next_fleet", e_kind::query, ANY_SCREEN, 1, "fleet: ship id, dir: 0 or 1, filter: support or combat (optional)", Query_Next_Fleet});
     }
 
 } // namespace antares::commands::internal
