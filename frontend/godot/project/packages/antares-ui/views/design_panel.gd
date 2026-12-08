@@ -306,7 +306,11 @@ func show_design(result: Dictionary) -> void:
 		if s.get("available", true) or int(s.size) == int(result.size):
 			_size.add_item("%s · %d space" % [String(s.name), int(s.space)], int(s.size))
 	_size.select(_size.get_item_index(int(result.size)))
-	_combat.text = "BEAM ATT +%d · BEAM DEF %+d · MISSILE EVASION %d%%" % [int(result.beam_attack), int(result.beam_defense), int(result.missile_evasion)]
+	# Beam attack is the computer row's; these two belong to no one part.
+	_combat.text = "BEAM DEF %+d · MISSILE EVASION %d%%" % [int(result.beam_defense), int(result.missile_evasion)]
+	var parts: Array = result.get("bonus_parts", [])
+	_combat.tooltip_text = "Beam defense\n%s\n\nMissile evasion\n%s" % [ROW.bonus_tip(parts, "defense"), ROW.bonus_tip(parts, "evasion")]
+	_combat.mouse_filter = Control.MOUSE_FILTER_PASS
 	_picture.bind(art)
 	_picture.show_sprite("SHIPS.LBX", int(result.picture))
 	for b: Button in [find_child("Prev", true, false), find_child("Next", true, false)]:
@@ -372,13 +376,16 @@ func _show_systems() -> void:
 	_systems_box.add_child(ROW.make("shield", _system_choice("shield", _systems.get("shields", []), int(shield.shield)),
 		ROW.shield_value(int(shield.strength), int(shield.blocked))))
 	var armor: Dictionary = design.armor
-	_systems_box.add_child(ROW.make("armor", String(armor.name), "%d armor" % int(armor.armor)))
-	_systems_box.add_child(ROW.make("structure", String(armor.get("structure_name", "")), "%d structure" % int(armor.structure)))
+	# The parts' names at the drop-downs' size (14), so the longest drive names fit.
+	_systems_box.add_child(ROW.make("armor", String(armor.name), "%d armor" % int(armor.armor), 1.0, 14))
+	_systems_box.add_child(ROW.make("structure", String(armor.get("structure_name", "")), "%d structure" % int(armor.structure), 1.0, 14))
 	var computer: Dictionary = design.computer
-	_systems_box.add_child(ROW.make("computer", _system_choice("computer", _systems.get("computers", []), int(computer.computer)),
-		"%+d beam attack" % int(design.beam_attack)))
+	var computer_row := ROW.make("computer", _system_choice("computer", _systems.get("computers", []), int(computer.computer)),
+		"%+d beam attack" % int(design.beam_attack))
+	ROW.tip_value(computer_row, ROW.bonus_tip(design.get("bonus_parts", []), "attack"))
+	_systems_box.add_child(computer_row)
 	var drive: Dictionary = design.drive
-	_systems_box.add_child(ROW.make("drive", String(drive.name), ROW.drive_value(int(drive.parsecs), int(drive.combat_speed))))
+	_systems_box.add_child(ROW.make("drive", String(drive.name), ROW.drive_value(int(drive.parsecs), int(drive.combat_speed)), 1.0, 14))
 
 
 func _system_choice(key: String, items: Array, current: int) -> OptionButton:

@@ -239,6 +239,7 @@ namespace antares::commands::internal {
             out.Int("beam_attack", attack);
             out.Int("beam_defense", defense);
             out.Int("missile_evasion", evasion);
+            Combat_Bonus_Parts(template_design, -1, out);
             out.Int("hull_space", d.hull_space);
             out.Int("space_used", d.space_used);
             out.Int("cost", DESIGN::Printed_Design_Cost());

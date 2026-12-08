@@ -35,6 +35,28 @@ static func make(kind: String, part: Variant, value: String, scale := 1.0, part_
 	return line
 
 
+## Where a combat value comes from, one part a line ("Electronic Computer +25", "Darlok race -5"),
+## from a query's `bonus_parts`; `stat` is "attack", "defense" or "evasion".
+static func bonus_tip(parts: Array, stat: String) -> String:
+	var lines: PackedStringArray = []
+	for part: Dictionary in parts:
+		if String(part.get("stat", "")) != stat:
+			continue
+		var value := int(part.get("value", 0))
+		var shown := ("%+d%%" % value) if stat == "evasion" else ("%+d" % value)
+		lines.append("%s  %s" % [String(part.get("name", "")), shown])
+	return "\n".join(lines)
+
+
+## A row's value with a tooltip (the row's other parts keep theirs).
+static func tip_value(line: Control, tip: String) -> void:
+	var detail := line.get_child(line.get_child_count() - 1) as Control
+	if detail == null or tip == "":
+		return
+	detail.mouse_filter = Control.MOUSE_FILTER_PASS
+	detail.tooltip_text = tip
+
+
 ## The system's glyph, drawn in the label colour.
 static func glyph(kind: String, size := 20) -> Control:
 	var g := Control.new()

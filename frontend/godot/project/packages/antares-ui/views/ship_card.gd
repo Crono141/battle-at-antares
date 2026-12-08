@@ -78,7 +78,10 @@ func show_card(card: Dictionary, title := "") -> void:
 	var computer_detail := "%+d beam attack" % int(card.get("attack", 0))
 	if damaged.get("computer", false):
 		computer_detail = "damaged"
-	systems.add_child(_with_help(_row("computer", String(card.get("computer", "")), computer_detail), int(helps.get("computer", -1))))
+	var parts: Array = card.get("bonus_parts", [])
+	var computer_row := _with_help(_row("computer", String(card.get("computer", "")), computer_detail), int(helps.get("computer", -1)))
+	ROW.tip_value(computer_row, ROW.bonus_tip(parts, "attack"))
+	systems.add_child(computer_row)
 	var drive_detail := ROW.drive_value(int(card.get("parsecs", 0)), int(card.get("speed", 0)))
 	if int(damaged.get("drive", 0)) > 0:
 		drive_detail += " · %d%% hit" % int(damaged.drive)
@@ -91,8 +94,11 @@ func show_card(card: Dictionary, title := "") -> void:
 	values_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	values_box.add_theme_constant_override("separation", _px(2))
 	middle.add_child(values_box)
-	for value in ["%+d beam defense" % int(card.get("defense", 0)), "%d%% missile evasion" % int(card.get("evade", 0))]:
-		values_box.add_child(_label(value, 13, DIM))
+	for value: Array in [["%+d beam defense" % int(card.get("defense", 0)), "defense"], ["%d%% missile evasion" % int(card.get("evade", 0)), "evasion"]]:
+		var shown := _label(String(value[0]), 13, DIM)
+		shown.tooltip_text = ROW.bonus_tip(parts, String(value[1]))
+		shown.mouse_filter = Control.MOUSE_FILTER_PASS if shown.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
+		values_box.add_child(shown)
 	var picture_frame := _panel(&"Row")
 	picture_frame.custom_minimum_size = Vector2(_px(160), 0)
 	middle.add_child(picture_frame)
