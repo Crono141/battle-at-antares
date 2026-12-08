@@ -595,6 +595,9 @@ func _help_on(control: Control, topic: int) -> void:
 
 var _help_at: Control
 
+## Under the original's production help, the build bar's colours (they are this pane's own).
+const BAR_KEY := "The bar, left to right:\n  Blue: carried in from the item finished this turn\n  Grey: production already stored toward this item\n  Yellow: what next turn adds\n  The outline is the item's whole cost."
+
 
 func _ask_help(topic: int, at: Control) -> void:
 	_help_at = at
@@ -605,7 +608,8 @@ func _show_help(result: Dictionary) -> void:
 	if not result.get("ok", false) or not is_instance_valid(_help_at) or not visible:
 		return
 	_close_info()
-	_info_popup = preload("info_popup.gd").open(self, _help_at, String(result.title).strip_edges(), String(result.text).strip_edges())
+	var footer := BAR_KEY if _help_at == $Scroll/Box/Build else ""
+	_info_popup = preload("info_popup.gd").open(self, _help_at, String(result.title).strip_edges(), String(result.text).strip_edges(), footer)
 
 
 func _close_info() -> void:
