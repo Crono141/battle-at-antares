@@ -400,8 +400,7 @@ func _build_box(build: Dictionary) -> Control:
 	if build.has("cost"):
 		var turns := Label.new()
 		turns.theme_type_variation = &"Dim"
-		var t := int(build.turns)
-		turns.text = "Bought: next turn" if int(build.bought) > 0 else ("Never at this rate" if t >= 10000 else ("%d turn%s" % [t, "" if t == 1 else "s"]))
+		turns.text = _build_turns(build)
 		info.add_child(turns)
 		info.add_child(_build_bar(build))
 		var amounts := Label.new()
@@ -596,7 +595,7 @@ func _help_on(control: Control, topic: int) -> void:
 var _help_at: Control
 
 ## Under the original's production help, the build bar's colours (they are this pane's own).
-const BAR_KEY := "The bar, left to right:\n  Blue: left over from the last item, carried into this one\n  Grey: the rest of what's stored toward this item\n  Yellow: what next turn adds\n  The outline is the item's whole cost."
+const BAR_KEY := "The bar, left to right:\n  Blue: left over from the last item, carried into this one\n  Grey: the rest of what's stored toward this item\n  Yellow: what next turn adds\n  The outline is the item's whole cost.\nAbove the bar:\n  Turns left and what next turn adds\n  When it finishes: what carries over to the next item"
 
 
 func _ask_help(topic: int, at: Control) -> void:
@@ -986,19 +985,30 @@ func _build_bar(build: Dictionary) -> Control:
 	return bar
 
 
-## "60 / 200 · +25 next turn", "· done next turn" when that finishes it, and what was carried in.
+## Above the bar, what END TURN does: "3 turns · +195 next turn", or "Done next turn · 86 carries
+## over" when it finishes the item and the rest goes on to the next.
+func _build_turns(build: Dictionary) -> String:
+	if int(build.get("bought", 0)) > 0:
+		return "Bought: next turn"
+	var t := int(build.turns)
+	if t >= 10000:
+		return "Never at this rate"
+	var per_turn := int(build.get("per_turn", 0))
+	var over := int(build.spent) + per_turn - int(build.cost)
+	if over >= 0:
+		return "Done next turn · %s carries over" % _thousands(over) if over > 0 else "Done next turn"
+	var text := "%d turn%s" % [t, "" if t == 1 else "s"]
+	if per_turn > 0:
+		text += " · +%s next turn" % _thousands(per_turn)
+	return text
+
+
+## Under the bar, what is stored now: "53 / 500 (53 carried in)".
 func _build_amounts(build: Dictionary) -> String:
 	var spent := int(build.spent) + int(build.bought)
 	var text: String = "%s / %s" % [_thousands(spent), _thousands(int(build.cost))]
 	if int(build.get("carried", 0)) > 0 and int(build.bought) == 0:
 		text += " (%s carried in)" % _thousands(int(build.carried))
-	if int(build.bought) > 0:
-		return text
-	var per_turn := int(build.get("per_turn", 0))
-	if spent + per_turn >= int(build.cost):
-		text += " · done next turn"
-	elif per_turn > 0:
-		text += " · +%s next turn" % _thousands(per_turn)
 	return text
 
 
