@@ -1,7 +1,7 @@
 extends "side_panel.gd"
 ## Ship Design (WP3.6; the owner, 2026-11-15: mockup B2's top half, C's bottom half and its parts
 ## list): the legacy designer as a panel that flies out from the right over the galaxy, no
-## sub-screens. The name beside the title, the hull SIZE drop-down; drive, armour, shield and
+## sub-screens. The name beside the title, the hull SIZE drop-down; drive, armor, shield and
 ## computer in a column beside a large ship picture (◀ ▶ through the hull's pictures); the space bar
 ## and the cost; then what is fitted (weapons with their arc glyph, − n× +, mods, ✕; specials, ✕)
 ## and + ADD WEAPON / + ADD SPECIAL, which bring the parts list (design_parts.gd) out to the left of
@@ -19,6 +19,7 @@ signal help_requested(topic: int, at: Control)
 const Themes := preload("../themes.gd")
 const ArcGlyph := preload("arc_glyph.gd")
 const Parts := preload("design_parts.gd")
+const ROW := preload("system_row.gd")
 const WIDTH := 640.0
 const ARC_TIPS := ["Forward", "Forward extended", "Back extended", "Back", "360 degrees"]
 
@@ -198,7 +199,7 @@ func _ready() -> void:
 	auto.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	auto.pressed.connect(func(): _send({"verb": "design_auto"}))
 	footer.add_child(auto)
-	var clear := _button("CLEAR", "No weapons or specials; the best drive, armour and computer")
+	var clear := _button("CLEAR", "No weapons or specials; the best drive, armor and computer")
 	clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	clear.pressed.connect(func(): _send({"verb": "design_clear"}))
 	footer.add_child(clear)
@@ -305,7 +306,12 @@ func show_design(result: Dictionary) -> void:
 		if s.get("available", true) or int(s.size) == int(result.size):
 			_size.add_item("%s · %d space" % [String(s.name), int(s.space)], int(s.size))
 	_size.select(_size.get_item_index(int(result.size)))
-	_combat.text = "BEAM ATT +%d · BEAM DEF %+d · MISSILE EVASION %d%%" % [int(result.beam_attack), int(result.beam_defense), int(result.missile_evasion)]
+	# Beam attack is the computer row's; these two belong to no one part.
+	_combat.text = "BEAM DEF %+d · MISSILE EVASION %d%%" % [int(result.beam_defense), int(result.missile_evasion)]
+	var parts: Array = result.get("bonus_parts", [])
+	var evasion := ROW.bonus_tip(parts, "evasion")
+	_combat.tooltip_text = "Beam defense\n%s\n\nMissile evasion\n%s" % [ROW.bonus_tip(parts, "defense"), evasion if evasion != "" else "Nothing adds to it"]
+	_combat.mouse_filter = Control.MOUSE_FILTER_PASS
 	_picture.bind(art)
 	_picture.show_sprite("SHIPS.LBX", int(result.picture))
 	for b: Button in [find_child("Prev", true, false), find_child("Next", true, false)]:
@@ -361,67 +367,32 @@ func _on_systems(result: Dictionary) -> void:
 		_show_systems()
 
 
-## Drive and armour (always the best), shield and computer (drop-downs of what is researched).
+## The systems as system_row.gd's rows, as a ship's card lists them: shield and computer drop-downs
+## of what is researched, armor, structure and drive (always the best), each with its effective value.
 func _show_systems() -> void:
 	_clear(_systems_box)
 	if design.is_empty():
 		return
-	var drive: Dictionary = design.drive
-	_systems_box.add_child(_system_line("DRIVE", String(drive.name), "%d pc · %d speed" % [int(drive.parsecs), int(drive.combat_speed)]))
-	var armor: Dictionary = design.armor
-	_systems_box.add_child(_system_line("ARMOR", String(armor.name), "%d structure · %d armor" % [int(armor.structure), int(armor.armor)]))
 	var shield: Dictionary = design.shield
-	_systems_box.add_child(_system_choice("SHIELD", "shield", _systems.get("shields", []), int(shield.shield),
-		"%d · blocks %d" % [int(shield.strength), int(shield.blocked)]))
+	_systems_box.add_child(ROW.make("shield", _system_choice("shield", _systems.get("shields", []), int(shield.shield)),
+		ROW.shield_value(int(shield.strength), int(shield.blocked))))
+	var armor: Dictionary = design.armor
+	# The parts' names at the drop-downs' size (14), so the longest drive names fit.
+	_systems_box.add_child(ROW.make("armor", String(armor.name), "%d armor" % int(armor.armor), 1.0, 14))
+	_systems_box.add_child(ROW.make("structure", String(armor.get("structure_name", "")), "%d structure" % int(armor.structure), 1.0, 14))
 	var computer: Dictionary = design.computer
-	_systems_box.add_child(_system_choice("COMPUTER", "computer", _systems.get("computers", []), int(computer.computer),
-		"%+d beam attack" % int(design.beam_attack)))
+	var computer_row := ROW.make("computer", _system_choice("computer", _systems.get("computers", []), int(computer.computer)),
+		"%+d beam attack" % int(design.beam_attack))
+	ROW.tip_value(computer_row, ROW.bonus_tip(design.get("bonus_parts", []), "attack"))
+	_systems_box.add_child(computer_row)
+	var drive: Dictionary = design.drive
+	_systems_box.add_child(ROW.make("drive", String(drive.name), ROW.drive_value(int(drive.parsecs), int(drive.combat_speed)), 1.0, 14))
 
 
-func _system_line(title: String, value: String, detail: String) -> Control:
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
-	line.custom_minimum_size.y = 24
-	var row := line
-	var t := Label.new()
-	t.theme_type_variation = &"Dim"
-	t.text = title
-	t.custom_minimum_size.x = 74
-	t.add_theme_font_size_override("font_size", 11)
-	line.add_child(t)
-	var v := Label.new()
-	v.text = value
-	v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.clip_text = true
-	line.add_child(v)
-	var d := Label.new()
-	d.theme_type_variation = &"Dim"
-	d.text = detail
-	d.add_theme_font_size_override("font_size", 12)
-	d.clip_text = true
-	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	d.custom_minimum_size.x = 110
-	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	line.add_child(d)
-	return row
-
-
-func _system_choice(title: String, key: String, items: Array, current: int, detail: String) -> Control:
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
-	line.custom_minimum_size.y = 24
-	var row := line
-	var t := Label.new()
-	t.theme_type_variation = &"Dim"
-	t.text = title
-	t.custom_minimum_size.x = 74
-	t.add_theme_font_size_override("font_size", 11)
-	line.add_child(t)
+func _system_choice(key: String, items: Array, current: int) -> OptionButton:
 	var pick := OptionButton.new()
 	pick.focus_mode = Control.FOCUS_NONE
 	pick.theme_type_variation = &"ListItem" # readable on the row (a flat button's text was dark)
-	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pick.fit_to_longest_item = false
 	pick.clip_text = true
 	pick.custom_minimum_size = Vector2(0, 24)
@@ -435,17 +406,7 @@ func _system_choice(title: String, key: String, items: Array, current: int, deta
 	pick.select(maxi(pick.get_item_index(current), 0))
 	pick.disabled = pick.item_count < 2
 	pick.item_selected.connect(func(index: int): _send({"verb": "design_system", key: pick.get_item_id(index)}))
-	line.add_child(pick)
-	var d := Label.new()
-	d.theme_type_variation = &"Dim"
-	d.text = detail
-	d.add_theme_font_size_override("font_size", 12)
-	d.clip_text = true
-	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	d.custom_minimum_size.x = 110
-	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	line.add_child(d)
-	return row
+	return pick
 
 
 # ---- What is fitted (the owner's mockup C) ----

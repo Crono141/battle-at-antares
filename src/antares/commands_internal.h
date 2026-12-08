@@ -55,6 +55,18 @@ namespace antares::commands::internal {
     void Add_Design_Entries(std::vector<s_entry>* table);
     // A design's parts as the build list shows them (hull, shield, ..., weapons, specials).
     void Design_Parts(s_ship_design& design, s_out item);
+    // A shield as the design screen gives it: each arc's strength (the class times the hull's
+    // multiplier, more with Multi-Phased Shields) and the damage it blocks per hit (the class, more
+    // with Hard Shields). 0 without a shield.
+    int32_t Ship_Shield_Strength(int16_t size, int16_t shield, bool multi_phased);
+    int32_t Ship_Shield_Blocked(int16_t shield, bool hard_shields);
+    // The structure row's name: Reinforced Hull, or the standard structure.
+    std::string Structure_Name(bool reinforced);
+    void Weapon_Text(s_ship_weapons& weapon, char* text, size_t size);
+    // `bonus_parts`: where a design's (ship_idx -1) or a ship's beam attack, beam defense and missile
+    // evasion come from, as {stat: "attack" | "defense" | "evasion", name, value}, each stat's values
+    // adding up to its total (INITSHIP::Combat_Bonus_Parts).
+    void Combat_Bonus_Parts(const s_ship_design& design, int16_t ship_idx, s_out out);
     void Add_Save_Entries(std::vector<s_entry>* table);
     // WP3.4c: `preview_popup`, a developer verb (popup_preview.cpp).
     void Add_Preview_Entries(std::vector<s_entry>* table);

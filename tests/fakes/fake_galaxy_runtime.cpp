@@ -140,7 +140,20 @@ namespace TECHDATA {
     s_tech_hull_data hull_data[HULL_CLASS_COUNT];
     s_tech_fuel_data fuel[FUEL_COUNT];
     s_tech_field_data technology_fields[TECH_FIELD_COUNT];
+    uint8_t hard_shields_damage_reduction = 3;
+    int32_t Shield_Strength(int16_t, int16_t) {
+        return 0;
+    }
+    int32_t Apply_Multi_Phased_Shields_Bonus(int32_t shield_strength) {
+        return shield_strength;
+    }
 } // namespace TECHDATA
+
+namespace DESIGN {
+    uint8_t __cdecl Current_Design_Has_Special_System(s_current_design*, int16_t) {
+        return 0;
+    }
+} // namespace DESIGN
 
 namespace HAROLD {
     const char* __cdecl H_Message(int16_t, int, const s_save_game_description*) {

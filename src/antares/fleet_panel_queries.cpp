@@ -13,6 +13,60 @@
 
 namespace antares::commands::internal {
 
+    int32_t Ship_Shield_Strength(int16_t size, int16_t shield, bool multi_phased) {
+        if (shield <= SHIELD_NO_SHIELD) {
+            return 0;
+        }
+        const int32_t strength = TECHDATA::Shield_Strength(size, shield);
+        return multi_phased ? TECHDATA::Apply_Multi_Phased_Shields_Bonus(strength) : strength;
+    }
+
+    int32_t Ship_Shield_Blocked(int16_t shield, bool hard_shields) {
+        if (shield <= SHIELD_NO_SHIELD) {
+            return 0;
+        }
+        return TECHDATA::shields[shield].shield_class + (hard_shields ? TECHDATA::hard_shields_damage_reduction : 0);
+    }
+
+    std::string Structure_Name(bool reinforced) {
+        return reinforced ? Utf8(TECHDATA::specials[SPECIAL_REINFORCED_HULL].name, 60) : std::string("Standard Structure");
+    }
+
+    // The name with its Heavy/PD prefix, then each other modification's short tag (TECHNAME.LBX,
+    // up to 4 characters), spaced: the original's postfix runs them together ("MissilesMVECCMARMFST").
+    void Weapon_Text(s_ship_weapons& weapon, char* text, size_t size) {
+        COLBLDG::Build_Weapon_String(&weapon, text, size, 0, (uint8_t)weapon.count);
+        for (int16_t m = WEAPON_MOD_ARMOR_PIERCING; m < WEAPON_MOD_COUNT; ++m) {
+            if (struct_::Test_Bit_Field((uint8_t*)&weapon.specials, m)) {
+                strlcat(text, " ", size);
+                strlcat(text, TECHDATA::weapon_modifications[m].name_plural, size);
+            }
+        }
+    }
+
+    void Combat_Bonus_Parts(const s_ship_design& design, int16_t ship_idx, s_out out) {
+        s_out list = out.Add_List("bonus_parts");
+        for (const INITSHIP::s_combat_bonus_part& part : INITSHIP::Combat_Bonus_Parts(design, ship_idx)) {
+            std::string name;
+            switch (part.source) {
+                case INITSHIP::BONUS_SOURCE_COMPUTER: name = Utf8(TECHDATA::computers[part.id].name, 40); break;
+                case INITSHIP::BONUS_SOURCE_SPECIAL: name = Utf8(TECHDATA::specials[part.id].name, 40); break;
+                case INITSHIP::BONUS_SOURCE_COMBAT_SPEED: name = "Combat speed " + std::to_string(part.id) + " x 5"; break;
+                case INITSHIP::BONUS_SOURCE_CREW: name = Utf8(CMBTDRW1::Crew_Quality_String(part.id), 60); break;
+                case INITSHIP::BONUS_SOURCE_HELMSMAN: name = Utf8(MOX::leaders[part.id].name, sizeof(MOX::leaders[part.id].name)) + " (helmsman)"; break;
+                case INITSHIP::BONUS_SOURCE_WEAPONRY: name = Utf8(MOX::leaders[part.id].name, sizeof(MOX::leaders[part.id].name)) + " (weaponry)"; break;
+                case INITSHIP::BONUS_SOURCE_RACE: name = Utf8(MOX::player[part.id].race_name, sizeof(MOX::player[part.id].race_name)) + " race"; break;
+                case INITSHIP::BONUS_SOURCE_STRATEGIC: name = "Strategic combat: drive and hull"; break;
+                case INITSHIP::BONUS_SOURCE_TRANS_DIMENSIONAL: name = "Trans-dimensional"; break;
+                case INITSHIP::BONUS_SOURCE_NOT_WARSHIP: name = "Not a warship"; break;
+            }
+            s_out item = list.Append_Object();
+            item.Str("stat", part.stat == INITSHIP::BONUS_STAT_BEAM_ATTACK ? "attack" : part.stat == INITSHIP::BONUS_STAT_BEAM_DEFENSE ? "defense" : "evasion");
+            item.Str("name", name);
+            item.Int("value", part.value);
+        }
+    }
+
     namespace {
 
         // OFFICER.LBX: the leaders' portraits (as the colony leaders' cards).
@@ -32,9 +86,17 @@ namespace antares::commands::internal {
             card.Str("hull", Utf8(TECHDATA::hull_data[SDL_clamp((int)d.size, 0, 5)].name, 40));
             card.Str("drive", Utf8(TECHDATA::drives[d.ftl_type].name, 40));
             card.Int("speed", d.combat_speed);
+            card.Int("parsecs", TECHDATA::drives[d.ftl_type].warp_speed);
             card.Str("crew", Utf8(FLT2::Crew_Description_String(s), 60));
             card.Str("shield", d.shield_type == SHIELD_NO_SHIELD ? Utf8(HAROLD::H_Message(HESTR_036_NO_SHIELD), 40) : Utf8(TECHDATA::shields[d.shield_type].name, 40));
-            card.Int("shield_class", d.shield_type == SHIELD_NO_SHIELD ? 0 : TECHDATA::shields[d.shield_type].shield_class);
+            // As the design screen gives them, with the specials that still work.
+            auto working = [&](int16_t special) {
+                return struct_::Test_Bit_Field((uint8_t*)d.special_device_flags, special) != 0 &&
+                    struct_::Test_Bit_Field(ship.special_device_damage_flags, special) == 0;
+            };
+            card.Int("shield_strength", Ship_Shield_Strength(d.size, d.shield_type, working(SPECIAL_MULTI_PHASED_SHIELDS)));
+            card.Int("shield_blocked", Ship_Shield_Blocked(d.shield_type, working(SPECIAL_HARD_SHIELDS)));
+            card.Str("structure_name", Structure_Name(struct_::Test_Bit_Field((uint8_t*)d.special_device_flags, SPECIAL_REINFORCED_HULL) != 0));
             card.Str("computer", Utf8(TECHDATA::computers[d.computer_type].name, 40));
             card.Str("armor_name", Utf8(TECHDATA::armor[d.armor_type].name, 40));
             s_out help = card.Add_Object("help");
@@ -45,6 +107,7 @@ namespace antares::commands::internal {
             card.Int("attack", attack);
             card.Int("defense", defense);
             card.Int("evade", missile_defense);
+            Combat_Bonus_Parts(d, s, card);
             card.Str("attack_label", Utf8(HAROLD::H_Message(0x99), 40));
             card.Str("defense_label", Utf8(HAROLD::H_Message(0x9A), 40));
             if (ship.officer_index >= 0 && ship.officer_index < MAX_LEADERS) {
@@ -76,7 +139,7 @@ namespace antares::commands::internal {
                     continue;
                 }
                 char text[200];
-                COLBLDG::Build_Weapon_String(&weapon, text, sizeof(text), 0, (uint8_t)weapon.count);
+                Weapon_Text(weapon, text, sizeof(text));
                 s_out item = weapons.Append_Object();
                 item.Str("name", Utf8(text, sizeof(text)));
                 item.Int("count", weapon.count);
@@ -235,6 +298,11 @@ namespace antares::commands::internal {
                     Leader_Card(ship.officer_index, player, item.Add_Object("officer"));
                 }
                 Design_Parts(ship.d, item.Add_Object("design"));
+                int16_t defense = 0;
+                int16_t missile_defense = 0;
+                int16_t attack = 0;
+                INITSHIP::Get_Ship_Combat_Bonuses(i, &defense, &missile_defense, &attack);
+                Ship_Card(i, attack, defense, missile_defense, item.Add_Object("card"));
                 // Each weapon as the combat panel lists it: count, name with its mods, arc.
                 s_out weapons = item.Add_List("weapons");
                 for (s_ship_weapons& weapon : ship.d.ship_weapon) {
@@ -243,16 +311,7 @@ namespace antares::commands::internal {
                     }
                     char text[200];
                     char arc[40];
-                    // The name with its Heavy/PD prefix, then each other modification's short tag
-                    // (TECHNAME.LBX, up to 4 characters), spaced: the original's postfix runs them
-                    // together ("MissilesMVECCMARMFST").
-                    COLBLDG::Build_Weapon_String(&weapon, text, sizeof(text), 0, (uint8_t)weapon.count);
-                    for (int16_t m = WEAPON_MOD_ARMOR_PIERCING; m < WEAPON_MOD_COUNT; ++m) {
-                        if (struct_::Test_Bit_Field((uint8_t*)&weapon.specials, m)) {
-                            strlcat(text, " ", sizeof(text));
-                            strlcat(text, TECHDATA::weapon_modifications[m].name_plural, sizeof(text));
-                        }
-                    }
+                    Weapon_Text(weapon, text, sizeof(text));
                     DESIGN::Weapon_Arc_String((uint8_t)weapon.firing_arc, arc, sizeof(arc));
                     s_out w = weapons.Append_Object();
                     w.Int("count", weapon.count);

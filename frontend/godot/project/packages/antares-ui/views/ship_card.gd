@@ -1,8 +1,9 @@
 extends VBoxContainer
 ## A ship's card in the battle scan's look (combat_view.gd, _show_scan; owner 2026-11-23: the fleets
-## panel's ship info and a right click on a ship in a fleet, the same presentation, a little
-## smaller): the systems with their glyphs beside the picture and its health bars, the combat
-## values, then a row per weapon (its arc as a glyph) and per special. From `ship_detail`'s `card`.
+## panel's ship info, a right click on a ship in a fleet and the select-combat window's ship, the
+## same presentation, a little smaller): the name with hull, crew and officer, the systems as
+## system_row.gd's rows beside the picture and its health bars, the combat values, then a row per
+## weapon (its arc as a glyph) and per special. From `ship_detail`'s (or `combat_fleet`'s) `card`.
 ## A right click on a part asks for its help record (`help_requested`).
 
 signal help_requested(topic: int, at: Control)
@@ -15,10 +16,13 @@ const ARMOR_COLOR := Color(0.79, 0.84, 0.92)
 const STRUCTURE_COLOR := Color(0.94, 0.42, 0.42)
 const TRACK_COLOR := Color(0.24, 0.29, 0.38, 0.75)
 const BASE_FONT := 16
+const ROW := preload("system_row.gd")
 
 ## 1.0 is the battle scan's size; the fleets panel uses a little less.
 var scale_factor := 0.85
 var art: Node # art.gd
+## False where nothing answers a help request (the select-combat window): no right click offered.
+var help_enabled := true
 
 var _card := {}
 
@@ -29,30 +33,34 @@ func show_card(card: Dictionary, title := "") -> void:
 		remove_child(child)
 		child.queue_free()
 	add_theme_constant_override("separation", _px(6))
-	if title != "":
-		var head := _label(title, 0, AMBER)
-		head.theme_type_variation = &"Name"
-		add_child(head)
+	# The name, then hull, crew and officer on its line (a ship's name is at most 15 characters).
 	var sub := []
 	for key in ["hull", "crew", "officer"]:
 		if card.has(key) and String(card[key]) != "":
 			sub.append(String(card[key]))
-	if not sub.is_empty():
-		var sub_label := _label("   ·   ".join(sub), 13, DIM)
+	if title != "" or not sub.is_empty():
+		var head_row := HBoxContainer.new()
+		head_row.add_theme_constant_override("separation", _px(10))
+		add_child(head_row)
+		if title != "":
+			var head := _label(title, 0, AMBER)
+			head.theme_type_variation = &"Name"
+			head_row.add_child(head)
+		var sub_label := _label("  ·  ".join(sub), 13, DIM)
 		# Trimmed, not wrapped: a wrapping label asks for its whole height before it is laid out, and
 		# the popup sized to that ran down the screen.
+		sub_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		sub_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sub_label.clip_text = true
 		sub_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		sub_label.tooltip_text = sub_label.text
 		sub_label.mouse_filter = Control.MOUSE_FILTER_PASS
-		add_child(sub_label)
-	# The systems' frame beside the picture's frame.
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", _px(8))
-	add_child(top)
+		head_row.add_child(sub_label)
+	# The systems across the card (their names need the width), then the combat values beside the
+	# picture and its health bars.
 	var systems_frame := _panel(&"Row")
-	systems_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(systems_frame)
+	add_child(systems_frame)
 	var systems := VBoxContainer.new()
 	systems.add_theme_constant_override("separation", 0)
 	systems_frame.add_child(systems)
@@ -60,24 +68,40 @@ func show_card(card: Dictionary, title := "") -> void:
 	var damaged: Dictionary = card.get("damaged", {})
 	var armor: Dictionary = card.get("armor", {})
 	var structure: Dictionary = card.get("structure", {})
-	var shield_detail := "none" if int(card.get("shield_class", 0)) <= 0 else "blocks %d" % int(card.shield_class)
+	var shield_detail := ROW.shield_value(int(card.get("shield_strength", 0)), int(card.get("shield_blocked", 0)))
 	if int(damaged.get("shield", 0)) > 0:
 		shield_detail += " · %d%% hit" % int(damaged.shield)
-	systems.add_child(_with_help(_line("shield", "SHIELD", String(card.get("shield", "")), shield_detail), int(helps.get("shield", -1))))
-	systems.add_child(_with_help(_line("armor", "ARMOUR", String(card.get("armor_name", "")),
+	systems.add_child(_with_help(_row("shield", String(card.get("shield", "")), shield_detail), int(helps.get("shield", -1))))
+	systems.add_child(_with_help(_row("armor", String(card.get("armor_name", "")),
 		"%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))]), int(helps.get("armor", -1))))
-	systems.add_child(_line("structure", "STRUCTURE", "", "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))]))
-	var computer_detail := "%s %d" % [String(card.get("attack_label", "Beam OCV")).strip_edges(), int(card.get("attack", 0))]
+	systems.add_child(_row("structure", String(card.get("structure_name", "")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))]))
+	var computer_detail := "%+d beam attack" % int(card.get("attack", 0))
 	if damaged.get("computer", false):
 		computer_detail = "damaged"
-	systems.add_child(_with_help(_line("computer", "COMPUTER", String(card.get("computer", "")), computer_detail), int(helps.get("computer", -1))))
-	var drive_detail := "speed %d" % int(card.get("speed", 0))
+	var parts: Array = card.get("bonus_parts", [])
+	var computer_row := _with_help(_row("computer", String(card.get("computer", "")), computer_detail), int(helps.get("computer", -1)))
+	ROW.tip_value(computer_row, ROW.bonus_tip(parts, "attack"))
+	systems.add_child(computer_row)
+	var drive_detail := ROW.drive_value(int(card.get("parsecs", 0)), int(card.get("speed", 0)))
 	if int(damaged.get("drive", 0)) > 0:
 		drive_detail += " · %d%% hit" % int(damaged.drive)
-	systems.add_child(_with_help(_line("drive", "DRIVE", String(card.get("drive", "")), drive_detail), int(helps.get("drive", -1))))
+	systems.add_child(_with_help(_row("drive", String(card.get("drive", "")), drive_detail), int(helps.get("drive", -1))))
+	var middle := HBoxContainer.new()
+	middle.add_theme_constant_override("separation", _px(8))
+	add_child(middle)
+	var values_box := VBoxContainer.new()
+	values_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	values_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	values_box.add_theme_constant_override("separation", _px(2))
+	middle.add_child(values_box)
+	for value: Array in [["%+d beam defense" % int(card.get("defense", 0)), "defense"], ["%d%% missile evasion" % int(card.get("evade", 0)), "evasion"]]:
+		var shown := _label(String(value[0]), 13, DIM)
+		shown.tooltip_text = ROW.bonus_tip(parts, String(value[1]))
+		shown.mouse_filter = Control.MOUSE_FILTER_PASS if shown.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
+		values_box.add_child(shown)
 	var picture_frame := _panel(&"Row")
 	picture_frame.custom_minimum_size = Vector2(_px(160), 0)
-	top.add_child(picture_frame)
+	middle.add_child(picture_frame)
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", _px(4))
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -100,9 +124,6 @@ func show_card(card: Dictionary, title := "") -> void:
 					art.loaded.disconnect(refresh))
 	pv.add_child(picture)
 	pv.add_child(_bars(Vector2(_px(144), _px(9))))
-	var values := ["%s %d" % [String(card.get("defense_label", "Beam DCV")).strip_edges(), int(card.get("defense", 0))],
-		"Missile evasion %d" % int(card.get("evade", 0))]
-	add_child(_label("      ".join(values), 12, DIM))
 	for weapon: Dictionary in card.get("weapons", []):
 		var row := _panel(&"Row")
 		var line := HBoxContainer.new()
@@ -168,28 +189,13 @@ func _panel(variation := &"Pane") -> PanelContainer:
 	return p
 
 
-## One system line: glyph, small dim title, the part, the detail at the right.
-func _line(kind: String, title: String, value: String, detail: String) -> Control:
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", _px(6))
-	line.custom_minimum_size.y = _px(24)
-	line.add_child(_glyph(kind))
-	var t := _label(title, 11, DIM)
-	t.custom_minimum_size.x = _px(72)
-	line.add_child(t)
-	var v := _label(value)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.clip_text = true
-	v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	line.add_child(v)
-	var d := _label(detail, 12, DIM)
-	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	line.add_child(d)
-	return line
+## One system row (system_row.gd), at the card's size.
+func _row(kind: String, part: String, value: String) -> Control:
+	return ROW.make(kind, part, value, scale_factor, _px(BASE_FONT))
 
 
 func _with_help(control: Control, topic: int) -> Control:
-	if topic < 0:
+	if topic < 0 or not help_enabled:
 		return control
 	control.mouse_filter = Control.MOUSE_FILTER_STOP
 	control.tooltip_text = "Right click: what it does"
@@ -213,43 +219,6 @@ func _arc_glyph_index(arc: int) -> int:
 		8:
 			return 3
 	return 4
-
-
-func _glyph(kind: String) -> Control:
-	var g := Control.new()
-	g.custom_minimum_size = Vector2(_px(20), _px(20))
-	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	g.draw.connect(_draw_glyph.bind(g, kind))
-	return g
-
-
-func _draw_glyph(g: Control, kind: String) -> void:
-	var c := g.size / 2.0
-	var r := minf(g.size.x, g.size.y) * 0.42
-	var ink := g.get_theme_color("font_color", "Label")
-	match kind:
-		"shield":
-			var pts := PackedVector2Array([c + Vector2(-r, -r * 0.8), c + Vector2(0, -r), c + Vector2(r, -r * 0.8), c + Vector2(r, 0),
-				c + Vector2(0, r), c + Vector2(-r, 0), c + Vector2(-r, -r * 0.8)])
-			g.draw_polyline(pts, ink, 1.5, true)
-		"armor":
-			for k in 3:
-				var y := c.y - r + k * r * 0.75
-				g.draw_rect(Rect2(Vector2(c.x - r, y), Vector2(r * 2.0, r * 0.55)), ink, false, 1.5)
-		"structure":
-			g.draw_rect(Rect2(c - Vector2(r, r * 0.6), Vector2(r * 2.0, r * 1.2)), ink, false, 1.5)
-			g.draw_line(c + Vector2(-r, -r * 0.6), c + Vector2(0, r * 0.6), ink, 1.5, true)
-			g.draw_line(c + Vector2(0, r * 0.6), c + Vector2(r, -r * 0.6), ink, 1.5, true)
-		"computer":
-			g.draw_rect(Rect2(c - Vector2(r * 0.6, r * 0.6), Vector2(r * 1.2, r * 1.2)), ink, false, 1.5)
-			for k in [-0.3, 0.3]:
-				for side in [-1.0, 1.0]:
-					g.draw_line(c + Vector2(r * k, side * r * 0.6), c + Vector2(r * k, side * r), ink, 1.5)
-					g.draw_line(c + Vector2(side * r * 0.6, r * k), c + Vector2(side * r, r * k), ink, 1.5)
-		"drive":
-			g.draw_colored_polygon(PackedVector2Array([c + Vector2(-r, -r * 0.5), c + Vector2(0, -r * 0.5), c + Vector2(0, r * 0.5),
-				c + Vector2(-r, r * 0.5)]), Color(ink, 0.25))
-			g.draw_polyline(PackedVector2Array([c + Vector2(0, -r * 0.5), c + Vector2(r, 0), c + Vector2(0, r * 0.5)]), ink, 1.5, true)
 
 
 ## The battle's health bars: armour across the top, structure and systems from the middle below.

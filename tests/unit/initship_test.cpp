@@ -8,6 +8,11 @@
 #include "game/initship.h"
 #include "game/shipstak.h"
 
+namespace CMBTFIR2 {
+    extern int16_t helmsman_bonus_result;
+    extern int16_t weaponry_bonus_result;
+}
+
 namespace {
     constexpr int16_t kPlayer = 0;
     constexpr int16_t kDrive = DRIVE_NUCLEAR_DRIVE;
@@ -98,6 +103,8 @@ namespace {
         DESIGN::megafluxers_strategic_bonus = 50;
         SHIPSTAK::stealth_bonus = {500, 500, 500, 500};
         MOX::settings = {};
+        CMBTFIR2::helmsman_bonus_result = 0;
+        CMBTFIR2::weaponry_bonus_result = 0;
     }
 } // namespace
 
@@ -151,12 +158,15 @@ namespace CMBTFIR2 {
     void __cdecl Init_Internal_Space(s_combat_data*) {
     }
 
+    int16_t helmsman_bonus_result = 0;
+    int16_t weaponry_bonus_result = 0;
+
     int16_t __cdecl Helmsman_Bonus(int16_t) {
-        return 0;
+        return helmsman_bonus_result;
     }
 
     int16_t __cdecl Weaponry_Bonus(int16_t) {
-        return 0;
+        return weaponry_bonus_result;
     }
 } // namespace CMBTFIR2
 
@@ -1214,4 +1224,70 @@ DOCTEST_TEST_CASE("lander tech lists override legacy stealth per ship type and d
              SPECIAL_CLOAKING_DEVICE, SPECIAL_PHASING_CLOAK}) {
         DOCTEST_CHECK_FALSE(struct_::Test_Bit_Field(design.special_device_flags, special));
     }
+}
+namespace {
+    int16_t Sum_Of_(const std::vector<INITSHIP::s_combat_bonus_part>& parts, INITSHIP::e_combat_bonus_stat stat) {
+        int16_t sum = 0;
+        for (const INITSHIP::s_combat_bonus_part& part : parts) {
+            if (part.stat == stat) sum = (int16_t)(sum + part.value);
+        }
+        return sum;
+    }
+
+    void Check_Parts_Add_Up_() {
+        int16_t defense = 0;
+        int16_t missile_defense = 0;
+        int16_t attack = 0;
+        INITSHIP::Get_Ship_Combat_Bonuses(0, &defense, &missile_defense, &attack);
+        const auto ship_parts = INITSHIP::Combat_Bonus_Parts(ships[0].d, 0);
+        DOCTEST_CHECK(Sum_Of_(ship_parts, INITSHIP::BONUS_STAT_BEAM_ATTACK) == attack);
+        DOCTEST_CHECK(Sum_Of_(ship_parts, INITSHIP::BONUS_STAT_BEAM_DEFENSE) == defense);
+        DOCTEST_CHECK(Sum_Of_(ship_parts, INITSHIP::BONUS_STAT_MISSILE_EVASION) == missile_defense);
+
+        INITSHIP::Get_Design_Combat_Bonuses(ships[0].d, &attack, &defense, &missile_defense);
+        const auto design_parts = INITSHIP::Combat_Bonus_Parts(ships[0].d, -1);
+        DOCTEST_CHECK(Sum_Of_(design_parts, INITSHIP::BONUS_STAT_BEAM_ATTACK) == attack);
+        DOCTEST_CHECK(Sum_Of_(design_parts, INITSHIP::BONUS_STAT_BEAM_DEFENSE) == defense);
+        DOCTEST_CHECK(Sum_Of_(design_parts, INITSHIP::BONUS_STAT_MISSILE_EVASION) == missile_defense);
+    }
+} // namespace
+
+DOCTEST_TEST_CASE("combat bonus parts add up to the design's and the ship's totals") {
+    Reset_Initship_();
+    s_ship_data& ship = ships[0];
+    ship.owner = kPlayer;
+    ship.d.ship_type = SHIP_TYPE_COMBAT;
+    ship.d.size = SHIP_SIZE_SMALL;
+    ship.d.combat_speed = 7;
+    ship.d.computer_type = COMPUTER_ELECTRONIC_COMPUTER;
+    ship.officer_index = -1;
+    TECHDATA::computers[COMPUTER_ELECTRONIC_COMPUTER].bonus = 25;
+    MOX::crew_data[CREW_QUALITY_VETERAN] = {0, 15, 15, 0};
+    MOX::crew_data[CREW_QUALITY_ELITE] = {0, 30, 25, 0};
+    TECHDATA::hull_data[SHIP_SIZE_SMALL].strat_def_bonus = 50;
+    Check_Parts_Add_Up_();
+
+    for (int16_t special : {SPECIAL_BATTLE_SCANNER, SPECIAL_AUGMENTED_ENGINES, SPECIAL_ECM_JAMMER, SPECIAL_INERTIAL_NULLIFIER,
+             SPECIAL_INERTIAL_STABILIZER, SPECIAL_MULTI_WAVE_ECM_JAMMER, SPECIAL_WIDE_AREA_JAMMER}) {
+        struct_::Set_Bit_Field(ship.d.special_device_flags, special);
+    }
+    ship.crew_quality = CREW_QUALITY_ELITE; // odd defense: its half to evasion rounds down
+    ship.officer_index = 3;
+    CMBTFIR2::helmsman_bonus_result = 15;
+    CMBTFIR2::weaponry_bonus_result = 10;
+    players[kPlayer].traits[TRAIT_SHIP_DEFENSE] = -20;
+    players[kPlayer].traits[TRAIT_SHIP_ATTACK] = 20;
+    Check_Parts_Add_Up_();
+
+    players[kPlayer].traits[TRAIT_TRANS_DIMENSIONAL] = 1;
+    Check_Parts_Add_Up_();
+    MOX::settings.strategic_combat_flag = 1;
+    Check_Parts_Add_Up_();
+    MOX::settings.strategic_combat_flag = 0;
+
+    ship.d.ship_type = SHIP_TYPE_COLONY;
+    Check_Parts_Add_Up_();
+    const auto parts = INITSHIP::Combat_Bonus_Parts(ship.d, 0);
+    DOCTEST_CHECK(Sum_Of_(parts, INITSHIP::BONUS_STAT_BEAM_DEFENSE) == 0);
+    DOCTEST_CHECK(Sum_Of_(parts, INITSHIP::BONUS_STAT_BEAM_ATTACK) == 25 + CMBTFIR2::combat_bonus.battle_scanner_beam_offense + 30 + 10 + 20);
 }
