@@ -595,7 +595,7 @@ func _help_on(control: Control, topic: int) -> void:
 var _help_at: Control
 
 ## Under the original's production help, the build bar's colours (they are this pane's own).
-const BAR_KEY := "The bar, left to right:\n  Blue: left over from the last item, carried into this one\n  Grey: the rest of what's stored toward this item\n  Yellow: what next turn adds\n  The outline is the item's whole cost.\nAbove the bar:\n  Turns left and what next turn adds\n  When it finishes: what carries over to the next item"
+const BAR_KEY := "The bar, left to right:\n  Blue: left over from the last item, carried into this one\n  Amber: the rest of what's stored toward this item\n  Pale amber: what next turn adds\n  The outline is the item's whole cost.\nAbove the bar:\n  Turns left and what next turn adds\n  When it finishes: what carries over to the next item"
 
 
 func _ask_help(topic: int, at: Control) -> void:
@@ -934,15 +934,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-const BAR_SPENT := Color(0.72, 0.74, 0.78)
-const BAR_NEXT := Color(1.0, 0.9, 0.55) # light yellow: what next turn adds
+const BAR_SPENT := Color(0.95, 0.7, 0.28) # amber: stored toward the item
+const BAR_NEXT := Color(0.53, 0.41, 0.21) # pale amber (amber half over the track): what next turn adds
 const BAR_CARRIED := Color(0.6, 0.78, 1.0) # light blue: carried over from the item finished this turn
 const BAR_TRACK := Color(0.1, 0.11, 0.13, 0.8)
 const BAR_EDGE := Color(0.62, 0.64, 0.68, 0.9)
 
 
 ## The build's progress: an outline for the whole cost, the production spent (the part carried over
-## from an item finished this turn in light blue), and what next turn adds in light yellow.
+## from an item finished this turn in light blue), and what next turn adds in pale amber.
 func _build_bar(build: Dictionary) -> Control:
 	var bar := Control.new()
 	bar.custom_minimum_size.y = 10
