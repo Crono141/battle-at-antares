@@ -53,8 +53,8 @@ namespace antares::commands::internal {
                 case INITSHIP::BONUS_SOURCE_SPECIAL: name = Utf8(TECHDATA::specials[part.id].name, 40); break;
                 case INITSHIP::BONUS_SOURCE_COMBAT_SPEED: name = "Combat speed " + std::to_string(part.id) + " x 5"; break;
                 case INITSHIP::BONUS_SOURCE_CREW: name = Utf8(CMBTDRW1::Crew_Quality_String(part.id), 60); break;
-                case INITSHIP::BONUS_SOURCE_HELMSMAN: name = Utf8(OFFICER::Leader_Name(part.id, 1), 80) + ", helmsman"; break;
-                case INITSHIP::BONUS_SOURCE_WEAPONRY: name = Utf8(OFFICER::Leader_Name(part.id, 1), 80) + ", weaponry"; break;
+                case INITSHIP::BONUS_SOURCE_HELMSMAN: name = Utf8(MOX::leaders[part.id].name, sizeof(MOX::leaders[part.id].name)) + " (helmsman)"; break;
+                case INITSHIP::BONUS_SOURCE_WEAPONRY: name = Utf8(MOX::leaders[part.id].name, sizeof(MOX::leaders[part.id].name)) + " (weaponry)"; break;
                 case INITSHIP::BONUS_SOURCE_RACE: name = Utf8(MOX::player[part.id].race_name, sizeof(MOX::player[part.id].race_name)) + " race"; break;
                 case INITSHIP::BONUS_SOURCE_STRATEGIC: name = "Strategic combat: drive and hull"; break;
                 case INITSHIP::BONUS_SOURCE_TRANS_DIMENSIONAL: name = "Trans-dimensional"; break;

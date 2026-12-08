@@ -309,7 +309,8 @@ func show_design(result: Dictionary) -> void:
 	# Beam attack is the computer row's; these two belong to no one part.
 	_combat.text = "BEAM DEF %+d · MISSILE EVASION %d%%" % [int(result.beam_defense), int(result.missile_evasion)]
 	var parts: Array = result.get("bonus_parts", [])
-	_combat.tooltip_text = "Beam defense\n%s\n\nMissile evasion\n%s" % [ROW.bonus_tip(parts, "defense"), ROW.bonus_tip(parts, "evasion")]
+	var evasion := ROW.bonus_tip(parts, "evasion")
+	_combat.tooltip_text = "Beam defense\n%s\n\nMissile evasion\n%s" % [ROW.bonus_tip(parts, "defense"), evasion if evasion != "" else "Nothing adds to it"]
 	_combat.mouse_filter = Control.MOUSE_FILTER_PASS
 	_picture.bind(art)
 	_picture.show_sprite("SHIPS.LBX", int(result.picture))
