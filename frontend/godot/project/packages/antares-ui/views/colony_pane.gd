@@ -400,18 +400,12 @@ func _build_box(build: Dictionary) -> Control:
 	if build.has("cost"):
 		var turns := Label.new()
 		turns.theme_type_variation = &"Dim"
-		var t := int(build.turns)
-		turns.text = "Bought: next turn" if int(build.bought) > 0 else ("Never at this rate" if t >= 10000 else ("%d turn%s" % [t, "" if t == 1 else "s"]))
+		turns.text = _build_turns(build)
 		info.add_child(turns)
-		var bar := ProgressBar.new()
-		bar.show_percentage = false
-		bar.custom_minimum_size.y = 8
-		bar.max_value = maxf(1.0, float(build.cost))
-		bar.value = float(build.cost) if int(build.bought) > 0 else float(build.spent)
-		info.add_child(bar)
+		info.add_child(_build_bar(build))
 		var amounts := Label.new()
 		amounts.theme_type_variation = &"Dim"
-		amounts.text = "%s / %s" % [_thousands(int(build.spent) + int(build.bought)), _thousands(int(build.cost))]
+		amounts.text = _build_amounts(build)
 		info.add_child(amounts)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 6)
@@ -600,6 +594,9 @@ func _help_on(control: Control, topic: int) -> void:
 
 var _help_at: Control
 
+## Under the original's production help, the build bar's colours (they are this pane's own).
+const BAR_KEY := "The bar, left to right:\n  Blue: left over from the last item, carried into this one\n  Amber: the rest of what's stored toward this item\n  Pale amber: what next turn adds\n  The outline is the item's whole cost.\nAbove the bar:\n  Turns left and what next turn adds\n  When it finishes: what carries over to the next item"
+
 
 func _ask_help(topic: int, at: Control) -> void:
 	_help_at = at
@@ -610,7 +607,8 @@ func _show_help(result: Dictionary) -> void:
 	if not result.get("ok", false) or not is_instance_valid(_help_at) or not visible:
 		return
 	_close_info()
-	_info_popup = preload("info_popup.gd").open(self, _help_at, String(result.title).strip_edges(), String(result.text).strip_edges())
+	var footer := BAR_KEY if _help_at == $Scroll/Box/Build else ""
+	_info_popup = preload("info_popup.gd").open(self, _help_at, String(result.title).strip_edges(), String(result.text).strip_edges(), footer)
 
 
 func _close_info() -> void:
@@ -934,6 +932,84 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if visible and key and key.pressed and key.keycode == KEY_ESCAPE and _carry.is_empty():
 		close()
 		get_viewport().set_input_as_handled()
+
+
+const BAR_SPENT := Color(0.95, 0.7, 0.28) # amber: stored toward the item
+const BAR_NEXT := Color(0.53, 0.41, 0.21) # pale amber (amber half over the track): what next turn adds
+const BAR_CARRIED := Color(0.6, 0.78, 1.0) # light blue: carried over from the item finished this turn
+const BAR_TRACK := Color(0.1, 0.11, 0.13, 0.8)
+const BAR_EDGE := Color(0.62, 0.64, 0.68, 0.9)
+
+
+## The build's progress: an outline for the whole cost, the production spent (the part carried over
+## from an item finished this turn in light blue), and what next turn adds in pale amber.
+func _build_bar(build: Dictionary) -> Control:
+	var bar := Control.new()
+	bar.custom_minimum_size.y = 10
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cost := maxf(1.0, float(build.cost))
+	var bought := int(build.get("bought", 0)) > 0
+	var spent := cost if bought else minf(float(build.get("spent", 0)), cost)
+	var carried := 0.0 if bought else minf(float(build.get("carried", 0)), spent)
+	var next := 0.0 if bought else minf(float(build.get("per_turn", 0)), cost - spent)
+	bar.draw.connect(func():
+		var w := bar.size.x
+		var h := bar.size.y
+		var r := h * 0.5
+		var track := StyleBoxFlat.new()
+		track.bg_color = BAR_TRACK
+		track.set_corner_radius_all(int(r))
+		bar.draw_style_box(track, Rect2(Vector2.ZERO, bar.size))
+		var x := 0.0
+		for part: Array in [[carried, BAR_CARRIED], [spent - carried, BAR_SPENT], [next, BAR_NEXT]]:
+			var width: float = float(part[0]) / cost * w
+			if width <= 0.0:
+				continue
+			var fill := StyleBoxFlat.new()
+			fill.bg_color = part[1]
+			# Round only the bar's own ends, so the parts join square.
+			if x <= 0.5:
+				fill.corner_radius_top_left = int(r)
+				fill.corner_radius_bottom_left = int(r)
+			if x + width >= w - 0.5:
+				fill.corner_radius_top_right = int(r)
+				fill.corner_radius_bottom_right = int(r)
+			bar.draw_style_box(fill, Rect2(x, 0.0, width, h))
+			x += width
+		var edge := StyleBoxFlat.new()
+		edge.draw_center = false
+		edge.border_color = BAR_EDGE
+		edge.set_border_width_all(1)
+		edge.set_corner_radius_all(int(r))
+		bar.draw_style_box(edge, Rect2(Vector2.ZERO, bar.size)))
+	return bar
+
+
+## Above the bar, what END TURN does: "3 turns · +195 next turn", or "Done next turn · 86 carries
+## over" when it finishes the item and the rest goes on to the next.
+func _build_turns(build: Dictionary) -> String:
+	if int(build.get("bought", 0)) > 0:
+		return "Bought: next turn"
+	var t := int(build.turns)
+	if t >= 10000:
+		return "Never at this rate"
+	var per_turn := int(build.get("per_turn", 0))
+	var over := int(build.spent) + per_turn - int(build.cost)
+	if over >= 0:
+		return "Done next turn · %s carries over" % _thousands(over) if over > 0 else "Done next turn"
+	var text := "%d turn%s" % [t, "" if t == 1 else "s"]
+	if per_turn > 0:
+		text += " · +%s next turn" % _thousands(per_turn)
+	return text
+
+
+## Under the bar, what is stored now: "53 / 500 (53 carried in)".
+func _build_amounts(build: Dictionary) -> String:
+	var spent := int(build.spent) + int(build.bought)
+	var text: String = "%s / %s" % [_thousands(spent), _thousands(int(build.cost))]
+	if int(build.get("carried", 0)) > 0 and int(build.bought) == 0:
+		text += " (%s carried in)" % _thousands(int(build.carried))
+	return text
 
 
 static func _thousands(value: int) -> String:
