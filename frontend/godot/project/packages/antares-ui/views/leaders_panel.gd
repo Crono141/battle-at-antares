@@ -70,6 +70,20 @@ func _ready() -> void:
 	close_button.custom_minimum_size = Vector2(34, 30)
 	close_button.pressed.connect(close)
 	header.add_child(close_button)
+	# The system or fleet cycler, under the title as the Fleets panel's.
+	var cycler := HBoxContainer.new()
+	box.add_child(cycler)
+	var previous := _button("◀", "The previous system or fleet")
+	previous.pressed.connect(func(): _cycle(-1))
+	cycler.add_child(previous)
+	_place_label = Label.new()
+	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_place_label.clip_text = true
+	cycler.add_child(_place_label)
+	var next := _button("▶", "The next system or fleet")
+	next.pressed.connect(func(): _cycle(1))
+	cycler.add_child(next)
 	# The top: the system, or the fleet's warships.
 	_view_holder = PanelContainer.new()
 	_view_holder.theme_type_variation = &"Row"
@@ -119,19 +133,6 @@ func _ready() -> void:
 	for b: Button in [_hire, _assign, _pool, _dismiss]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buttons.add_child(b)
-	var cycler := HBoxContainer.new()
-	box.add_child(cycler)
-	var previous := _button("◀", "The previous system or fleet")
-	previous.pressed.connect(func(): _cycle(-1))
-	cycler.add_child(previous)
-	_place_label = Label.new()
-	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_place_label.clip_text = true
-	cycler.add_child(_place_label)
-	var next := _button("▶", "The next system or fleet")
-	next.pressed.connect(func(): _cycle(1))
-	cycler.add_child(next)
 	resized.connect(func():
 		if visible and not _closing and _rect.size.x > 0.0:
 			if _tween == null or not _tween.is_running():
