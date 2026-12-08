@@ -596,7 +596,7 @@ func _help_on(control: Control, topic: int) -> void:
 var _help_at: Control
 
 ## Under the original's production help, the build bar's colours (they are this pane's own).
-const BAR_KEY := "The bar, left to right:\n  Blue: carried in from the item finished this turn\n  Grey: production already stored toward this item\n  Yellow: what next turn adds\n  The outline is the item's whole cost."
+const BAR_KEY := "The bar, left to right:\n  Blue: left over from the last item, carried into this one\n  Grey: the rest of what's stored toward this item\n  Yellow: what next turn adds\n  The outline is the item's whole cost."
 
 
 func _ask_help(topic: int, at: Control) -> void:
