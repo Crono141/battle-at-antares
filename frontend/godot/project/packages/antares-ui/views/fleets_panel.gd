@@ -24,7 +24,16 @@ signal width_changed
 const Themes := preload("../themes.gd")
 const TILE := Vector2(96, 72)
 const COLUMNS := 4
-const DETAIL_HEIGHT := 180.0
+const DETAIL_HEIGHT := 180.0 # the strip's least height
+const CARD_SCALE := 0.78
+## A warship the strip is sized for: five weapons and two specials show without scrolling (at most
+## half the panel's height, so the ships keep the other half on a short screen).
+const SIZED_FOR := {"hull": "Battleship", "crew": "Veteran Crew", "officer": "Commander", "shield": "Class V Shield",
+	"armor_name": "Zortrium Armor", "computer": "Electronic Computer", "drive": "Nuclear Drive",
+	"armor": {"now": 1, "max": 1}, "structure": {"now": 1, "max": 1}, "systems": {"now": 1, "max": 1},
+	"weapons": [{"name": "Laser", "count": 1, "arc": 1}, {"name": "Laser", "count": 1, "arc": 1}, {"name": "Laser", "count": 1, "arc": 1},
+		{"name": "Laser", "count": 1, "arc": 1}, {"name": "Laser", "count": 1, "arc": 1}],
+	"specials": [{"name": "Battle Scanner"}, {"name": "Reinforced Hull"}]}
 
 var art: Node
 var player := -1 # the player's number (the galaxy's), for "own fleet at a star"
@@ -40,6 +49,8 @@ var _cycler_label: Label
 var _grid: GridContainer
 var _scroll: ScrollContainer
 var _detail: VBoxContainer
+var _detail_panel: PanelContainer
+var _sized_for_height := 0.0 # SIZED_FOR's card, measured once
 var _support: Button
 var _combat: Button
 var _all: Button
@@ -105,6 +116,7 @@ func _ready() -> void:
 	detail_panel.custom_minimum_size.y = DETAIL_HEIGHT
 	detail_panel.clip_contents = true
 	box.add_child(detail_panel)
+	_detail_panel = detail_panel
 	# Owner's "Fleets Ship Info Block.png": scrolls inside its fixed height when a ship has more.
 	var detail_scroll := ScrollContainer.new()
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -136,6 +148,7 @@ func _ready() -> void:
 			command.emit({"verb": "scrap_ships", "ships": ships, "_reply_to": "_after_order"}))
 	orders.add_child(_scrap)
 	resized.connect(func():
+		_fit_detail()
 		if visible and not _closing and _rect.size.x > 0.0:
 			if _tween == null or not _tween.is_running():
 				preload("../themes.gd").move_x(self, _rect.end.x - size.x)
@@ -399,7 +412,7 @@ func _on_detail(result: Dictionary) -> void:
 	_clear(_detail)
 	if result.has("card"):
 		# The battle scan's look, a little smaller (owner 2026-11-23).
-		_detail.add_child(_ship_card(result, 0.78))
+		_detail.add_child(_ship_card(result, CARD_SCALE))
 		return
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 14)
@@ -443,6 +456,23 @@ func _on_detail(result: Dictionary) -> void:
 			line.mouse_filter = Control.MOUSE_FILTER_PASS
 		if items.is_empty():
 			_line(column, "None", &"Dim")
+
+
+## The strip as tall as SIZED_FOR's card, at most half the panel.
+func _fit_detail() -> void:
+	if _detail_panel == null or not is_inside_tree() or size.y <= 0.0:
+		return
+	if _sized_for_height <= 0.0:
+		var card := preload("ship_card.gd").new()
+		card.scale_factor = CARD_SCALE
+		_detail.add_child(card)
+		card.show_card(SIZED_FOR, "Sized For")
+		_sized_for_height = card.get_combined_minimum_size().y + _detail_panel.get_theme_stylebox("panel").get_minimum_size().y
+		_detail.remove_child(card)
+		card.free()
+	var height := clampf(_sized_for_height, DETAIL_HEIGHT, maxf(DETAIL_HEIGHT, size.y * 0.5))
+	if absf(_detail_panel.custom_minimum_size.y - height) > 0.5: # only a real change (no resize loop)
+		_detail_panel.custom_minimum_size.y = height
 
 
 func _ship_card(result: Dictionary, scale: float) -> Control:
