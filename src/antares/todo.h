@@ -12,7 +12,10 @@
 // The rest of the chain (research pick, diplomacy, events, stolen tech, the Antarans, a colony
 // base's planet, occupation policy) still asks at once.
 
+#include <cstddef>
 #include <cstdint>
+
+struct s_MSG;
 
 namespace antares::todo {
 
@@ -29,6 +32,11 @@ namespace antares::todo {
     // 2026-11-14: it blanked the UI as a message box): it goes to the SUMMARY panel with this
     // turn's summary, shown even with the summary option off. `serious`: bad news.
     void Note_Report(const char* text, bool serious);
+
+    // A turn summary message as the interface lists it (the to-do list, the Info panel's Turn
+    // Summary, the native summary popup): the game's text, except that in English a lost spy reads
+    // as yours, and by whom (owner 2026-12-04: "A defending spy was killed" read as a catch).
+    void Message_Text(char* out, size_t size, s_MSG* msg);
 
     // Items still open: colonies with nothing to build, news not read, ships and offers not
     // answered. The turn may not end while any is open (owner, 2026-11-13: nothing is ignored;
