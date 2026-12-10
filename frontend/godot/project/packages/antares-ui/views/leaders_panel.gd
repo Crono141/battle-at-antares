@@ -14,8 +14,11 @@ signal width_changed
 ## The star the galaxy marks (Colony Leaders: the shown system), or -1.
 signal star_marked(star: int)
 ## The fleet the galaxy marks (Ship Officers: the shown fleet, by its first ship, boxed as the Fleets
-## panel's), or -1.
+## panel's).
 signal fleet_marked(ship: int)
+## The fleet this panel marked is no longer shown: the galaxy unboxes it unless something else
+## has boxed a fleet since.
+signal fleet_unmarked(ship: int)
 
 const Themes := preload("../themes.gd")
 const WIDTH := 430.0
@@ -33,6 +36,7 @@ var place := 0 # the cycler's place
 var leaders: Array = []
 var picked := -1 # the picked leader
 var picked_ship := -1 # the picked warship (Ship Officers)
+var _marked_fleet := -1 # the fleet this panel boxed on the galaxy, or -1
 ## The fleet (its first ship) the Ship Officers tab opens on: the Fleets panel's fleet.
 var want_fleet := -1
 
@@ -249,10 +253,17 @@ func close() -> void:
 	super.close()
 
 
-## What the galaxy marks: a system ringed, or a fleet boxed (one at a time).
+## What the galaxy marks: a system ringed, or a fleet boxed (one at a time). Only a fleet this
+## panel boxed is unboxed; a fleet box opened beside Colony Leaders keeps its frame.
 func _mark(star: int, fleet: int) -> void:
 	star_marked.emit(star)
-	fleet_marked.emit(fleet)
+	if fleet >= 0:
+		_marked_fleet = fleet
+		fleet_marked.emit(fleet)
+	elif _marked_fleet >= 0:
+		var was := _marked_fleet
+		_marked_fleet = -1
+		fleet_unmarked.emit(was)
 
 
 # ---- The place (top and cycler) ----
