@@ -2,6 +2,31 @@
 
 This project restores and maintains the Master of Orion II engine. Contributions may include bug fixes, restoration work, tests, documentation, portability improvements, and other focused changes.
 
+## Battle at Antares: rules for the native interface
+
+Battle at Antares is a fork of orion2re (Redone). Everything in this file applies to it. Changes to the native interface (the Godot frontend under `frontend/godot/project/` and the queries and commands it uses in `src/antares/`) also follow these two rules. Reviewers check every pull request against them.
+
+### 1. Show players only what they could find out in the original game
+
+The interface must not give players information they couldn't find out for themselves in the original game or in Redone. This applies most of all to other empires: their technology, ship designs and parts, combat values, leaders and plans. An enemy ship's details may appear only where an original screen shows them, for example after a Scan in battle, and only to the same extent.
+
+The exception is unnecessary obfuscation of the player's own information. If the original game knows something about the player's own empire but makes it hard to see, the interface may show it plainly. Examples are what a building would change at a colony before it is built, or a leader's level. Values shown this way must be the ones the game's rules actually use. They must not be estimates that can disagree with what happens next turn.
+
+In practice:
+
+- A query sends player-only fields only for the player's own colonies, ships and leaders, and leaves them out for everyone else. Don't send them and then hide them in the view: the multiplayer and live-control clients see what a query returns.
+- If a rule such as `disable_scan` hides information, the views show nothing in its place, not zeros or placeholders.
+- If you aren't sure whether the original reveals something, say so in the pull request and cite the original screen's code (for example `CMBTDRW1` for the battle scan box).
+
+### 2. Keep the interface themeable and moddable
+
+The look comes from the active theme, and the content comes from the game's data and mods. Views don't hard-code either of them.
+
+- Colours, fonts, font sizes, styleboxes and spacing come from the theme: the type variations and theme names in [UI packages](docs/content/authoring-mods/ui-packages.md#themes). Don't put colour constants in a view. For example, a progress bar's fill colours belong in the theme, not in the panel's script. If a view needs a look the theme doesn't name yet, add a theme entry. Give it a sensible fallback so that themes that don't define it, including other people's themes, still work. Then style it in the themes that ship with the game.
+- Pictures come from the game's own art (LBX sprites, through the art and HD-pack pipeline) or from the theme. Don't replace the game's art or swap the theme to fix one complaint.
+- Text the game takes from its data files (names, help, messages) should still come from there, so that string overrides in mods keep working. If a view has to word something differently, say so in the pull request.
+- Rules, costs and limits come from the game and its configuration (CFG and mods), not from numbers copied into the interface.
+
 ## Preserve game behavior
 
 Treat compatibility and established game behavior as project requirements. They take priority over cleanup, redesign, balance changes, and personal preference.
@@ -148,3 +173,4 @@ Before submitting, confirm that:
 - Tests pass, or each test limitation is explained.
 - No proprietary game assets or source material are included.
 - All contributed material has clear, compatible licensing and provenance.
+- Native interface changes follow both rules in "Battle at Antares: rules for the native interface". The interface shows players nothing they couldn't find out in the original game, apart from the player's own information. Views take their colours, fonts and styles from the theme, with nothing hard-coded.
