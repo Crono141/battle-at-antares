@@ -179,7 +179,8 @@ namespace INITSHIP {
     void __cdecl Get_Design_Combat_Bonuses(s_ship_design design, int16_t* attack_bonus_out, int16_t* defense_rating_out, int16_t* missile_defense_out);
 
     // Where Get_Design_Combat_Bonuses' and Get_Ship_Combat_Bonuses' numbers come from, part by
-    // part, for the interface to explain them. Each stat's parts add up to the totals those give.
+    // part, for the interface to explain them. Each stat's parts add up to the totals those give
+    // for a design or an undamaged ship.
     enum e_combat_bonus_stat : int8_t { BONUS_STAT_BEAM_ATTACK, BONUS_STAT_BEAM_DEFENSE, BONUS_STAT_MISSILE_EVASION };
     enum e_combat_bonus_source : int8_t {
         BONUS_SOURCE_COMPUTER, // id: the computer
@@ -200,7 +201,8 @@ namespace INITSHIP {
         int16_t value;
     };
     // ship_idx -1: the design alone (Get_Design_Combat_Bonuses); otherwise that ship, with its
-    // crew, officer and owner (Get_Ship_Combat_Bonuses on ship_idx, whose design is `design`).
+    // crew, officer and owner (Get_Ship_Combat_Bonuses on ship_idx, whose design is `design`),
+    // leaving out its damaged specials as combat does (Get_Ship_Combat_Bonuses counts them).
     std::vector<s_combat_bonus_part> Combat_Bonus_Parts(const s_ship_design& design, int16_t ship_idx);
 
     /** Loads the standard transport ship design for a player.

@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 
@@ -1290,4 +1291,25 @@ DOCTEST_TEST_CASE("combat bonus parts add up to the design's and the ship's tota
     const auto parts = INITSHIP::Combat_Bonus_Parts(ship.d, 0);
     DOCTEST_CHECK(Sum_Of_(parts, INITSHIP::BONUS_STAT_BEAM_DEFENSE) == 0);
     DOCTEST_CHECK(Sum_Of_(parts, INITSHIP::BONUS_STAT_BEAM_ATTACK) == 25 + CMBTFIR2::combat_bonus.battle_scanner_beam_offense + 30 + 10 + 20);
+}
+
+DOCTEST_TEST_CASE("a ship's damaged specials leave its combat bonus parts, as in combat") {
+    Reset_Initship_();
+    s_ship_data& ship = ships[0];
+    ship.owner = kPlayer;
+    ship.d.ship_type = SHIP_TYPE_COMBAT;
+    ship.officer_index = -1;
+    struct_::Set_Bit_Field(ship.d.special_device_flags, SPECIAL_INERTIAL_NULLIFIER);
+    struct_::Set_Bit_Field(ship.d.special_device_flags, SPECIAL_BATTLE_SCANNER);
+    struct_::Set_Bit_Field(ship.special_device_damage_flags, SPECIAL_INERTIAL_NULLIFIER);
+    auto has_part = [](const std::vector<INITSHIP::s_combat_bonus_part>& parts, int16_t special) {
+        return std::any_of(parts.begin(), parts.end(), [&](const INITSHIP::s_combat_bonus_part& part) {
+            return part.source == INITSHIP::BONUS_SOURCE_SPECIAL && part.id == special;
+        });
+    };
+    const auto ship_parts = INITSHIP::Combat_Bonus_Parts(ship.d, 0);
+    DOCTEST_CHECK_FALSE(has_part(ship_parts, SPECIAL_INERTIAL_NULLIFIER));
+    DOCTEST_CHECK(has_part(ship_parts, SPECIAL_BATTLE_SCANNER));
+    // The design alone has no damage.
+    DOCTEST_CHECK(has_part(INITSHIP::Combat_Bonus_Parts(ship.d, -1), SPECIAL_INERTIAL_NULLIFIER));
 }

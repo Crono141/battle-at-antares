@@ -69,6 +69,8 @@ func show_card(card: Dictionary, title := "") -> void:
 	var armor: Dictionary = card.get("armor", {})
 	var structure: Dictionary = card.get("structure", {})
 	var shield_detail := ROW.shield_value(int(card.get("shield_strength", 0)), int(card.get("shield_blocked", 0)))
+	if int(helps.get("shield", -1)) >= 0 and int(card.get("shield_blocked", 0)) <= 0:
+		shield_detail = "down" # the generator is out
 	if int(damaged.get("shield", 0)) > 0:
 		shield_detail += " · %d%% hit" % int(damaged.shield)
 	systems.add_child(_with_help(_row("shield", String(card.get("shield", "")), shield_detail), int(helps.get("shield", -1))))

@@ -141,8 +141,9 @@ namespace TECHDATA {
     s_tech_fuel_data fuel[FUEL_COUNT];
     s_tech_field_data technology_fields[TECH_FIELD_COUNT];
     uint8_t hard_shields_damage_reduction = 3;
-    int32_t Shield_Strength(int16_t, int16_t) {
-        return 0;
+    // Any shield: 50 an arc.
+    int32_t Shield_Strength(int16_t, int16_t shield_type) {
+        return shield_type > 0 ? 50 : 0;
     }
     int32_t Apply_Multi_Phased_Shields_Bonus(int32_t shield_strength) {
         return shield_strength;

@@ -843,7 +843,12 @@ namespace INITSHIP {
         auto add = [&](e_combat_bonus_stat stat, e_combat_bonus_source source, int16_t id, int16_t value) {
             parts.push_back({stat, source, id, value});
         };
-        auto has = [&](int16_t special) { return struct_::Test_Bit_Field(design.special_device_flags, special) != 0; };
+        // A ship's specials count only while undamaged, as in combat.
+        uint8_t* damaged = ship_idx >= 0 ? MOX::ship[ship_idx].special_device_damage_flags : nullptr;
+        auto has = [&](int16_t special) {
+            return struct_::Test_Bit_Field(design.special_device_flags, special) != 0 &&
+                (damaged == nullptr || struct_::Test_Bit_Field(damaged, special) == 0);
+        };
 
         // Get_Design_Combat_Bonuses
         add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_COMPUTER, design.computer_type, TECHDATA::computers[design.computer_type].bonus);

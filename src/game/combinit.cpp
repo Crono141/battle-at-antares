@@ -255,8 +255,8 @@ namespace COMBINIT {
 
         CMBTFIR2::Init_Internal_Space((s_combat_data*)&MOX::global_combat_data);
 
-        MOX::global_combat_data.shield_current_hits = (uint16_t)((int32_t)(100 - MOX::ship[ship_idx].shield_damage_percent) *
-            MOX::global_combat_data.shield_max_hits / 100);
+        MOX::global_combat_data.shield_current_hits = (uint16_t)TECHDATA::Damaged_Shield_Hits(
+            MOX::global_combat_data.shield_max_hits, MOX::ship[ship_idx].shield_damage_percent);
 
         MOX::global_combat_data.drive_current_hits = (uint16_t)((int32_t)(100 - MOX::ship[ship_idx].drive_damage_percent) *
             MOX::global_combat_data.drive_max_hits / 100);
@@ -290,8 +290,8 @@ namespace COMBINIT {
                 }
             }
 
-            MOX::global_combat_data.shield_arc_max =
-                (MOX::global_combat_data.shield_arc_max * MOX::global_combat_data.shield_current_hits + MOX::global_combat_data.shield_max_hits - 1) / MOX::global_combat_data.shield_max_hits;
+            MOX::global_combat_data.shield_arc_max = (int16_t)TECHDATA::Damaged_Shield_Strength(
+                MOX::global_combat_data.shield_arc_max, MOX::global_combat_data.shield_current_hits, MOX::global_combat_data.shield_max_hits);
         }
 
         for (int i = 0; i < 4; ++i) {
