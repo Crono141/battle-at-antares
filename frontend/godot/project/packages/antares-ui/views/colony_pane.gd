@@ -594,8 +594,8 @@ func _help_on(control: Control, topic: int) -> void:
 
 var _help_at: Control
 
-## Under the original's production help, the build bar's colours (they are this pane's own).
-const BAR_KEY := "The bar, left to right:\n  Blue: left over from the last item, carried into this one\n  Amber: the rest of what's stored toward this item\n  Pale amber: what next turn adds\n  The outline is the item's whole cost.\nAbove the bar:\n  Turns left and what next turn adds\n  When it finishes: what carries over to the next item"
+## Under the original's production help, the build bar's parts (they are this pane's own).
+const BAR_KEY := "The bar, left to right:\n  Left over from the last item, carried into this one\n  The rest of what's stored toward this item\n  What next turn adds\n  The whole bar is the item's cost.\nAbove the bar:\n  Turns left and what next turn adds\n  When it finishes: what carries over to the next item"
 
 
 func _ask_help(topic: int, at: Control) -> void:
@@ -934,17 +934,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-const BAR_SPENT := Color(0.95, 0.7, 0.28) # amber: stored toward the item
-const BAR_NEXT := Color(0.53, 0.41, 0.21) # pale amber (amber half over the track): what next turn adds
-const BAR_CARRIED := Color(0.6, 0.78, 1.0) # light blue: carried over from the item finished this turn
-const BAR_TRACK := Color(0.1, 0.11, 0.13, 0.8)
-const BAR_EDGE := Color(0.62, 0.64, 0.68, 0.9)
-
-
-## The build's progress: an outline for the whole cost, the production spent (the part carried over
-## from an item finished this turn in light blue), and what next turn adds in pale amber.
+## The build's progress: a ProgressBar of the theme's "BuildBar" variation (else the plain
+## ProgressBar's look), its background the whole cost and its fill what is stored. Over the start of
+## the fill, in the theme's BuildBar colour "carried_color", what came over from an item finished this
+## turn; after the fill, in "next_color", what next turn adds.
 func _build_bar(build: Dictionary) -> Control:
-	var bar := Control.new()
+	var bar := ProgressBar.new()
+	bar.theme_type_variation = &"BuildBar"
+	bar.show_percentage = false
 	bar.custom_minimum_size.y = 10
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cost := maxf(1.0, float(build.cost))
@@ -952,42 +949,72 @@ func _build_bar(build: Dictionary) -> Control:
 	var spent := cost if bought else minf(float(build.get("spent", 0)), cost)
 	var carried := 0.0 if bought else minf(float(build.get("carried", 0)), spent)
 	var next := 0.0 if bought else minf(float(build.get("per_turn", 0)), cost - spent)
-	bar.draw.connect(func():
-		var w := bar.size.x
-		var h := bar.size.y
-		var r := h * 0.5
-		var track := StyleBoxFlat.new()
-		track.bg_color = BAR_TRACK
-		track.set_corner_radius_all(int(r))
-		bar.draw_style_box(track, Rect2(Vector2.ZERO, bar.size))
-		var x := 0.0
-		for part: Array in [[carried, BAR_CARRIED], [spent - carried, BAR_SPENT], [next, BAR_NEXT]]:
-			var width: float = float(part[0]) / cost * w
-			if width <= 0.0:
-				continue
-			var fill := StyleBoxFlat.new()
-			fill.bg_color = part[1]
-			# Round only the bar's own ends, so the parts join square.
-			if x <= 0.5:
-				fill.corner_radius_top_left = int(r)
-				fill.corner_radius_bottom_left = int(r)
-			if x + width >= w - 0.5:
-				fill.corner_radius_top_right = int(r)
-				fill.corner_radius_bottom_right = int(r)
-			bar.draw_style_box(fill, Rect2(x, 0.0, width, h))
-			x += width
-		var edge := StyleBoxFlat.new()
-		edge.draw_center = false
-		edge.border_color = BAR_EDGE
-		edge.set_border_width_all(1)
-		edge.set_corner_radius_all(int(r))
-		bar.draw_style_box(edge, Rect2(Vector2.ZERO, bar.size)))
+	bar.max_value = cost
+	bar.value = spent
+	bar.draw.connect(_draw_build_bar.bind(bar, carried / cost, (spent + next) / cost))
 	return bar
 
 
+## Draws the carried-in and next-turn parts over the ProgressBar's own drawing, then the
+## background's edge again so it outlines the whole cost over the parts. Colours a theme leaves out
+## come from its fill: next turn's at half its opacity, the carried-in part the opposite hue.
+func _draw_build_bar(bar: ProgressBar, carried: float, reach: float) -> void:
+	var fill := bar.get_theme_stylebox("fill")
+	var base := (fill as StyleBoxFlat).bg_color if fill is StyleBoxFlat else Color(1, 1, 1, 0.4)
+	var carried_color := bar.get_theme_color("carried_color") if bar.has_theme_color("carried_color") \
+		else Color.from_hsv(fposmod(base.h + 0.5, 1.0), maxf(base.s, 0.35), maxf(base.v, 0.85), maxf(base.a, 0.8))
+	var next_color := bar.get_theme_color("next_color") if bar.has_theme_color("next_color") else Color(base, base.a * 0.5)
+	# ProgressBar's own fill: the fill's minimum width plus the rounded share of the rest.
+	var lead := fill.get_minimum_size().x
+	var span := bar.size.x - lead
+	var stored := _bar_x(bar.ratio, lead, span)
+	var to := _bar_x(reach, lead, span)
+	if to - stored >= 1.0:
+		if fill is StyleBoxFlat:
+			_bar_part(bar, fill, base, 0.0, stored) # the fill again, squared off where next turn's part joins
+		_bar_part(bar, fill, next_color, stored, to)
+	_bar_part(bar, fill, carried_color, 0.0, _bar_x(carried, lead, span))
+	var background := bar.get_theme_stylebox("background")
+	if background is StyleBoxFlat:
+		var edge := (background as StyleBoxFlat).duplicate() as StyleBoxFlat
+		if edge.border_width_left + edge.border_width_top + edge.border_width_right + edge.border_width_bottom > 0:
+			edge.draw_center = false
+			edge.shadow_size = 0
+			bar.draw_style_box(edge, Rect2(Vector2.ZERO, bar.size))
+
+
+static func _bar_x(ratio: float, lead: float, span: float) -> float:
+	return lead + roundf(ratio * span) if ratio > 0.0 else 0.0
+
+
+## One part of the build bar from `from` to `to`: the fill's style in `color`, rounded only at the
+## bar's own ends so the parts join square.
+func _bar_part(bar: ProgressBar, fill: StyleBox, color: Color, from: float, to: float) -> void:
+	if to - from < 1.0:
+		return
+	var rect := Rect2(from, 0.0, to - from, bar.size.y)
+	if not (fill is StyleBoxFlat):
+		bar.draw_rect(rect, color)
+		return
+	var part := (fill as StyleBoxFlat).duplicate() as StyleBoxFlat
+	part.bg_color = color
+	if from > 0.5:
+		part.corner_radius_top_left = 0
+		part.corner_radius_bottom_left = 0
+		part.border_width_left = 0
+	if to < bar.size.x - 0.5:
+		part.corner_radius_top_right = 0
+		part.corner_radius_bottom_right = 0
+		part.border_width_right = 0
+	bar.draw_style_box(part, rect)
+
+
 ## Above the bar, what END TURN does: "3 turns · +195 next turn", or "Done next turn · 86 carries
-## over" when it finishes the item and the rest goes on to the next.
+## over" when it finishes the item and the rest goes on to the next ("goes on down the queue" under
+## the multibuild rule, where it can finish the next items the same turn).
 func _build_turns(build: Dictionary) -> String:
+	if build.get("halted", false):
+		return "Halted: space anomaly"
 	if int(build.get("bought", 0)) > 0:
 		return "Bought: next turn"
 	var t := int(build.turns)
@@ -996,7 +1023,10 @@ func _build_turns(build: Dictionary) -> String:
 	var per_turn := int(build.get("per_turn", 0))
 	var over := int(build.spent) + per_turn - int(build.cost)
 	if over >= 0:
-		return "Done next turn · %s carries over" % _thousands(over) if over > 0 else "Done next turn"
+		if over == 0:
+			return "Done next turn"
+		var goes := "goes on down the queue" if build.get("multibuild", false) else "carries over"
+		return "Done next turn · %s %s" % [_thousands(over), goes]
 	var text := "%d turn%s" % [t, "" if t == 1 else "s"]
 	if per_turn > 0:
 		text += " · +%s next turn" % _thousands(per_turn)

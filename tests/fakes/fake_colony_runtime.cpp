@@ -347,6 +347,9 @@ namespace EVENTS {
     int16_t __cdecl Colony_Has_Event(int16_t colony_idx) {
         return colony_idx == TEST_COLONY::event_colony ? 3 : -1;
     }
+    int16_t __cdecl Event_Check_Space_Anomaly(int16_t) {
+        return 0;
+    }
 } // namespace EVENTS
 
 namespace COLONY {
@@ -424,6 +427,11 @@ namespace COLBLDG {
 namespace COLCALC {
     uint8_t __cdecl Colony_Can_Build_Product(s_colony*, int16_t) {
         return 0;
+    }
+    uint8_t multibuild = 0;
+    uint8_t multibuild_nonbuilding_products_only = 0;
+    bool Is_Multibuild_Nonbuilding_Product(int16_t) {
+        return false;
     }
 } // namespace COLCALC
 

@@ -516,10 +516,22 @@ namespace antares::commands::internal {
                 build.Int("turns", turns < 0 ? 10000 : turns);
                 build.Int("buy_cost", colony.bought_outright != 0 ? 0 : COLCALC::Colony_Cost_To_Buy_Producing_Product(mutable_colony));
                 build.Int("treasury", MOX::player[colony.owner].bc); // BUY is greyed out beyond it (owner, 2026-11-14)
+                // Under a space anomaly Apply_Production skips the colony: nothing is added or finished.
+                const bool halted = EVENTS::Event_Check_Space_Anomaly(c) != 0;
+                build.Bool("halted", halted);
                 // What the turn adds (Apply_Production's net industry), and the production carried
                 // over from an item finished this turn: on the new item's first turn all it has.
-                build.Int("per_turn", std::max(0, (int32_t)colony.production[ECON_INDUSTRY] - (int32_t)(uint8_t)colony.maintenance[ECON_INDUSTRY]));
+                build.Int("per_turn", halted ? 0 : std::max(0, (int32_t)colony.production[ECON_INDUSTRY] - (int32_t)(uint8_t)colony.maintenance[ECON_INDUSTRY]));
                 build.Int("carried", Finished_This_Turn(colony.planet) ? colony.production_spent : 0);
+                // Under the multibuild rule a finished item's leftover goes on into the next queued
+                // item the same turn (with multibuild_nonbuilding_products_only, only from and into
+                // ships, freighters, spies and colonists).
+                const int16_t after = colony.producing[1];
+                const bool queued = after != COLONY_PRODUCTION_NONE && after != 0 && after != COLONY_PRODUCTION_HOUSING &&
+                    after != COLONY_PRODUCTION_TRADE_GOODS && after != COLONY_PRODUCTION_AI_TRADE_GOODS;
+                const bool flows = COLCALC::multibuild_nonbuilding_products_only == 0 ||
+                    (COLCALC::Is_Multibuild_Nonbuilding_Product(building) && COLCALC::Is_Multibuild_Nonbuilding_Product(after));
+                build.Bool("multibuild", COLCALC::multibuild != 0 && queued && flows);
             }
             s_out queue = build.Add_List("queue");
             for (int slot = 0; slot < 7; ++slot) {

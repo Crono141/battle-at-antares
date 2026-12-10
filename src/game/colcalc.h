@@ -579,6 +579,8 @@ namespace COLCALC {
     int16_t __cdecl Planet_Max_Population_For_Player(s_planet_data* planet, int16_t player_idx);
 
     bool __cdecl Housing_Is_Useless(s_colony* colony);
+    // Under multibuild_nonbuilding_products_only, the products whose leftover goes on to the next item.
+    bool Is_Multibuild_Nonbuilding_Product(int16_t product);
 
     int16_t __cdecl N_Colonies_And_Outposts_At_Star(int16_t star_index);
 
