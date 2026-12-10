@@ -1599,7 +1599,7 @@ const TODO_AUTO_SETTLE := 0.8 # seconds after an item opens before the next may
 
 
 func _auto_todo_step() -> void:
-	if not _todo_may_open():
+	if not _todo_may_open(true):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if _landing_followup_since >= 0.0:
@@ -1638,7 +1638,7 @@ func _auto_todo_step() -> void:
 ## free, as the original's discovery popup came up (owner 2026-11-23: a splinter colony joined
 ## unnoticed in the list). Once per item a turn; with AUTO ADDRESS TO-DOS every item opens anyway.
 func _gain_discovery_step() -> bool:
-	if not _todo_may_open():
+	if not _todo_may_open(true):
 		return false
 	for item: Dictionary in _todo.get("items", []):
 		if String(item.get("kind", "")) != "new_system" or not item.get("gain", false) or item.get("done", false):
@@ -1655,7 +1655,9 @@ func _gain_discovery_step() -> bool:
 var _bar_laid_out := false # the galaxy bar's buttons have their places: the list opens under TO DO
 
 
-func _todo_may_open() -> bool:
+## With `past_list`, the to-do list's being open doesn't count: whether it is open never changes
+## what AUTO ADDRESS TO-DOS or a discovery's window does (opening an item closes the list).
+func _todo_may_open(past_list := false) -> bool:
 	if native_screen != Screens.MAIN or overlay.visible or legacy.visible or not galaxy.visible:
 		return false
 	if not _bar_laid_out:
@@ -1667,6 +1669,8 @@ func _todo_may_open() -> bool:
 	for scene_name in FLYOUTS:
 		var other: Control = _views.get(scene_name)
 		if other != null and other.visible:
+			if past_list and scene_name == "todo_panel":
+				continue
 			return false
 	return _todo_total() > 0
 
@@ -2339,6 +2343,11 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 					# for their next turn.
 					_todo_backlogs[old_player] = _todo_backlog
 					_todo_backlog = _todo_backlogs.get(new_player, [])
+					# The last player's list doesn't stay open for the next.
+					var held_list: Control = _views.get("todo_panel")
+					if held_list != null:
+						held_list.set_meta("was_open", false)
+						held_list.hide()
 				_todo_seen = -1 # a new turn's list
 				_todo_auto_opened = {}
 				_todo_auto_last = {}
