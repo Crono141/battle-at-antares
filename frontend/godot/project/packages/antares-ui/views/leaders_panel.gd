@@ -11,8 +11,11 @@ extends "side_panel.gd"
 signal command(dict: Dictionary)
 ## The panel's width changed: the galaxy fits the space left of it again.
 signal width_changed
-## The star the galaxy marks (the shown system), or -1.
+## The star the galaxy marks (Colony Leaders: the shown system), or -1.
 signal star_marked(star: int)
+## The fleet the galaxy marks (Ship Officers: the shown fleet, by its first ship, boxed as the Fleets
+## panel's), or -1.
+signal fleet_marked(ship: int)
 
 const Themes := preload("../themes.gd")
 const WIDTH := 430.0
@@ -243,8 +246,14 @@ func select_star(star: int) -> bool:
 
 func close() -> void:
 	if visible and not _closing:
-		star_marked.emit(-1)
+		_mark(-1, -1)
 	super.close()
+
+
+## What the galaxy marks: a system ringed, or a fleet boxed (one at a time).
+func _mark(star: int, fleet: int) -> void:
+	star_marked.emit(star)
+	fleet_marked.emit(fleet)
 
 
 # ---- The place (top and cycler) ----
@@ -274,7 +283,7 @@ func _show_place() -> void:
 	if places.is_empty():
 		_place_label.text = "No colonies" if tab == "colony" else "No warships"
 		_system_view.show_system({}, {})
-		star_marked.emit(-1)
+		_mark(-1, -1)
 		_update_buttons()
 		return
 	var p: Dictionary = places[place]
@@ -285,7 +294,10 @@ func _show_place() -> void:
 		_place_label.text = "%s (%s, %s)" % [String(p.name), String(governor.get("card", {}).get("name", "")),
 			_turns(int(governor.eta))]
 	var star := int(p.get("star", -1))
-	star_marked.emit(star)
+	if tab == "ship":
+		_mark(-1, int(p.get("fleet", -1)))
+	else:
+		_mark(star, -1)
 	if tab == "colony" and star >= 0:
 		var star_entry: Dictionary = stars[star] if star < stars.size() else {}
 		command.emit({"verb": "query", "what": "system", "star": star, "_reply_to": "_on_system"})
