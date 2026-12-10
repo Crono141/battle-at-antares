@@ -3179,7 +3179,8 @@ func _refresh_strip() -> void:
 		return
 	_strip_row.show()
 	_strip_name.text = String(acting.get("name", ""))
-	_strip_info.text = "%d moves   ·   marines %d" % [int(acting.get("moves", 0)), int(acting.get("marines", 0))]
+	var marines := int(acting.get("marines", -1))
+	_strip_info.text = "%d moves" % int(acting.get("moves", 0)) + ("   ·   marines %d" % marines if marines >= 0 else "")
 	_set_bars(_strip_bars, acting)
 	for child in _strip_weapons.get_children():
 		_strip_weapons.remove_child(child) # out now: a freed chip lingering a frame doubled the width (flicker)

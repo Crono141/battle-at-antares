@@ -253,7 +253,8 @@ namespace antares::combat {
                 // without firing): a second volley after this one (combat_firing.cpp refills its shots).
                 weapon.Bool("charged", slot.status == 1);
             }
-            item.Int("marines", ship.marine_count);
+            // Ships that cannot carry marines (not warships) hold 255 (combat_lifecycle: -1).
+            item.Int("marines", ship.marine_count == UINT8_MAX ? -1 : ship.marine_count);
             item.Int("crew", ship.crew_quality);
             // Lasting looks (CMBTDRW1::Draw_Ship, Full_Draw_Combat_Screen): webbed, in a black hole
             // (its vortex's second half when black_hole_flag != 1), an absorber's charge, the ship a
