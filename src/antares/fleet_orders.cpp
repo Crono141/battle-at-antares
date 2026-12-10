@@ -436,7 +436,7 @@ namespace antares::commands::internal {
                 item.Int("officer", mine ? item_ship.officer_index : -1);
                 if (mine && item_ship.officer_index >= 0 && item_ship.officer_index < MAX_LEADERS) {
                     item.Int("officer_level", Leader_Level(item_ship.officer_index));
-                    item.Str("officer_name", Utf8(OFFICER::Leader_Name(item_ship.officer_index, 0), 80));
+                    item.Str("officer_name", Utf8(MOX::leaders[item_ship.officer_index].name, sizeof(MOX::leaders[0].name)));
                     item.Int("officer_eta", MOX::leaders[item_ship.officer_index].eta > 0 ? MOX::leaders[item_ship.officer_index].eta : 0);
                 }
             }

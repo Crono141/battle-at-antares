@@ -416,7 +416,8 @@ func _card(leader: Dictionary) -> Control:
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait.bind(art)
 	portrait.show_sprite("OFFICER.LBX", int(card.get("portrait", -1)))
-	preload("leader_star.gd").decorate_portrait(portrait, card, 20.0)
+	# No banner on the way: the turns left show under the state below.
+	preload("leader_star.gd").decorate_portrait(portrait, card, 20.0, false)
 	left.add_child(portrait)
 	var state := Label.new()
 	state.text = String(leader.get("state", ""))

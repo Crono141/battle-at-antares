@@ -555,7 +555,7 @@ namespace antares::commands::internal {
                         const int16_t officer = MOX::ship[MOX::ship_node[n].ship_idx].officer_index;
                         if (officer >= 0 && officer < MAX_LEADERS) {
                             s_out leader = leaders.Append_Object();
-                            leader.Str("name", Utf8(OFFICER::Leader_Name(officer, 0), 80));
+                            leader.Str("name", Utf8(MOX::leaders[officer].name, sizeof(MOX::leaders[0].name)));
                             leader.Int("level", Leader_Level(officer));
                             leader.Int("eta", MOX::leaders[officer].eta > 0 ? MOX::leaders[officer].eta : 0);
                         }

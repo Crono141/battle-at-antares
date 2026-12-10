@@ -27,7 +27,7 @@ static func add_to(control: Control, size := 14.0, inset := 2.0, level := -1, ho
 	return star
 
 
-## "Commander Hawk, level 3" from a leader's name and level (0 the first), with ", arrives in
+## "Hawk, level 3" from a leader's name and level (0 the first), with ", arrives in
 ## N turns" while `eta` turns remain.
 static func describe(name: String, level: int, eta := 0) -> String:
 	var text := "%s, level %d" % [name, level + 1]
@@ -87,8 +87,9 @@ static var _grey: ShaderMaterial
 
 ## Marks `portrait` (a control showing a leader's picture) from `card` (a leader card: `level`,
 ## `arriving`): the level star `star_size` across in its corner (0: none), or, while the leader is
-## on the way, grey with the banner (`banner` false, for small pictures: grey with a hollow star
-## instead). Called again, it replaces the marks it made; an empty card clears them.
+## on the way, grey with the banner (`banner` false, for small pictures or where the turns show
+## beside it: grey with a hollow star instead). Called again, it replaces the marks it made; an
+## empty card clears them.
 static func decorate_portrait(portrait: CanvasItem, card: Dictionary, star_size := 18.0, banner := true) -> void:
 	for child in portrait.get_children():
 		if child.name in [&"LeaderStar", &"InTransit"]:
