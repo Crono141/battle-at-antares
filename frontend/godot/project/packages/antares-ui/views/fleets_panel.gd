@@ -176,9 +176,10 @@ func panel_width() -> float:
 	return _rect.end.x - rest_left()
 
 
+## The fleet again; when its first ship is gone, the player's first fleet.
 func refresh() -> void:
 	if not fleet.is_empty():
-		_show(int(fleet.ship))
+		command.emit({"verb": "query", "what": "fleet", "ship": int(fleet.ship), "_reply_to": "_after_reload"})
 
 
 ## The fleet of `ship` (its first ship).
@@ -198,6 +199,10 @@ func show_fleet(result: Dictionary) -> void:
 	_fill_grid(keep)
 	fleet_marked.emit(int(result.ship))
 	_show_detail(keep[0] if not keep.is_empty() else _first_shown())
+	# None of the filter's ships here: on to the next fleet that has some, else "No ... fleets".
+	# `next_fleet` only answers a fleet with such ships, so this ends there.
+	if filter != "" and _tiles.is_empty():
+		_cycle(0)
 
 
 ## The first ship the grid shows (the filter's), or -1.

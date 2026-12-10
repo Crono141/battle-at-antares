@@ -535,11 +535,13 @@ namespace antares::commands::internal {
                 }
                 return false;
             };
-            const int16_t start = Stack_Of(ship);
+            // A ship in no stack: every stack is looked at, from the first (dir 1: from the last).
             const int16_t count = (int16_t)MOX::ship_stack_count;
+            const int16_t at = Stack_Of(ship);
+            const int16_t start = at >= 0 ? at : (dir == 0 ? (int16_t)(count - 1) : (int16_t)0);
             const int16_t owner = MOX::ship[ship].owner;
             int16_t found = -1;
-            for (int16_t step = 1; start >= 0 && step <= count && found < 0; ++step) {
+            for (int16_t step = 1; count > 0 && step <= count && found < 0; ++step) {
                 const int16_t stack = (int16_t)(dir == 0 ? (start + step) % count : (start - step + count) % count);
                 const int16_t head = Head_Ship(stack);
                 if (MOX::ship[head].owner == owner && MOX::ship[head].status < 3 && shown(stack)) {
