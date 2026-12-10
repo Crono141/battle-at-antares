@@ -164,6 +164,10 @@ namespace antares::combat {
             item.Int("moves", ship.movement_left);
             item.Int("speed", ship.current_speed);
             item.Int("flags", ship.combat_status_flags);
+            if (ship.officer_idx >= 0 && ship.officer_idx < MAX_LEADERS) {
+                item.Int("officer_level", commands::internal::Leader_Level(ship.officer_idx));
+                item.Bool("officer_coming", MOX::leaders[ship.officer_idx].eta > 0); // not aboard yet
+            }
             // The centre in combat pixels (square * 20 + Ship_Center_Offsets), as the legacy screen draws it.
             int16_t off_x = 0;
             int16_t off_y = 0;

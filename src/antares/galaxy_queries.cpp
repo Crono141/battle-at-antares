@@ -294,12 +294,14 @@ namespace antares::commands::internal {
                 int16_t count = 0;
                 int16_t lead = -1;
                 int32_t lead_level = -1;
+                bool leader_arrived = false;
                 for (int16_t n = node; n != -1 && count < MAX_SHIPS; n = MOX::ship_node[n].next_node) {
                     ++count;
                     const int16_t s = MOX::ship_node[n].ship_idx;
                     const s_ship_data& candidate = MOX::ship[s];
                     const int16_t officer = candidate.officer_index;
-                    const int32_t level = mine_fleet && officer >= 0 && officer < MAX_LEADERS ? (int32_t)MOX::leaders[officer].level : -1;
+                    const int32_t level = mine_fleet && officer >= 0 && officer < MAX_LEADERS ? Leader_Level(officer) : -1;
+                    leader_arrived = leader_arrived || (level >= 0 && MOX::leaders[officer].eta <= 0);
                     if (lead < 0) {
                         lead = s;
                         lead_level = level;
@@ -321,7 +323,9 @@ namespace antares::commands::internal {
                     const int16_t builder = (int8_t)lead_ship.d.previous_owner;
                     const int32_t color = builder >= 0 && builder < MAX_PLAYERS ? MOX::player[builder].color : Player_Color(owner);
                     item.Int("picture", lead_ship.d.picture_num + color * 50);
-                    item.Bool("leader", lead_level >= 0);
+                    // v3: "leader" an officer aboard, "leader_coming" only officers still on the way.
+                    item.Bool("leader", leader_arrived);
+                    item.Bool("leader_coming", lead_level >= 0 && !leader_arrived);
                 }
 
                 // Destination lines and ETA (SHIPS::Do_Ship_Destination_Lines; the fleet box's
@@ -542,6 +546,21 @@ namespace antares::commands::internal {
                 item.Int("colony_ships", colony_ships);
                 item.Int("outpost_ships", outposts);
                 item.Int("transports", transports);
+                // v6: the player's leaders aboard (the player's own fleets only, as the map's fleet
+                // icons show them): name, level, and the turns until one on the way arrives (0: aboard).
+                if (ship.owner == MOX::PLAYER_NUM) {
+                    s_out leaders = item.Add_List("leaders");
+                    int16_t count = 0;
+                    for (int16_t n = node; n != -1 && count < MAX_SHIPS; n = MOX::ship_node[n].next_node, ++count) {
+                        const int16_t officer = MOX::ship[MOX::ship_node[n].ship_idx].officer_index;
+                        if (officer >= 0 && officer < MAX_LEADERS) {
+                            s_out leader = leaders.Append_Object();
+                            leader.Str("name", Utf8(OFFICER::Leader_Name(officer, 0), 80));
+                            leader.Int("level", Leader_Level(officer));
+                            leader.Int("eta", MOX::leaders[officer].eta > 0 ? MOX::leaders[officer].eta : 0);
+                        }
+                    }
+                }
                 s_out sizes = item.Add_List("hulls"); // frigate .. doom star
                 for (const int16_t count : hulls) {
                     sizes.Append_Int(count);
@@ -1237,8 +1256,12 @@ namespace antares::commands::internal {
         return Read_Special_Description(special);
     }
 
+    int32_t Leader_Level(int16_t leader_idx) {
+        return MOX::leaders[leader_idx].player_index == -1 ? OFFICER::Get_Officer_Level(leader_idx) : OFFICER::Owned_Officer_Level(leader_idx);
+    }
+
     // A leader as the officer screens show one (OFFICER::Print_Officer_Data): name, title, level,
-    // portrait, then its special skills (colony or ship ones, by its type) and its general ones,
+    // portrait, arrival, then its special skills (colony or ship ones, by its type) and its general ones,
     // each with its icon, its name, its bonus as printed and its help. `owner` is the player whose
     // bonuses apply (the player a leader for hire would join).
     void Leader_Card(int16_t leader_idx, int16_t owner, s_out g) {
@@ -1246,9 +1269,11 @@ namespace antares::commands::internal {
         g.Int("leader", leader_idx);
         g.Str("name", Utf8(leader.name, sizeof(leader.name)));
         g.Str("title", Utf8(leader.title, sizeof(leader.title)));
-        g.Int("level", leader.level);
+        g.Int("level", Leader_Level(leader_idx));
         g.Str("type", leader.type == LEADER_TYPE_SHIP ? "ship" : "colony");
         g.Int("portrait", k_officer_portraits + leader.pict_num);
+        // Turns until an assigned leader reaches their colony or ship (0: there, or not assigned).
+        g.Int("arriving", leader.status == 1 && leader.eta > 0 ? leader.eta : 0);
         const uint8_t special_type = leader.type == LEADER_TYPE_SHIP ? 1 : 2;
         s_out skills = g.Add_List("skills");
         for (int pass = 0; pass < 2; ++pass) {
@@ -1542,8 +1567,8 @@ namespace antares::commands::internal {
         table->push_back({"cycle_colony_star", e_kind::command, galaxy, 0, "dir: 0 next, 1 previous; from: the selected star", Cycle_Colony_Star});
         table->push_back({"toggle_option", e_kind::command, galaxy, 0, "option: 0-7 (Alt+F1..F8), not 3", Toggle_Option});
         table->push_back({"galaxy", e_kind::query, ANY_SCREEN, 1, "", Query_Galaxy});
-        table->push_back({"fleets", e_kind::query, ANY_SCREEN, 2, "", Query_Fleets});
-        table->push_back({"system", e_kind::query, ANY_SCREEN, 5, "star: star id", Query_System});
+        table->push_back({"fleets", e_kind::query, ANY_SCREEN, 3, "", Query_Fleets});
+        table->push_back({"system", e_kind::query, ANY_SCREEN, 6, "star: star id", Query_System});
         table->push_back({"designs", e_kind::query, ANY_SCREEN, 1, "", Query_Designs});
         table->push_back({"potential_colony", e_kind::query, ANY_SCREEN, 2, "planet: planet id", Query_Potential_Colony});
         table->push_back({"options", e_kind::query, ANY_SCREEN, 2, "", Query_Options});

@@ -218,6 +218,7 @@ func _leader_row(leader: Dictionary, is_governor: bool) -> Control:
 			row.custom_minimum_size.y = height)
 	var picture := _icon("OFFICER.LBX", int(leader.get("portrait", -1)), Vector2(56, 56))
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preload("leader_star.gd").decorate_portrait(picture, leader, 16.0)
 	box.add_child(picture)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 1)
@@ -484,6 +485,15 @@ func _show_fleets() -> void:
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.expand_icon = true
 		button.tooltip_text = "\n".join(fleet.get("lines", []).map(func(line: Dictionary) -> String: return line.text))
+		var aboard: Array = fleet.get("leaders", [])
+		if not aboard.is_empty():
+			var star := preload("leader_star.gd")
+			button.tooltip_text += "\nLeaders aboard:" if aboard.size() > 1 else "\nLeader aboard:"
+			var all_coming := true
+			for leader: Dictionary in aboard:
+				button.tooltip_text += "\n  " + star.describe(String(leader.name), int(leader.level), int(leader.get("eta", 0)))
+				all_coming = all_coming and int(leader.get("eta", 0)) > 0
+			star.add_to(button, 14.0, 0.0, -1, all_coming)
 		var ship := int(fleet.ship)
 		button.pressed.connect(func(): fleet_chosen.emit(ship))
 		fleets_row.add_child(button)
@@ -542,11 +552,13 @@ func _show_governor() -> void:
 		for child in governor_skills.get_children():
 			child.queue_free()
 		portrait.show_sprite("", -1)
+		preload("leader_star.gd").decorate_portrait(portrait, {})
 		governor_title.visible = true
 		governor_name.text = "No governor"
 		governor_title.text = "Assign a colony leader"
 		return
 	portrait.show_sprite("OFFICER.LBX", int(leader.portrait))
+	preload("leader_star.gd").decorate_portrait(portrait, leader, 18.0)
 	governor_name.text = leader.name
 	governor_title.text = leader.title
 	# A leader from the pool takes 5 turns to reach any system but the home one (owner, 2026-11-14:

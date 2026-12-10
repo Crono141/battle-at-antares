@@ -325,6 +325,9 @@ func _show_place() -> void:
 				if art != null:
 					badge.bind(art)
 					badge.show_sprite("OFFICER.LBX", int(aboard.get("card", {}).get("portrait", -1)))
+				# No level star on the badge: the leader's card below shows the level. Grey
+				# while they are on the way.
+				preload("leader_star.gd").decorate_portrait(badge, aboard.get("card", {}), 0.0, false)
 				tile.add_child(badge)
 				if officer == picked:
 					var ring := Panel.new()
@@ -413,6 +416,7 @@ func _card(leader: Dictionary) -> Control:
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait.bind(art)
 	portrait.show_sprite("OFFICER.LBX", int(card.get("portrait", -1)))
+	preload("leader_star.gd").decorate_portrait(portrait, card, 20.0)
 	left.add_child(portrait)
 	var state := Label.new()
 	state.text = String(leader.get("state", ""))
