@@ -820,7 +820,7 @@ namespace antares::native {
             return false;
         }
         if (screen == SCREEN_MAIN_MENU && MAINMENU::autoload_save_slot >= 0) {
-            return false; // -load-save: the legacy menu's first pass loads it, as before (WP3.13)
+            return false; // -load-save: the legacy menu loads it before it draws anything
         }
         if (screen == SCREEN_MAIN_MENU && host::Active() && host::Native_UI() && !Claimed(screen)) {
             // WP3.13: the first title screen comes before the frontend has had time to claim it
