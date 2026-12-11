@@ -1268,10 +1268,9 @@ namespace antares::commands::internal {
             return n;
         }
 
-        // The climates Terraforming can give the planet (ERICNET's completion: a barren planet in
-        // the middle orbit becomes tundra or desert at random).
-        std::vector<int8_t> Terraformed_Climates(int16_t p) {
-            const int8_t climate = (int8_t)MOX::planet[p].climate;
+        // The climates Terraforming can give the planet, from the colony's climate (ERICNET's
+        // completion: a barren planet in the middle orbit becomes tundra or desert at random).
+        std::vector<int8_t> Terraformed_Climates(int16_t p, int8_t climate) {
             const auto& star = MOX::star[MOX::planet[p].star_index];
             switch (climate) {
                 case PLANET_CLIMATE_BARREN:
@@ -1373,27 +1372,36 @@ namespace antares::commands::internal {
             const s_colony saved_colony = MOX::colony[c];
             const s_planet_data saved_planet = MOX::planet[p];
             const s_colony_numbers before = Colony_Numbers(c);
+            // The colony's climate, as the "before" pass worked it out, which Terraforming and Gaia
+            // Transformation go by: Barren under a planetary shield on a Radiated planet.
+            const int8_t colony_climate = (int8_t)MOX::colony[c].climate;
 
             // Each outcome: a climate to give the planet (-1: none), applied with the building.
             std::vector<int8_t> climates{-1};
             if (id == BUILDING_TERRAFORMING) {
-                climates = Terraformed_Climates(p);
+                climates = Terraformed_Climates(p, colony_climate);
             } else if (id == BUILDING_GAIA_TRANSFORMATION) {
                 climates.clear();
-                if (MOX::planet[p].climate == PLANET_CLIMATE_TERRAN) {
+                if (colony_climate == PLANET_CLIMATE_TERRAN) {
                     climates.push_back(PLANET_CLIMATE_GAIA);
                 }
             }
             for (int8_t climate : climates) {
                 s_planet_data& planet = MOX::planet[p];
                 if (climate >= 0) {
-                    planet.food_per_farmer += MOX::food_per_farmer_table[climate] - MOX::food_per_farmer_table[planet.climate];
+                    planet.food_per_farmer += MOX::food_per_farmer_table[climate] - MOX::food_per_farmer_table[colony_climate];
                     planet.climate = climate;
                 } else if (instead) {
                     MOX::colony[c].producing[0] = (int16_t)id;
                 } else if (id == BUILDING_SOIL_ENRICHMENT) {
                     planet.food_per_farmer += COLCALC::food_farmer_bonus.soil_enrichment;
                 } else {
+                    // The buildings it replaces go when it's built (ERICNET::Add_Building).
+                    int16_t replaced[ERICNET::MAX_REPLACED_BUILDINGS];
+                    const int n_replaced = ERICNET::Replaced_Buildings((int16_t)id, replaced);
+                    for (int i = 0; i < n_replaced; ++i) {
+                        MOX::colony[c].buildings[replaced[i]] = 0;
+                    }
                     MOX::colony[c].buildings[id] = 1;
                 }
                 const s_colony_numbers after = Colony_Numbers(c);

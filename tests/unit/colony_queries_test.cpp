@@ -176,6 +176,21 @@ DOCTEST_TEST_CASE("building_effects gives each changed number's breakdown with t
     DOCTEST_CHECK(food_after == 5);
 }
 
+DOCTEST_TEST_CASE("building_effects takes away the building the new one replaces, as completing it does") {
+    Set_Up_();
+    c_colonies_[0].buildings[BUILDING_STAR_BASE] = 1;
+    TECHDATA::buildings[BUILDING_STAR_BASE].maintenance = 2;
+    TECHDATA::buildings[BUILDING_BATTLESTATION].maintenance = 3;
+    const std::string e = Run_("{\"verb\":\"query\",\"what\":\"building_effects\",\"colony\":0,\"item\":" + std::to_string(BUILDING_BATTLESTATION) + "}");
+    // Upkeep 2 with the Star Base, 3 with the Battlestation in its place (not 5).
+    DOCTEST_CHECK(Has_(e, "{\"key\":\"income\",\"before\":-2,\"after\":-3,"));
+    DOCTEST_CHECK(Has_(e, "{\"total\":false,\"value\":\"-3\",\"label\":\"Building upkeep\"},{\"total\":true,\"value\":\"-3\",\"label\":\"Net income\"}"));
+    DOCTEST_CHECK(c_colonies_[0].buildings[BUILDING_STAR_BASE] == 1); // put back
+    DOCTEST_CHECK(c_colonies_[0].buildings[BUILDING_BATTLESTATION] == 0);
+    TECHDATA::buildings[BUILDING_STAR_BASE].maintenance = 0;
+    TECHDATA::buildings[BUILDING_BATTLESTATION].maintenance = 0;
+}
+
 DOCTEST_TEST_CASE("build_turns gives what the turns come from: production put in, net industry, bought") {
     Set_Up_();
     c_colonies_[0].production[ECON_INDUSTRY] = 12;
