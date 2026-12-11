@@ -7,6 +7,10 @@
 // Stand-ins for what src/antares/colony_queries.cpp calls in the game (WP3.4), for
 // tests/unit/colony_queries_test.cpp. Costs, turns and buying are simple and recorded.
 
+namespace MOX {
+    uint8_t food_per_farmer_table[PLANET_CLIMATE_COUNT];
+}
+
 namespace TEST_COLONY {
     int32_t cost = 500;
     int16_t turns = 4;
@@ -160,6 +164,18 @@ namespace COLCALC {
     void __cdecl Colony_Industry_Production(s_colony* c, STRBUILD::s_builder* out) { Fake_Breakdown(c, out, "industry"); }
     void __cdecl Colony_Research_Production(s_colony* c, STRBUILD::s_builder* out) { Fake_Breakdown(c, out, "research"); }
     void __cdecl Colony_Morale(s_colony* c, STRBUILD::s_builder* out) { Fake_Breakdown(c, out, "morale"); }
+
+    s_food_farmer_bonus food_farmer_bonus;
+
+    // A Hydroponic Farm adds 2 food, so building_effects has a change to show.
+    void __cdecl Pre_Import_Computing(s_colony* colony) {
+        if (colony->buildings[BUILDING_HYDROPONIC_FARM] != 0) {
+            colony->production[ECON_FOOD] += 2;
+        }
+    }
+
+    void __cdecl Colony_Pop_Grows(s_colony*) {
+    }
 
     int32_t __cdecl Colony_Product_Cost(s_colony*, int16_t id) {
         return id > 0 ? 100 * id : 250;
