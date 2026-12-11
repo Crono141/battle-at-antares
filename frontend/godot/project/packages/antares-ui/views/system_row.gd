@@ -106,8 +106,9 @@ static func shield_value(strength: int, blocked: int) -> String:
 
 ## The shield's value in battle: each arc by the original's labels (front, right, back, left), their
 ## maximum and what a hit loses to it, or down (the generator out, or a nebula without Hard Shields).
-static func battle_shield_value(arcs: Array, strength: int, blocked: int) -> String:
-	if strength <= 0:
+## Empty for a ship without a shield.
+static func battle_shield_value(arcs: Array, strength: int, blocked: int, shielded: bool) -> String:
+	if not shielded:
 		return ""
 	if blocked <= 0:
 		return "down"

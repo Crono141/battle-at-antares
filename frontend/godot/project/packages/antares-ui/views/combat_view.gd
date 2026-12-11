@@ -3830,7 +3830,7 @@ func _show_scan(index: int) -> void:
 	var arcs: Array = shield.get("arcs", [0, 0, 0, 0])
 	var armor: Dictionary = ship.get("armor", {})
 	var structure: Dictionary = ship.get("structure", {})
-	var shield_detail := ROW.battle_shield_value(arcs, int(shield.get("max", 0)), int(scan.get("shield_blocked", 0)) if int(shield.get("layers", 0)) > 0 else 0)
+	var shield_detail := ROW.battle_shield_value(arcs, int(shield.get("max", 0)), int(scan.get("shield_blocked", 0)) if int(shield.get("layers", 0)) > 0 else 0, int(shield.get("type", 0)) > 0)
 	if not scan.has("shield_blocked"): # a planet: its shield's maximum only
 		shield_detail = "max %d" % int(shield.get("max", 0)) if int(shield.get("max", 0)) > 0 else ""
 	var helps: Dictionary = scan.get("help", {})
