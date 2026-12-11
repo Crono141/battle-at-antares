@@ -196,7 +196,7 @@ func _ship_row(ship: Dictionary) -> Control:
 			face.show_sprite("OFFICER.LBX", int(officer.get("portrait", -1)))
 		# The level star goes on the ship's picture, as the Fleets panel's tiles carry it; the
 		# portrait is only greyed while the leader is on the way.
-		preload("leader_star.gd").decorate_portrait(face, officer, 0.0, false)
+		preload("leader_star.gd").decorate_portrait(face, officer, 0.0)
 		var arriving := int(officer.get("arriving", 0)) > 0
 		preload("leader_star.gd").add_to(picture, 18.0, 2.0, -1 if arriving else int(officer.get("level", 0)), arriving)
 		frame.add_child(face)
@@ -270,7 +270,7 @@ func _show_ship(ship: Dictionary) -> void:
 		row.add_child(names)
 		var who := Label.new()
 		who.theme_type_variation = &"Name"
-		who.text = "%s, level %d" % [String(officer.get("name", "")), int(officer.get("level", 0)) + 1]
+		who.text = preload("leader_star.gd").describe(String(officer.get("name", "")), int(officer.get("level", 0)), int(officer.get("arriving", 0)))
 		names.add_child(who)
 		for skill: Dictionary in officer.get("skills", []):
 			var line := Label.new()

@@ -218,8 +218,7 @@ func _leader_row(leader: Dictionary, is_governor: bool) -> Control:
 			row.custom_minimum_size.y = height)
 	var picture := _icon("OFFICER.LBX", int(leader.get("portrait", -1)), Vector2(56, 56))
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# A governor's row says its turns on the way below, so its portrait has no banner.
-	preload("leader_star.gd").decorate_portrait(picture, leader, 16.0, not is_governor)
+	preload("leader_star.gd").decorate_portrait(picture, leader, 16.0)
 	box.add_child(picture)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 1)
@@ -236,7 +235,7 @@ func _leader_row(leader: Dictionary, is_governor: bool) -> Control:
 	elif is_governor:
 		where = "Governs here" if int(leader.get("eta", 0)) <= 0 else "On the way here: %d turns" % int(leader.eta)
 	elif here >= 0:
-		where = ("Governs " if int(leader.get("eta", 0)) <= 0 else "On the way to ") + String(leader.get("star_name", ""))
+		where = "Governs " + String(leader.get("star_name", "")) if int(leader.get("eta", 0)) <= 0 else "On the way to %s: %d turns" % [String(leader.get("star_name", "")), int(leader.eta)]
 	if not is_governor and not for_hire:
 		var eta := int(leader.get("eta_to", 0))
 		where += "  ·  " + ("arrives at once" if eta <= 0 else "arrives in %d turns" % eta)
@@ -559,8 +558,7 @@ func _show_governor() -> void:
 		governor_title.text = "Assign a colony leader"
 		return
 	portrait.show_sprite("OFFICER.LBX", int(leader.portrait))
-	# No banner on the way: the title below says the turns left.
-	preload("leader_star.gd").decorate_portrait(portrait, leader, 18.0, false)
+	preload("leader_star.gd").decorate_portrait(portrait, leader, 18.0)
 	governor_name.text = leader.name
 	governor_title.text = leader.title
 	# A leader from the pool takes 5 turns to reach any system but the home one (owner, 2026-11-14:
