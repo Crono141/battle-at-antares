@@ -149,6 +149,7 @@ func _ready() -> void:
 func open_panel(area: Rect2, at_star := -1) -> void:
 	var width := _wanted_width(area)
 	open_in(Rect2(area.end.x - width, area.position.y, width, area.size.y))
+	_marked_fleet = -1 # opening boxes the shown fleet again, even one this panel boxed before
 	_set_tab(tab, at_star)
 
 
@@ -253,11 +254,14 @@ func close() -> void:
 	super.close()
 
 
-## What the galaxy marks: a system ringed, or a fleet boxed (one at a time). Only a fleet this
-## panel boxed is unboxed; a fleet box opened beside Colony Leaders keeps its frame.
+## What the galaxy marks: a system ringed, or a fleet boxed (one at a time). A fleet is boxed only
+## when the shown fleet changes, so a refresh leaves a fleet box opened since alone. Only a fleet
+## this panel boxed is unboxed; a fleet box opened beside Colony Leaders keeps its frame.
 func _mark(star: int, fleet: int) -> void:
 	star_marked.emit(star)
 	if fleet >= 0:
+		if fleet == _marked_fleet:
+			return
 		_marked_fleet = fleet
 		fleet_marked.emit(fleet)
 	elif _marked_fleet >= 0:
