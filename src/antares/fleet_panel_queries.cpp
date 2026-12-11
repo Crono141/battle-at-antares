@@ -96,7 +96,9 @@ namespace antares::commands::internal {
             card.Str("hull", Utf8(TECHDATA::hull_data[SDL_clamp((int)d.size, 0, 5)].name, 40));
             card.Str("drive", Utf8(TECHDATA::drives[d.ftl_type].name, 40));
             card.Int("speed", d.combat_speed);
-            card.Int("parsecs", TECHDATA::drives[d.ftl_type].warp_speed);
+            // The speed the ship moves at, with the race's and the Phase Shifter's changes.
+            card.Int("parsecs", SHIPMOVE::Effective_FTL_Speed(
+                ship.owner, d.ftl_type, struct_::Test_Bit_Field((uint8_t*)d.special_device_flags, SPECIAL_PHASE_SHIFTER) != 0));
             card.Str("crew", Utf8(FLT2::Crew_Description_String(s), 60));
             card.Str("shield", d.shield_type == SHIELD_NO_SHIELD ? Utf8(HAROLD::H_Message(HESTR_036_NO_SHIELD), 40) : Utf8(TECHDATA::shields[d.shield_type].name, 40));
             // As the next battle loads them (Load_Combat_Ship): with the specials that still work,

@@ -54,6 +54,13 @@ namespace INITSHIP {
     }
 } // namespace INITSHIP
 
+namespace SHIPMOVE {
+    // The ship card's parsecs: 7, or 9 with a Phase Shifter.
+    int32_t Effective_FTL_Speed(int16_t, int16_t, bool has_phase_shifter) {
+        return has_phase_shifter ? 9 : 7;
+    }
+} // namespace SHIPMOVE
+
 namespace DESIGN {
     void __cdecl Weapon_Arc_String(uint16_t, char* dest_str, int32_t dest_str_size) {
         strlcpy(dest_str, "F", (size_t)dest_str_size);

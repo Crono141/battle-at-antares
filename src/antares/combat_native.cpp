@@ -306,7 +306,8 @@ namespace antares::combat {
                 scan.Str("drive", Utf8(TECHDATA::drives[ship.ftl_type].name, 40));
                 scan.Int("speed", ship.combat_speed_base);
                 scan.Str("crew", Utf8(CMBTDRW1::Crew_Quality_String(ship.crew_quality), 60));
-                scan.Int("parsecs", TECHDATA::drives[ship.ftl_type].warp_speed);
+                // The speed the original's scan prints, with the race's and the Phase Shifter's changes.
+                scan.Int("parsecs", CMBTDRW1::Ship_View_FTL_Speed(const_cast<s_combat_data&>(ship)));
                 scan.Str("structure_name", commands::internal::Structure_Name(
                     struct_::Test_Bit_Field(const_cast<uint8_t*>(ship.special_device_flags), SPECIAL_REINFORCED_HULL) != 0));
                 // What a hit loses to the shield now (CMBTFIRE's rule): nothing with the generator
