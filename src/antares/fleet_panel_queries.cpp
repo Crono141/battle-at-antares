@@ -99,17 +99,16 @@ namespace antares::commands::internal {
             card.Int("parsecs", TECHDATA::drives[d.ftl_type].warp_speed);
             card.Str("crew", Utf8(FLT2::Crew_Description_String(s), 60));
             card.Str("shield", d.shield_type == SHIELD_NO_SHIELD ? Utf8(HAROLD::H_Message(HESTR_036_NO_SHIELD), 40) : Utf8(TECHDATA::shields[d.shield_type].name, 40));
-            // As the design screen gives them, with the specials that still work, the strength in
-            // proportion to the generator's hits left (as the ship scan gives it) and nothing
-            // blocked once the generator is out.
+            // As the next battle loads them (Load_Combat_Ship): with the specials that still work,
+            // the full strength while the generator has any hits left, as the arcs recharge to it,
+            // and nothing once it has none.
             auto working = [&](int16_t special) {
                 return struct_::Test_Bit_Field((uint8_t*)d.special_device_flags, special) != 0 &&
                     struct_::Test_Bit_Field(ship.special_device_damage_flags, special) == 0;
             };
             const int32_t shield_hits = TECHDATA::hull_data[SDL_clamp((int)d.size, 0, HULL_CLASS_COUNT - 1)].shield_hp;
             const int32_t shield_hits_left = TECHDATA::Damaged_Shield_Hits(shield_hits, ship.shield_damage_percent);
-            const int32_t shield_strength = Ship_Shield_Strength(d.size, d.shield_type, working(SPECIAL_MULTI_PHASED_SHIELDS));
-            card.Int("shield_strength", TECHDATA::Damaged_Shield_Strength(shield_strength, shield_hits_left, shield_hits));
+            card.Int("shield_strength", shield_hits_left > 0 ? Ship_Shield_Strength(d.size, d.shield_type, working(SPECIAL_MULTI_PHASED_SHIELDS)) : 0);
             card.Int("shield_blocked", shield_hits_left > 0 ? Ship_Shield_Blocked(d.shield_type, working(SPECIAL_HARD_SHIELDS)) : 0);
             card.Str("structure_name", Structure_Name(struct_::Test_Bit_Field((uint8_t*)d.special_device_flags, SPECIAL_REINFORCED_HULL) != 0));
             card.Str("computer", Utf8(TECHDATA::computers[d.computer_type].name, 40));

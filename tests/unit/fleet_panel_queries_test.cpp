@@ -76,9 +76,9 @@ DOCTEST_TEST_CASE("the Fleets panel's ship detail and relocation (WP3.5c)") {
     DOCTEST_CHECK(TEST_FLEET_PANEL::relocations == 1);
 }
 
-// A damaged shield on the ship's card: its strength in proportion to the generator's hits left
-// (rounded up, as the ship scan's), and down once none are left.
-DOCTEST_TEST_CASE("the ship card scales a damaged shield to the generator's hits left") {
+// A damaged shield on the ship's card: full strength while the generator has any hits left, as
+// the next battle loads it, and down once none are left.
+DOCTEST_TEST_CASE("the ship card gives a damaged shield the strength the next battle gives it") {
     for (auto& p : f_players_) {
         p = s_player{};
     }
@@ -107,9 +107,9 @@ DOCTEST_TEST_CASE("the ship card scales a damaged shield to the generator's hits
     // The fake's arc strength is 50.
     DOCTEST_CHECK(Has_(card(), "\"shield_strength\":50,\"shield_blocked\":5"));
     ship.shield_damage_percent = 40; // 3 of 6 hits left
-    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":25,\"shield_blocked\":5"));
-    ship.shield_damage_percent = 10; // 5 of 6: 41.7 rounds up
-    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":42,\"shield_blocked\":5"));
+    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":50,\"shield_blocked\":5"));
+    ship.shield_damage_percent = 80; // 1 of 6 left
+    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":50,\"shield_blocked\":5"));
     ship.shield_damage_percent = 90; // none left: down
     DOCTEST_CHECK(Has_(card(), "\"shield_strength\":0,\"shield_blocked\":0"));
     ship.shield_damage_percent = 100;
