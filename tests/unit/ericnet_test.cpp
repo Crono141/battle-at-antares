@@ -445,3 +445,36 @@ DOCTEST_TEST_CASE("configured building list controls combat invalidation") {
 }
 
 }
+DOCTEST_TEST_CASE("a completed building removes the buildings it replaces") {
+    Reset_Colony_();
+    MOX::colony[0].buildings[BUILDING_STAR_BASE] = 1;
+    MOX::colony[0].buildings[BUILDING_BATTLESTATION] = 1;
+    ERICNET::Add_Building(0, BUILDING_STAR_FORTRESS);
+    DOCTEST_CHECK(MOX::colony[0].buildings[BUILDING_STAR_FORTRESS] == 1);
+    DOCTEST_CHECK(MOX::colony[0].buildings[BUILDING_BATTLESTATION] == 0);
+    DOCTEST_CHECK(MOX::colony[0].buildings[BUILDING_STAR_BASE] == 0);
+    DOCTEST_CHECK((MOX::player[0].bc == 0));
+
+    Reset_Colony_();
+    MOX::colony[0].buildings[BUILDING_RADIATION_SHIELD] = 1;
+    MOX::colony[0].buildings[BUILDING_FLUX_SHIELD] = 1;
+    ERICNET::Add_Building(0, BUILDING_BARRIER_SHIELD);
+    DOCTEST_CHECK(MOX::colony[0].buildings[BUILDING_BARRIER_SHIELD] == 1);
+    DOCTEST_CHECK(MOX::colony[0].buildings[BUILDING_FLUX_SHIELD] == 0);
+    DOCTEST_CHECK(MOX::colony[0].buildings[BUILDING_RADIATION_SHIELD] == 0);
+
+    // The pollution buildings come back as their cost, only when there.
+    Reset_Colony_();
+    TECHDATA::buildings[BUILDING_POLLUTION_PROCESSOR].cost = 120;
+    TECHDATA::buildings[BUILDING_ATMOSPHERE_RENEWER].cost = 150;
+    MOX::colony[0].buildings[BUILDING_POLLUTION_PROCESSOR] = 1;
+    ERICNET::Add_Building(0, BUILDING_CORE_WASTE_DUMP);
+    DOCTEST_CHECK(MOX::colony[0].buildings[BUILDING_CORE_WASTE_DUMP] == 1);
+    DOCTEST_CHECK(MOX::colony[0].buildings[BUILDING_POLLUTION_PROCESSOR] == 0);
+    DOCTEST_CHECK((MOX::player[0].bc == 120));
+
+    int16_t replaced[ERICNET::MAX_REPLACED_BUILDINGS];
+    DOCTEST_CHECK(ERICNET::Replaced_Buildings(BUILDING_BATTLESTATION, replaced) == 1);
+    DOCTEST_CHECK(replaced[0] == BUILDING_STAR_BASE);
+    DOCTEST_CHECK(ERICNET::Replaced_Buildings(BUILDING_STAR_BASE, replaced) == 0);
+}
