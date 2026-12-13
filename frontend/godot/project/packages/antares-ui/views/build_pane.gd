@@ -921,8 +921,6 @@ var _effects_box: VBoxContainer
 var _effects_item := -1
 var _effects_name := ""
 
-const EFFECT_GOOD := Color(0.45, 0.9, 0.45)
-const EFFECT_BAD := Color(1.0, 0.4, 0.35)
 ## Each effect's label (food, industry and income: what the colony has left, as the build time
 ## counts industry).
 const EFFECT_NAMES := {
@@ -974,7 +972,7 @@ func _effect_row(e: Dictionary, with_item: String) -> HBoxContainer:
 	var name_label := _effect_text(String(EFFECT_NAMES.get(key, key.capitalize())), null)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
-	row.add_child(_effect_text("%+d%s" % [after - before, unit], EFFECT_GOOD if after > before else EFFECT_BAD))
+	row.add_child(_effect_text("%+d%s" % [after - before, unit], Themes.good_color(self) if after > before else Themes.bad_color(self)))
 	var fmt := "%+d" if key in ["food", "income"] else "%d" # a surplus or a shortfall
 	var pct := "%" if key == "morale" else ""
 	var span := _effect_text(("  " + fmt + "%s → " + fmt + "%s") % [before, pct, after, pct], null)
@@ -1005,7 +1003,7 @@ func _value_row(name: String, value: String) -> HBoxContainer:
 ## Room between a row's right-aligned number and the detail box's scroll bar, while it shows.
 func _scroll_gap(row: HBoxContainer) -> void:
 	var gap := Control.new()
-	gap.custom_minimum_size.x = 8
+	gap.custom_minimum_size.x = Themes.constant_or(self, &"scroll_gap", &"Detail", 8)
 	gap.visible = detail_scroll.get_v_scroll_bar().visible
 	gap.add_to_group(&"build_detail_gap")
 	row.add_child(gap)
@@ -1014,7 +1012,7 @@ func _scroll_gap(row: HBoxContainer) -> void:
 func _effect_text(text: String, color: Variant) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_font_size_override("font_size", Themes.font_size_or(self, &"font_size", &"Detail", 15))
 	if color != null:
 		l.add_theme_color_override("font_color", color)
 	return l
@@ -1102,7 +1100,7 @@ func _show_detail(item: Dictionary) -> void:
 	if description != "":
 		# The line between this colony's numbers and the game's help text.
 		var divider := HSeparator.new()
-		divider.add_theme_constant_override("separation", 10)
+		divider.add_theme_constant_override("separation", Themes.constant_or(self, &"divider", &"Detail", 10))
 		divider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var divider_row := HBoxContainer.new()
 		divider_row.add_theme_constant_override("separation", 0)

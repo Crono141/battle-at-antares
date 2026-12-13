@@ -53,8 +53,6 @@ const SEPARATION := 4.0
 ## largest first (the legacy screen's own sorts).
 const DESCENDING_FIRST := ["farmers", "workers", "scientists", "population"]
 const JOB_OUTPUT := ["food", "industry", "research"]
-const GOOD_COLOR := Color(0.45, 0.9, 0.45)
-const BAD_COLOR := Color(1.0, 0.4, 0.35)
 
 var art: Node
 var colonies: Array = [] # the `colonies` query's rows, in the shown order
@@ -412,10 +410,10 @@ func _name_cell(c: Dictionary) -> Control:
 	box.add_child(name_label)
 	box.set_meta("name_label", name_label)
 	var note := ""
-	var color := BAD_COLOR
+	var color := Themes.bad_color(self)
 	if c.has("event"):
 		note = String(c.event)
-		color = GOOD_COLOR if c.get("event_good", false) else BAD_COLOR
+		color = Themes.good_color(self) if c.get("event_good", false) else Themes.bad_color(self)
 	elif c.get("blockaded", false):
 		note = "Blockaded"
 	if note != "":
@@ -604,7 +602,7 @@ func _show_info(colony_id: int) -> void:
 	growth_line.tooltip_text = "Toward the next colonist (1,000k), and the growth a turn"
 	growth_line.mouse_filter = Control.MOUSE_FILTER_PASS
 	if growth < 0:
-		growth_line.add_theme_color_override("font_color", BAD_COLOR)
+		growth_line.add_theme_color_override("font_color", Themes.bad_color(self))
 	_scan_line(String(scan.gravity))
 	_scan_line(built)
 	_scan_line(String(scan.minerals))
@@ -691,7 +689,7 @@ func _icon_row(runs: Array, width: float) -> Control:
 			if r.kind == "pollution" or r.kind == "import":
 				icon.modulate = Color(1, 1, 1, 0.75)
 			elif r.kind == "short":
-				icon.modulate = BAD_COLOR
+				icon.modulate = Themes.bad_color(self)
 			row.add_child(icon)
 	return row
 
@@ -719,7 +717,7 @@ func _show_empire() -> void:
 		value.text = pair[1]
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if (pair[0] == "Income" and income < 0) or (pair[0] == "Food" and food < 0):
-			value.add_theme_color_override("font_color", BAD_COLOR)
+			value.add_theme_color_override("font_color", Themes.bad_color(self))
 		empire_grid.add_child(value)
 
 

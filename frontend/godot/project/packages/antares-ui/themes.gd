@@ -21,6 +21,12 @@ extends RefCounted
 ##               sides meet the screen frame: as it is at the bottom, upside down at the top
 ## Views read the layout values as Theme constants of the type "Screen", with "content_top" (where
 ## panes start under the top bar) worked out from them.
+## Some views also read entries a theme needn't set, with a fallback for themes that don't (see
+## `color_or`): the Label colours "good_color" and "bad_color" (good news and bad: a figure going
+## up or down, a shortage), and of the type "Detail" (the build pane's detail box) the font size
+## "font_size" (its rows of figures) and the constants "scroll_gap" (between a row's right-aligned
+## figure and the scroll bar, while it shows) and "divider" (the height of the line above the help
+## text).
 
 const SETTINGS := "user://antares-ui.cfg"
 const ICON_HEIGHT := 28
@@ -116,6 +122,40 @@ static func _add_screen_constants(built: Dictionary) -> void:
 	var bar_top := inset - 3 if inset > 0 else 6
 	var pocket := 9 if inset > 0 else 0
 	t.set_constant("content_top", "Screen", bar_top + int(built.get("bar_height", 36)) + pocket + maxi(int(built.get("pane_gap", 0)), 4))
+
+
+## The fallbacks of the Label colours "good_color" and "bad_color".
+const GOOD_COLOR := Color(0.45, 0.9, 0.45)
+const BAD_COLOR := Color(1.0, 0.4, 0.35)
+
+
+## A theme entry that themes needn't set: the theme's, or `fallback` when it has none.
+static func color_or(c: Control, name: StringName, type: StringName, fallback: Color) -> Color:
+	return c.get_theme_color(name, type) if c.has_theme_color(name, type) else fallback
+
+
+static func constant_or(c: Control, name: StringName, type: StringName, fallback: int) -> int:
+	return c.get_theme_constant(name, type) if c.has_theme_constant(name, type) else fallback
+
+
+## Font sizes are looked up in the themes themselves: has_theme_font_size counts a theme's
+## default_font_size as having every one.
+static func font_size_or(c: Control, name: StringName, type: StringName, fallback: int) -> int:
+	var node: Node = c
+	while node != null:
+		var t: Theme = node.get("theme") if node is Control or node is Window else null
+		if t != null and t.get_font_size_list(type).has(String(name)):
+			return t.get_font_size(name, type)
+		node = node.get_parent()
+	return fallback
+
+
+static func good_color(c: Control) -> Color:
+	return color_or(c, &"good_color", &"Label", GOOD_COLOR)
+
+
+static func bad_color(c: Control) -> Color:
+	return color_or(c, &"bad_color", &"Label", BAD_COLOR)
 
 
 ## The player's choice (a package id), or "".
