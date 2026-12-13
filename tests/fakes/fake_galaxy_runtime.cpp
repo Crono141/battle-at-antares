@@ -380,11 +380,16 @@ namespace REPORT {
     }
 } // namespace REPORT
 
-// The turn summary query (todo.cpp): no messages.
+// The turn summary query (todo.cpp): no messages unless a test sets TEST_MESSAGES::count, the
+// player's messages then the first `count` of msgs (the colony query's build).
+namespace TEST_MESSAGES {
+    int16_t count = 0;
+} // namespace TEST_MESSAGES
+
 namespace MSG_ {
     s_MSG msgs[MAX_MESSAGES];
     int16_t __cdecl N_Msgs_For_Player(int16_t) {
-        return 0;
+        return TEST_MESSAGES::count;
     }
     int16_t __cdecl First_Msg_For_Player(int16_t) {
         return 0;
