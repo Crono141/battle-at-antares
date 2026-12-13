@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "string_overrides.h"
+#include "antares/string_table.h"
 
 namespace HAROLD {
     s_mouse_list saved_mouse_list[10];
@@ -1372,8 +1373,9 @@ namespace HAROLD {
                 break;
         }
 
-        std::vector<char> loaded(load_size);
-        farload::Farload_Data_Static(strings_file, 0, loaded.data(), 0, 1, (int32_t)load_size);
+        // Antares (#90): at the file's own record size, if it holds the 397 texts; the original
+        // stopped on any size but this language's.
+        std::vector<char> loaded = antares::string_table::Load_H_Strings(strings_file, load_size, 397);
         string_overrides::Apply_Table(strings_file, &loaded, 397);
         MOX::h_strings.swap(loaded);
         size_t offset = 0;
