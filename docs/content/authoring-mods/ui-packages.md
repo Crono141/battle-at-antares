@@ -150,7 +150,11 @@ The views ask the theme for these type variations: `Pane`, `Row`, `RowOpen`, `Sl
 (`PanelContainer`); `SlotButton` (the bar's figures), `SideTab` (the right edge's tabs) and
 `Toggle` (`Button`); `Heading`, `Name`, `Dim` and `Section` (`Label`). An armed button (a pressed
 toggle) letters in the button's `font_pressed_color`, glowing with the `Button` constant `glow`
-and colour `glow_color`. `packages/antares-ui/themes.gd` has the details;
+and colour `glow_color`. A ship's system rows (the ship card, the battle scan and the design
+screen) take their sizes from the theme type `SystemRow`: the constants `separation` (between the
+glyph, the part and the value), `height` and `glyph` (the glyph's size), and the font sizes `part`
+(the design screen's part names and drop-downs) and `value`. A theme that leaves any of them out
+gets 6, 24, 20, 14 and 12. `packages/antares-ui/themes.gd` has the details;
 `packages/antares-ui-glass/theme.gd` is a short example made of `StyleBoxFlat`s.
 
 A theme reads its own files (images, fonts) as files, not as imported Godot resources:

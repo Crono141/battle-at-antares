@@ -375,18 +375,18 @@ func _show_systems() -> void:
 		return
 	var shield: Dictionary = design.shield
 	_systems_box.add_child(ROW.make("shield", _system_choice("shield", _systems.get("shields", []), int(shield.shield)),
-		ROW.shield_value(int(shield.strength), int(shield.blocked))))
+		ROW.shield_value(int(shield.strength), int(shield.blocked)), 1.0, ROW.PART_THEMED))
 	var armor: Dictionary = design.armor
-	# The parts' names at the drop-downs' size (14), so the longest drive names fit.
-	_systems_box.add_child(ROW.make("armor", String(armor.name), "%d armor" % int(armor.armor), 1.0, 14))
-	_systems_box.add_child(ROW.make("structure", String(armor.get("structure_name", "")), "%d structure" % int(armor.structure), 1.0, 14))
+	# The parts' names and the drop-downs at the theme's part size, so the longest drive names fit.
+	_systems_box.add_child(ROW.make("armor", String(armor.name), "%d armor" % int(armor.armor), 1.0, ROW.PART_THEMED))
+	_systems_box.add_child(ROW.make("structure", String(armor.get("structure_name", "")), "%d structure" % int(armor.structure), 1.0, ROW.PART_THEMED))
 	var computer: Dictionary = design.computer
 	var computer_row := ROW.make("computer", _system_choice("computer", _systems.get("computers", []), int(computer.computer)),
-		"%+d beam attack" % int(design.beam_attack))
+		"%+d beam attack" % int(design.beam_attack), 1.0, ROW.PART_THEMED)
 	ROW.tip_value(computer_row, ROW.bonus_tip(design.get("bonus_parts", []), "attack"))
 	_systems_box.add_child(computer_row)
 	var drive: Dictionary = design.drive
-	_systems_box.add_child(ROW.make("drive", String(drive.name), ROW.drive_value(int(drive.parsecs), int(drive.combat_speed), drive), 1.0, 14))
+	_systems_box.add_child(ROW.make("drive", String(drive.name), ROW.drive_value(int(drive.parsecs), int(drive.combat_speed), drive), 1.0, ROW.PART_THEMED))
 
 
 func _system_choice(key: String, items: Array, current: int) -> OptionButton:
@@ -395,8 +395,6 @@ func _system_choice(key: String, items: Array, current: int) -> OptionButton:
 	pick.theme_type_variation = &"ListItem" # readable on the row (a flat button's text was dark)
 	pick.fit_to_longest_item = false
 	pick.clip_text = true
-	pick.custom_minimum_size = Vector2(0, 24)
-	pick.add_theme_font_size_override("font_size", 14)
 	for item: Dictionary in items:
 		pick.add_item(String(item.name), int(item[key]))
 		if int(item.get("cost", 0)) > 0:

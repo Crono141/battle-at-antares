@@ -5,14 +5,20 @@ extends RefCounted
 
 
 const ARC_LABELS := ["F", "R", "B", "L"]
+## The theme type holding the rows' sizes: constants "separation", "height" and "glyph", font sizes
+## "part" and "value" (themes.gd gives a theme without them its defaults).
+const THEME_TYPE := &"SystemRow"
+## `part_font` for a part at the theme's "part" size (the design panel's names and drop-downs).
+const PART_THEMED := -1
 
 
-## `part_font` 0 keeps the theme's size; `scale` sizes the rest (the ship card's smaller look).
+## `part_font` 0 keeps the part's own size, PART_THEMED takes the theme's; `scale` sizes the rest
+## (the ship card's smaller look). Sized from the theme once the row is in the tree, and again when
+## the theme changes.
 static func make(kind: String, part: Variant, value: String, scale := 1.0, part_font := 0) -> HBoxContainer:
 	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", roundi(6.0 * scale))
-	line.custom_minimum_size.y = roundi(24.0 * scale)
-	line.add_child(glyph(kind, roundi(20.0 * scale)))
+	var mark := glyph(kind)
+	line.add_child(mark)
 	var shown: Control = part if part is Control else null
 	if shown == null:
 		var label := Label.new()
@@ -20,8 +26,6 @@ static func make(kind: String, part: Variant, value: String, scale := 1.0, part_
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if part_font > 0:
-			label.add_theme_font_size_override("font_size", part_font)
 		shown = label
 	shown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(shown)
@@ -30,9 +34,23 @@ static func make(kind: String, part: Variant, value: String, scale := 1.0, part_
 	detail.text = value
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	detail.add_theme_font_size_override("font_size", roundi(12.0 * scale))
 	line.add_child(detail)
+	line.theme_changed.connect(func(): _fit(line, mark, shown, detail, scale, part_font))
 	return line
+
+
+static func _fit(line: HBoxContainer, mark: Control, shown: Control, detail: Label, scale: float, part_font: int) -> void:
+	var separation := roundi(line.get_theme_constant("separation", THEME_TYPE) * scale)
+	# The override notifies the row again: set only when it changes.
+	if line.get_theme_constant("separation") != separation:
+		line.add_theme_constant_override("separation", separation)
+	line.custom_minimum_size.y = roundi(line.get_theme_constant("height", THEME_TYPE) * scale)
+	var side := roundi(line.get_theme_constant("glyph", THEME_TYPE) * scale)
+	mark.custom_minimum_size = Vector2(side, side)
+	var part_size := line.get_theme_font_size("part", THEME_TYPE) if part_font == PART_THEMED else part_font
+	if part_size > 0:
+		shown.add_theme_font_size_override("font_size", part_size)
+	detail.add_theme_font_size_override("font_size", roundi(line.get_theme_font_size("value", THEME_TYPE) * scale))
 
 
 ## Where a combat value comes from, one part a line ("Electronic Computer +25", "Darlok race -5"),
