@@ -77,6 +77,10 @@ namespace REPORT {
                 return true;
             case MSG_TYPE_HYPERSPACE_BEAST:
                 return msg.u.hyperspace_beast.ship_idx != -1 && msg.u.hyperspace_beast.fate != 0;
+            case MSG_TYPE_SPY_ASSASSINATION:
+                // Both sides get it: a spy lost for its owner, as the other spy losses; the
+                // assassin's owner (victim_id) reads of a win.
+                return msg.u.spy_assasination.victim_id != MOX::PLAYER_NUM;
             default:
                 return false;
         }
@@ -150,6 +154,10 @@ namespace REPORT {
 
                         case MSG_TYPE_HYPERSPACE_BEAST:
                             should_show = Is_Serious_Msg(*msg);
+                            break;
+
+                        case MSG_TYPE_SPY_ASSASSINATION:
+                            should_show = Is_Serious_Msg(*msg) || MOX::settings.only_show_serious_turn_summary_reports == 0;
                             break;
 
                         case MSG_TYPE_DIPLOMACY:

@@ -10,6 +10,11 @@ namespace antares::todo {
     void Note_Colonize(int16_t) {}
     void Note_Hire(int16_t) {}
     void Note_Report(const char*, bool) {}
+    void Message_Text(char* out, size_t size, s_MSG*) {
+        if (out != nullptr && size > 0) {
+            out[0] = '\0';
+        }
+    }
     int32_t Open_Count() {
         return 0;
     }

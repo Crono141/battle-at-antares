@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "antares/native.h"
+#include "antares/todo.h"
 
 namespace {
     int16_t turn_sum_list_y[16] = {
@@ -131,7 +132,7 @@ namespace TURNSUM {
             std::string items;
             for (int16_t pos = 0; pos < num_msgs; ++pos) {
                 char text[256];
-                MSG_::sprintf_msg(text, sizeof(text), &MSG_::msgs[order[pos]]);
+                antares::todo::Message_Text(text, sizeof(text), &MSG_::msgs[order[pos]]);
                 items += std::string(pos == 0 ? "" : ",") + "{\"msg\":" + std::to_string(order[pos]) + ",\"text\":" +
                     antares::native::Quote(text) + ",\"serious\":" + (REPORT::Is_Serious_Msg(MSG_::msgs[order[pos]]) ? "true" : "false") + "}";
             }

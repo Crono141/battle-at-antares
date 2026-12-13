@@ -376,7 +376,7 @@ namespace antares::todo {
             for (int16_t pos = 0; pos < count; ++pos) {
                 s_MSG& msg = MSG_::msgs[order[pos]];
                 char text[256];
-                MSG_::sprintf_msg(text, sizeof(text), &msg);
+                Message_Text(text, sizeof(text), &msg);
                 s_out item = list.Append_Object();
                 item.Int("msg", order[pos]);
                 item.Str("text", commands::internal::Utf8(text, sizeof(text)));
@@ -430,7 +430,7 @@ namespace antares::todo {
             for (int16_t pos = 0; pos < count; ++pos) {
                 s_MSG& msg = MSG_::msgs[order[pos]];
                 char text[256];
-                MSG_::sprintf_msg(text, sizeof(text), &msg);
+                Message_Text(text, sizeof(text), &msg);
                 int16_t colony = -1;
                 int16_t star = -1;
                 if (msg.msg_type == MSG_TYPE_COLONY) {
@@ -606,6 +606,57 @@ namespace antares::todo {
     void Note_Report(const char* text, bool serious) {
         Forget_Old_Reports();
         s_reports.push_back({(int32_t)MOX::stardate, text != nullptr ? text : "", serious});
+    }
+
+    void Message_Text(char* out, size_t size, s_MSG* msg) {
+        if (out == nullptr || size == 0) {
+            return;
+        }
+        out[0] = '\0';
+        if (msg == nullptr) {
+            return;
+        }
+        if (MOX::settings.language == 0) {
+            switch (msg->msg_type) {
+                case MSG_TYPE_LOST_ATTACKING_SPY: {
+                    const int16_t target = msg->u.lost_attacking_spy.player_idx;
+                    if (target >= 0 && target < MAX_PLAYERS) {
+                        snprintf(out, size, "Your spy in the %s empire was caught.", MOX::player[target].race_name);
+                        return;
+                    }
+                    break;
+                }
+                case MSG_TYPE_LOST_DEFENDING_SPY: {
+                    const int count = msg->u.lost_defending_spy.count;
+                    if (count == 1) {
+                        snprintf(out, size, "Enemy spies killed one of your defending spies.");
+                    } else {
+                        snprintf(out, size, "Enemy spies killed %d of your defending spies.", count);
+                    }
+                    return;
+                }
+                case MSG_TYPE_SPY_ASSASSINATION: {
+                    // The spy's owner (plr_a) reads this one; the assassin's owner (victim_id) keeps
+                    // the game's "<leader> assassinated a <race> spy ...".
+                    const s_MSG_spy_assasination& a = msg->u.spy_assasination;
+                    if (a.victim_id == MOX::PLAYER_NUM) {
+                        break;
+                    }
+                    if (a.plr_a == a.plr_b) {
+                        snprintf(out, size, "One of your defending spies was assassinated.");
+                        return;
+                    }
+                    if (a.plr_b >= 0 && a.plr_b < MAX_PLAYERS) {
+                        snprintf(out, size, "Your spy in the %s empire was assassinated.", MOX::player[a.plr_b].race_name);
+                        return;
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        MSG_::sprintf_msg(out, (uint32_t)size, msg);
     }
 
 } // namespace antares::todo

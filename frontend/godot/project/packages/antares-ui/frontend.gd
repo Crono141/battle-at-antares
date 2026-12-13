@@ -1648,14 +1648,27 @@ func _gain_discovery_step() -> bool:
 	return false
 
 
+var _bar_laid_out := false # the galaxy bar's buttons have their places: the list opens under TO DO
+
+
 func _todo_may_open() -> bool:
 	if native_screen != Screens.MAIN or overlay.visible or legacy.visible or not galaxy.visible:
+		return false
+	if not _bar_laid_out:
+		var row: Container = _view("galaxy_bar").get_node("Row")
+		if not row.sort_children.is_connected(_on_bar_sorted):
+			row.sort_children.connect(_on_bar_sorted, CONNECT_ONE_SHOT)
+			row.queue_sort()
 		return false
 	for scene_name in FLYOUTS:
 		var other: Control = _views.get(scene_name)
 		if other != null and other.visible:
 			return false
 	return _todo_total() > 0
+
+
+func _on_bar_sorted() -> void:
+	_bar_laid_out = true
 
 
 var _orphan_system_time := 0.0
