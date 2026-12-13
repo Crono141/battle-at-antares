@@ -176,9 +176,14 @@ func panel_width() -> float:
 	return _rect.end.x - rest_left()
 
 
-## The fleet again; when its first ship is gone, the player's first fleet.
+## The fleet again; when its first ship is gone, the player's first fleet. On "No ... fleets", only
+## a fleet the filter now shows replaces it.
 func refresh() -> void:
-	if not fleet.is_empty():
+	if fleet.is_empty():
+		return
+	if _empty.visible and filter != "":
+		_cycle(0) # asks next_fleet only: the old fleet isn't drawn or marked while it answers
+	else:
 		command.emit({"verb": "query", "what": "fleet", "ship": int(fleet.ship), "_reply_to": "_after_reload"})
 
 
