@@ -1012,9 +1012,10 @@ func _bar_part(bar: ProgressBar, fill: StyleBox, color: Color, from: float, to: 
 
 
 ## Above the bar, what END TURN does: "3 turns · +195 next turn" (the turns in the colony screen's
-## words, the query's "turns_text"), or "Done next turn · 86 carries
-## over" when it finishes the item and the rest goes on to the next ("goes on down the queue" under
-## the multibuild rule, where it can finish the next items the same turn).
+## words, the query's "turns_text"), or "Done next turn · 86 carries over" when it finishes the item
+## and the rest waits for the next. Under the multibuild rule the rest is spent on the next item the
+## same turn and can finish it: "goes straight into the next item" (the next in the queue, or the
+## same again when it repeats), or "goes on to autobuild's pick" when autobuild chooses it.
 func _build_turns(build: Dictionary) -> String:
 	if build.get("halted", false):
 		return "Halted: space anomaly"
@@ -1028,7 +1029,9 @@ func _build_turns(build: Dictionary) -> String:
 	if over >= 0:
 		if over == 0:
 			return "Done next turn"
-		var goes := "goes on down the queue" if build.get("multibuild", false) else "carries over"
+		var goes := "carries over"
+		if build.get("multibuild", false):
+			goes = "goes on to autobuild's pick" if build.get("next_by_autobuild", false) else "goes straight into the next item"
 		return "Done next turn · %s %s" % [_thousands(over), goes]
 	var text := String(build.get("turns_text", ""))
 	if per_turn > 0:
