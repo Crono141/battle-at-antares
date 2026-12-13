@@ -1266,6 +1266,7 @@ DOCTEST_TEST_CASE("combat bonus parts add up to the design's and the ship's tota
     MOX::crew_data[CREW_QUALITY_VETERAN] = {0, 15, 15, 0};
     MOX::crew_data[CREW_QUALITY_ELITE] = {0, 30, 25, 0};
     TECHDATA::hull_data[SHIP_SIZE_SMALL].strat_def_bonus = 50;
+    TECHDATA::hull_data[SHIP_SIZE_SMALL].computer_hp = 2;
     Check_Parts_Add_Up_();
 
     for (int16_t special : {SPECIAL_BATTLE_SCANNER, SPECIAL_AUGMENTED_ENGINES, SPECIAL_ECM_JAMMER, SPECIAL_INERTIAL_NULLIFIER,
@@ -1312,4 +1313,31 @@ DOCTEST_TEST_CASE("a ship's damaged specials leave its combat bonus parts, as in
     DOCTEST_CHECK(has_part(ship_parts, SPECIAL_BATTLE_SCANNER));
     // The design alone has no damage.
     DOCTEST_CHECK(has_part(INITSHIP::Combat_Bonus_Parts(ship.d, -1), SPECIAL_INERTIAL_NULLIFIER));
+}
+
+DOCTEST_TEST_CASE("a ship's computer leaves its combat bonus parts with no hits left, as in combat") {
+    Reset_Initship_();
+    s_ship_data& ship = ships[0];
+    ship.owner = kPlayer;
+    ship.d.ship_type = SHIP_TYPE_COMBAT;
+    ship.d.size = SHIP_SIZE_SMALL;
+    ship.d.computer_type = COMPUTER_ELECTRONIC_COMPUTER;
+    ship.officer_index = -1;
+    TECHDATA::computers[COMPUTER_ELECTRONIC_COMPUTER].bonus = 25;
+    TECHDATA::hull_data[SHIP_SIZE_SMALL].computer_hp = 2;
+    auto computer_bonus = [](const std::vector<INITSHIP::s_combat_bonus_part>& parts) {
+        int16_t bonus = 0;
+        for (const INITSHIP::s_combat_bonus_part& part : parts) {
+            if (part.source == INITSHIP::BONUS_SOURCE_COMPUTER) bonus = (int16_t)(bonus + part.value);
+        }
+        return bonus;
+    };
+    DOCTEST_CHECK(computer_bonus(INITSHIP::Combat_Bonus_Parts(ship.d, 0)) == 25);
+    // A hit left is enough (CMBTFIR2::Computer_Bonus).
+    ship.computer_damage = 1;
+    DOCTEST_CHECK(computer_bonus(INITSHIP::Combat_Bonus_Parts(ship.d, 0)) == 25);
+    ship.computer_damage = 2;
+    DOCTEST_CHECK(computer_bonus(INITSHIP::Combat_Bonus_Parts(ship.d, 0)) == 0);
+    // The design alone has no damage.
+    DOCTEST_CHECK(computer_bonus(INITSHIP::Combat_Bonus_Parts(ship.d, -1)) == 25);
 }

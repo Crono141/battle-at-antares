@@ -202,7 +202,8 @@ namespace INITSHIP {
     };
     // ship_idx -1: the design alone (Get_Design_Combat_Bonuses); otherwise that ship, with its
     // crew, officer and owner (Get_Ship_Combat_Bonuses on ship_idx, whose design is `design`),
-    // leaving out its damaged specials as combat does (Get_Ship_Combat_Bonuses counts them).
+    // leaving out its damaged specials and a computer with no hits left as combat does
+    // (Get_Ship_Combat_Bonuses counts them).
     std::vector<s_combat_bonus_part> Combat_Bonus_Parts(const s_ship_design& design, int16_t ship_idx);
 
     /** Loads the standard transport ship design for a player.

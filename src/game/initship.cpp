@@ -850,8 +850,18 @@ namespace INITSHIP {
                 (damaged == nullptr || struct_::Test_Bit_Field(damaged, special) == 0);
         };
 
-        // Get_Design_Combat_Bonuses
-        add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_COMPUTER, design.computer_type, TECHDATA::computers[design.computer_type].bonus);
+        // Get_Design_Combat_Bonuses. A ship's computer counts only while it has hits left, as in
+        // combat (CMBTFIR2::Computer_Bonus on the hits Load_Combat_Ship leaves it).
+        bool computer_works = true;
+        if (ship_idx >= 0) {
+            const int32_t computer_hits = design.computer_type > COMPUTER_NO_COMPUTER
+                ? TECHDATA::hull_data[SDL_clamp((int)design.size, 0, HULL_CLASS_COUNT - 1)].computer_hp
+                : 0;
+            computer_works = computer_hits - MOX::ship[ship_idx].computer_damage >= 1;
+        }
+        if (computer_works) {
+            add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_COMPUTER, design.computer_type, TECHDATA::computers[design.computer_type].bonus);
+        }
         if (has(SPECIAL_BATTLE_SCANNER)) {
             add(BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_SPECIAL, SPECIAL_BATTLE_SCANNER, CMBTFIR2::combat_bonus.battle_scanner_beam_offense);
         }
