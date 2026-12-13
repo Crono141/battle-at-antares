@@ -195,6 +195,13 @@ orion2re_add_unit_test(test_typed_format
         src/game/typed_format.cpp
 )
 
+orion2re_add_unit_test(test_string_table
+    SOURCES
+        tests/unit/string_table_test.cpp
+    PRODUCTION_SOURCES
+        src/antares/string_table.cpp
+)
+
 orion2re_add_unit_test(test_fields_helpers
     SOURCES
         tests/unit/fields_helpers_test.cpp
