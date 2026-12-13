@@ -11,7 +11,7 @@ extends RefCounted
 ##                 SlotButton, SideTab, Toggle, ListItem (Button), Heading, Name, Dim, Section (Label),
 ##                 BuildBar (ProgressBar: the colony build bar, its colours "next_color" for next
 ##                 turn's share and "carried_color" for what came over from the last item; without
-##                 them they are made from its fill);
+##                 them they are made from its fill; its constant "height", 10 without it);
 ##                 an armed (pressed) Button's lettering is its font_pressed_color, and the
 ##                 Button constant "glow" / colour "glow_color" its glow
 ##   frame       a StyleBox drawn round the whole view, over it (or null)

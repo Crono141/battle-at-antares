@@ -942,7 +942,9 @@ func _build_bar(build: Dictionary) -> Control:
 	var bar := ProgressBar.new()
 	bar.theme_type_variation = &"BuildBar"
 	bar.show_percentage = false
-	bar.custom_minimum_size.y = 10
+	# Its height, the theme's BuildBar constant "height" (10 without one), once it can read the theme.
+	bar.theme_changed.connect(func() -> void:
+		bar.custom_minimum_size.y = bar.get_theme_constant("height") if bar.has_theme_constant("height") else 10)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cost := maxf(1.0, float(build.cost))
 	var bought := int(build.get("bought", 0)) > 0

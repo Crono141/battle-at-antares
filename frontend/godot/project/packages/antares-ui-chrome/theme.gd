@@ -129,7 +129,7 @@ func build(dir: String) -> Dictionary:
 
 	# The colony build bar (a ProgressBar variation): a dark track edged in steel for the whole cost,
 	# the stored production amber, next turn's share pale amber, what came over from the last item
-	# light blue.
+	# light blue; 10 pixels high.
 	t.set_type_variation("BuildBar", "ProgressBar")
 	var bar_track := StyleBoxFlat.new()
 	bar_track.bg_color = Color(0.1, 0.11, 0.13, 0.8)
@@ -143,6 +143,7 @@ func build(dir: String) -> Dictionary:
 	t.set_stylebox("fill", "BuildBar", bar_fill)
 	t.set_color("next_color", "BuildBar", Color(0.53, 0.41, 0.21))
 	t.set_color("carried_color", "BuildBar", Color(0.6, 0.78, 1.0))
+	t.set_constant("height", "BuildBar", 10)
 
 	# Text.
 	# Names in lists (the build pane's items): plain text that lights up under the pointer.

@@ -150,7 +150,11 @@ The views ask the theme for these type variations: `Pane`, `Row`, `RowOpen`, `Sl
 (`PanelContainer`); `SlotButton` (the bar's figures), `SideTab` (the right edge's tabs) and
 `Toggle` (`Button`); `Heading`, `Name`, `Dim` and `Section` (`Label`). An armed button (a pressed
 toggle) letters in the button's `font_pressed_color`, glowing with the `Button` constant `glow`
-and colour `glow_color`. `packages/antares-ui/themes.gd` has the details;
+and colour `glow_color`. The colony's build bar is the `ProgressBar` variation `BuildBar`: its
+`background` stylebox is the item's whole cost and its `fill` what is stored; its colours
+`next_color` (what next turn adds) and `carried_color` (what came over from an item finished this
+turn) are made from the fill when left out, and its constant `height` is its height in pixels
+(10 when left out). `packages/antares-ui/themes.gd` has the details;
 `packages/antares-ui-glass/theme.gd` is a short example made of `StyleBoxFlat`s.
 
 A theme reads its own files (images, fonts) as files, not as imported Godot resources:
