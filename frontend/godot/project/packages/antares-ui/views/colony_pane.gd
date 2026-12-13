@@ -1009,7 +1009,8 @@ func _bar_part(bar: ProgressBar, fill: StyleBox, color: Color, from: float, to: 
 	bar.draw_style_box(part, rect)
 
 
-## Above the bar, what END TURN does: "3 turns · +195 next turn", or "Done next turn · 86 carries
+## Above the bar, what END TURN does: "3 turns · +195 next turn" (the turns in the colony screen's
+## words, the query's "turns_text"), or "Done next turn · 86 carries
 ## over" when it finishes the item and the rest goes on to the next ("goes on down the queue" under
 ## the multibuild rule, where it can finish the next items the same turn).
 func _build_turns(build: Dictionary) -> String:
@@ -1027,9 +1028,9 @@ func _build_turns(build: Dictionary) -> String:
 			return "Done next turn"
 		var goes := "goes on down the queue" if build.get("multibuild", false) else "carries over"
 		return "Done next turn · %s %s" % [_thousands(over), goes]
-	var text := "%d turn%s" % [t, "" if t == 1 else "s"]
+	var text := String(build.get("turns_text", ""))
 	if per_turn > 0:
-		text += " · +%s next turn" % _thousands(per_turn)
+		text += (" · " if text != "" else "") + "+%s next turn" % _thousands(per_turn)
 	return text
 
 

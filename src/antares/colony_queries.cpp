@@ -516,6 +516,20 @@ namespace antares::commands::internal {
                 build.Int("turns", turns < 0 ? 10000 : turns);
                 build.Int("buy_cost", colony.bought_outright != 0 ? 0 : COLCALC::Colony_Cost_To_Buy_Producing_Product(mutable_colony));
                 build.Int("treasury", MOX::player[colony.owner].bc); // BUY is greyed out beyond it (owner, 2026-11-14)
+                // The turn count in the colony screen's words: the CFG's `interface format prod`, with
+                // Draw_Turn_Count's arguments, so a mod's wording carries over.
+                const int32_t screen_turns = colony.bought_outright != 0 ? 1 : (turns < 0 ? 10000 : turns);
+                const STRBUILD::s_named_argument turn_arguments[] = {
+                    STRBUILD::Named_Argument("TURNS", screen_turns),
+                    STRBUILD::Named_Argument("STORED_PROD", colony.production_spent),
+                    STRBUILD::Named_Argument("BOUGHT_PROD", colony.bought_outright),
+                    STRBUILD::Named_Argument("TOTAL_PROD", (int32_t)colony.production_spent + colony.bought_outright),
+                    STRBUILD::Named_Argument("PRODUCT_COST", cost),
+                };
+                char turns_text[512];
+                STRBUILD::Named_Snprintf(turns_text, sizeof(turns_text), TEXT_FORMAT::format[TEXT_FORMAT::ROW_PROD].template_text,
+                    turn_arguments, sizeof(turn_arguments) / sizeof(turn_arguments[0]));
+                build.Str("turns_text", Utf8(turns_text, sizeof(turns_text)));
                 // Under a space anomaly Apply_Production skips the colony: nothing is added or finished.
                 const bool halted = EVENTS::Event_Check_Space_Anomaly(c) != 0;
                 build.Bool("halted", halted);

@@ -588,6 +588,8 @@ orion2re_add_unit_test(test_native_bridge
         src/antares/popup_preview.cpp
         src/antares/todo.cpp
         src/config/text_encoding.cpp
+        src/game/strbuild.cpp
+        src/game/text_format_config.cpp # the colony build's turns text (CFG interface format prod)
         ${ORION2RE_YYJSON_SOURCES}
     FAKE_SOURCES
         tests/fakes/fake_net_status.cpp
