@@ -62,6 +62,9 @@ namespace antares::commands::internal {
     int32_t Ship_Shield_Blocked(int16_t shield, bool hard_shields);
     // The structure row's name: Reinforced Hull, or the standard structure.
     std::string Structure_Name(bool reinforced);
+    // `parsecs_label` and `speed_label`: the drive's units as the original's ship view prints them
+    // after the number (KENTEXT.LBX 15 and 17, with their leading space).
+    void Drive_Unit_Labels(s_out out);
     void Weapon_Text(s_ship_weapons& weapon, char* text, size_t size);
     // `bonus_parts`: where a design's (ship_idx -1) or a ship's beam attack, beam defense and missile
     // evasion come from, as {stat: "attack" | "defense" | "evasion", name, value}, each stat's values

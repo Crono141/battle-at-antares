@@ -386,7 +386,7 @@ func _show_systems() -> void:
 	ROW.tip_value(computer_row, ROW.bonus_tip(design.get("bonus_parts", []), "attack"))
 	_systems_box.add_child(computer_row)
 	var drive: Dictionary = design.drive
-	_systems_box.add_child(ROW.make("drive", String(drive.name), ROW.drive_value(int(drive.parsecs), int(drive.combat_speed)), 1.0, 14))
+	_systems_box.add_child(ROW.make("drive", String(drive.name), ROW.drive_value(int(drive.parsecs), int(drive.combat_speed), drive), 1.0, 14))
 
 
 func _system_choice(key: String, items: Array, current: int) -> OptionButton:

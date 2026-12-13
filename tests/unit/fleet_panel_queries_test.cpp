@@ -120,7 +120,7 @@ DOCTEST_TEST_CASE("the ship card gives a damaged shield the strength the next ba
 }
 
 // The ship card's parsecs: the speed the ship moves at, from SHIPMOVE::Effective_FTL_Speed (the
-// fake's 7, or 9 with a Phase Shifter).
+// fake's 7, or 9 with a Phase Shifter), with the units the game's text gives the drive.
 DOCTEST_TEST_CASE("the ship card gives the speed the ship moves at") {
     for (auto& p : f_players_) {
         p = s_player{};
@@ -142,6 +142,7 @@ DOCTEST_TEST_CASE("the ship card gives the speed the ship moves at") {
     auto card = [] { return Run_("{\"verb\":\"query\",\"what\":\"ship_detail\",\"ship\":0}"); };
 
     DOCTEST_CHECK(Has_(card(), "\"parsecs\":7"));
+    DOCTEST_CHECK(Has_(card(), "\"parsecs_label\":\" parsecs/turn\",\"speed_label\":\" combat speed\""));
     ((uint8_t*)ship.d.special_device_flags)[SPECIAL_PHASE_SHIFTER >> 3] |= (uint8_t)(1 << (SPECIAL_PHASE_SHIFTER & 7));
     DOCTEST_CHECK(Has_(card(), "\"parsecs\":9"));
 }

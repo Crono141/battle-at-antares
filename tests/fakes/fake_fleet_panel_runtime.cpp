@@ -61,6 +61,13 @@ namespace SHIPMOVE {
     }
 } // namespace SHIPMOVE
 
+namespace KEN {
+    // The drive's units (KENTEXT.LBX 15 and 17, as the English game has them).
+    void __cdecl Ken_Get_Text_Message(int32_t msg_index, char* buffer, int16_t message_arg) {
+        strlcpy(buffer, msg_index == 15 ? " parsecs/turn" : msg_index == 17 ? " combat speed" : "", (size_t)message_arg);
+    }
+} // namespace KEN
+
 namespace DESIGN {
     void __cdecl Weapon_Arc_String(uint16_t, char* dest_str, int32_t dest_str_size) {
         strlcpy(dest_str, "F", (size_t)dest_str_size);

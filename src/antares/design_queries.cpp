@@ -217,6 +217,7 @@ namespace antares::commands::internal {
             drive.Str("name", Utf8(TECHDATA::drives[d.ftl_type].name, 40));
             drive.Int("parsecs", TECHDATA::drives[d.ftl_type].warp_speed);
             drive.Int("combat_speed", DESIGN::Current_Design_Combat_Speed(&s_work));
+            Drive_Unit_Labels(drive);
             s_out armor = out.Add_Object("armor");
             armor.Str("name", Utf8(TECHDATA::armor[d.armor_type].name, 40));
             armor.Int("structure", DESIGN::Current_Design_Structural_Points());

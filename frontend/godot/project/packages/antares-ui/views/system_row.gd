@@ -118,12 +118,20 @@ static func battle_shield_value(arcs: Array, strength: int, blocked: int, shield
 	return "%s of %d · blocks %d" % [" · ".join(parts), strength, blocked]
 
 
+## The drive's value out of battle: parsecs a turn in the galaxy and combat speed, each with the
+## unit the game's text gives it (`parsecs_label`, `speed_label` of `source`, with a leading space).
+static func drive_value(parsecs: int, speed: int, source: Dictionary) -> String:
+	return "%d%s · %d%s" % [parsecs, _parsecs_unit(source), speed, _speed_unit(source)]
 
-## The drive's value out of battle: parsecs a turn in the galaxy and combat speed.
-static func drive_value(parsecs: int, speed: int) -> String:
-	return "%d parsecs a turn · combat speed %d" % [parsecs, speed]
+
+## The drive's value on the battle scan: combat speed first, then parsecs a turn (in the galaxy).
+static func battle_drive_value(speed: int, parsecs: int, source: Dictionary) -> String:
+	return "%d%s · %d%s" % [speed, _speed_unit(source), parsecs, _parsecs_unit(source)]
 
 
-## The drive's value on the battle scan: moves a battle turn and parsecs a turn (in the galaxy).
-static func battle_drive_value(speed: int, parsecs: int) -> String:
-	return "%d moves a turn · %d parsecs a turn" % [speed, parsecs]
+static func _parsecs_unit(source: Dictionary) -> String:
+	return String(source.get("parsecs_label", " parsecs/turn"))
+
+
+static func _speed_unit(source: Dictionary) -> String:
+	return String(source.get("speed_label", " combat speed"))

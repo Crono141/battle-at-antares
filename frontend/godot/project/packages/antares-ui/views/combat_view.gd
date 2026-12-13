@@ -3837,10 +3837,11 @@ func _show_scan(index: int) -> void:
 	_scan_systems.add_child(_with_help(ROW.make("shield", String(scan.get("shield", "")), shield_detail), int(helps.get("shield", -1))))
 	_scan_systems.add_child(_with_help(ROW.make("armor", String(scan.get("armor", "")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))]), int(helps.get("armor", -1))))
 	_scan_systems.add_child(ROW.make("structure", String(scan.get("structure_name", "")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))]))
-	_scan_systems.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "%+d beam attack" % int(scan.get("attack", 0))), int(helps.get("computer", -1))))
+	_scan_systems.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "%s %d" % [String(scan.get("attack_label", "Beam OCV")).strip_edges(), int(scan.get("attack", 0))]), int(helps.get("computer", -1))))
 	if scan.has("drive"):
-		_scan_systems.add_child(_with_help(ROW.make("drive", String(scan.drive), ROW.battle_drive_value(int(ship.get("speed", 0)), int(scan.get("parsecs", 0)))), int(helps.get("drive", -1))))
-	var values := ["%+d beam defense" % int(scan.get("defense", 0)), "%d%% missile evasion" % int(scan.get("evade", 0))]
+		_scan_systems.add_child(_with_help(ROW.make("drive", String(scan.drive), ROW.battle_drive_value(int(ship.get("speed", 0)), int(scan.get("parsecs", 0)), scan)), int(helps.get("drive", -1))))
+	var values := ["%s %d" % [String(scan.get("defense_label", "Beam DCV")).strip_edges(), int(scan.get("defense", 0))],
+		"%s %d%%" % [String(scan.get("evade_label", "Missile Evasion")).strip_edges(), int(scan.get("evade", 0))]]
 	if int(ship.get("marines", 0)) > 0:
 		values.append("Marines %d" % int(ship.get("marines", 0)))
 	_scan_values.text = "      ".join(values)

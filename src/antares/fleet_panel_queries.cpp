@@ -32,6 +32,14 @@ namespace antares::commands::internal {
         return reinforced ? Utf8(TECHDATA::specials[SPECIAL_REINFORCED_HULL].name, 60) : std::string("Standard Structure");
     }
 
+    void Drive_Unit_Labels(s_out out) {
+        char text[80] = {};
+        KEN::Ken_Get_Text_Message(15, text, sizeof(text));
+        out.Str("parsecs_label", Utf8(text, sizeof(text)));
+        KEN::Ken_Get_Text_Message(17, text, sizeof(text));
+        out.Str("speed_label", Utf8(text, sizeof(text)));
+    }
+
     // The name with its Heavy/PD prefix, then each other modification's short tag (TECHNAME.LBX,
     // up to 4 characters), spaced: the original's postfix runs them together ("MissilesMVECCMARMFST").
     void Weapon_Text(s_ship_weapons& weapon, char* text, size_t size) {
@@ -99,6 +107,7 @@ namespace antares::commands::internal {
             // The speed the ship moves at, with the race's and the Phase Shifter's changes.
             card.Int("parsecs", SHIPMOVE::Effective_FTL_Speed(
                 ship.owner, d.ftl_type, struct_::Test_Bit_Field((uint8_t*)d.special_device_flags, SPECIAL_PHASE_SHIFTER) != 0));
+            Drive_Unit_Labels(card);
             card.Str("crew", Utf8(FLT2::Crew_Description_String(s), 60));
             card.Str("shield", d.shield_type == SHIELD_NO_SHIELD ? Utf8(HAROLD::H_Message(HESTR_036_NO_SHIELD), 40) : Utf8(TECHDATA::shields[d.shield_type].name, 40));
             // As the next battle loads them (Load_Combat_Ship): with the specials that still work,
@@ -130,6 +139,7 @@ namespace antares::commands::internal {
             Combat_Bonus_Parts(d, s, card);
             card.Str("attack_label", Utf8(HAROLD::H_Message(0x99), 40));
             card.Str("defense_label", Utf8(HAROLD::H_Message(0x9A), 40));
+            card.Str("evade_label", Utf8(HAROLD::H_Message(HESTR_05D_MISSILE_EVASION), 40));
             if (ship.officer_index >= 0 && ship.officer_index < MAX_LEADERS) {
                 card.Str("officer", Utf8(OFFICER::Leader_Name(ship.officer_index, 1), 80));
             }

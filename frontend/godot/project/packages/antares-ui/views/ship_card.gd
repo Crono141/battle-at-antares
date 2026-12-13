@@ -77,14 +77,14 @@ func show_card(card: Dictionary, title := "") -> void:
 	systems.add_child(_with_help(_row("armor", String(card.get("armor_name", "")),
 		"%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))]), int(helps.get("armor", -1))))
 	systems.add_child(_row("structure", String(card.get("structure_name", "")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))]))
-	var computer_detail := "%+d beam attack" % int(card.get("attack", 0))
+	var computer_detail := "%s %d" % [String(card.get("attack_label", "Beam OCV")).strip_edges(), int(card.get("attack", 0))]
 	if damaged.get("computer", false):
 		computer_detail = "damaged"
 	var parts: Array = card.get("bonus_parts", [])
 	var computer_row := _with_help(_row("computer", String(card.get("computer", "")), computer_detail), int(helps.get("computer", -1)))
 	ROW.tip_value(computer_row, ROW.bonus_tip(parts, "attack"))
 	systems.add_child(computer_row)
-	var drive_detail := ROW.drive_value(int(card.get("parsecs", 0)), int(card.get("speed", 0)))
+	var drive_detail := ROW.drive_value(int(card.get("parsecs", 0)), int(card.get("speed", 0)), card)
 	if int(damaged.get("drive", 0)) > 0:
 		drive_detail += " · %d%% hit" % int(damaged.drive)
 	systems.add_child(_with_help(_row("drive", String(card.get("drive", "")), drive_detail), int(helps.get("drive", -1))))
@@ -96,7 +96,9 @@ func show_card(card: Dictionary, title := "") -> void:
 	values_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	values_box.add_theme_constant_override("separation", _px(2))
 	middle.add_child(values_box)
-	for value: Array in [["%+d beam defense" % int(card.get("defense", 0)), "defense"], ["%d%% missile evasion" % int(card.get("evade", 0)), "evasion"]]:
+	var defense := "%s %d" % [String(card.get("defense_label", "Beam DCV")).strip_edges(), int(card.get("defense", 0))]
+	var evasion := "%s %d%%" % [String(card.get("evade_label", "Missile Evasion")).strip_edges(), int(card.get("evade", 0))]
+	for value: Array in [[defense, "defense"], [evasion, "evasion"]]:
 		var shown := _label(String(value[0]), 13, DIM)
 		shown.tooltip_text = ROW.bonus_tip(parts, String(value[1]))
 		shown.mouse_filter = Control.MOUSE_FILTER_PASS if shown.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
