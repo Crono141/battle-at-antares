@@ -111,6 +111,12 @@ func build(dir: String) -> Dictionary:
 		frame.content_margin_top = 7
 		frame.content_margin_bottom = 7
 		t.set_stylebox("panel", "Portrait", frame)
+	# The leader star (leader_star.gd): gold, its edge and level engraved as the buttons' lettering;
+	# a portrait greyed while its leader is on the way.
+	t.set_color("fill_color", "LeaderStar", Color8(255, 204, 72))
+	t.set_color("outline_color", "LeaderStar", ENGRAVE)
+	t.set_color("font_color", "LeaderStar", ENGRAVE)
+	t.set_color("arriving_color", "LeaderStar", Color8(217, 217, 217))
 
 	# Sliders (the volumes): a visible track, the filled part amber.
 	var track := StyleBoxFlat.new()

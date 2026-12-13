@@ -11,6 +11,9 @@ extends RefCounted
 ##                 SlotButton, SideTab, Toggle, ListItem (Button), Heading, Name, Dim, Section (Label);
 ##                 an armed (pressed) Button's lettering is its font_pressed_color, and the
 ##                 Button constant "glow" / colour "glow_color" its glow
+##               and these theme colours of the type "LeaderStar" (views/leader_star.gd, each
+##               with a fallback): fill_color, outline_color, font_color (the level inside),
+##               arriving_color (multiplies a leader's greyed portrait while they are on the way)
 ##   frame       a StyleBox drawn round the whole view, over it (or null)
 ##   inset       the frame's thickness: edge controls sit inside it
 ##   edge_gap    the gap between the buttons and slots along an edge

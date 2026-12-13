@@ -124,7 +124,7 @@ func _draw_lead_ship(fleet: Dictionary, rect: Rect2, alpha: float, px: float, fo
 		text, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, badge_font, Color(1, 1, 1, shown))
 	if fleet.get("leader", false) or fleet.get("leader_coming", false):
 		draw_set_transform(rect.position, 0.0, Vector2(px, px))
-		LEADER_STAR.draw_star(self, Vector2(0.0, 0.0), h * 0.55, shown, -1, null, not fleet.get("leader", false))
+		LEADER_STAR.draw_star(self, Vector2(0.0, 0.0), h * 0.55, shown, -1, null, not fleet.get("leader", false), galaxy.theme_from)
 	draw_set_transform(Vector2.ZERO)
 	return true
 
