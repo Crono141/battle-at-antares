@@ -1260,6 +1260,10 @@ namespace antares::commands::internal {
         return MOX::leaders[leader_idx].player_index == -1 ? OFFICER::Get_Officer_Level(leader_idx) : OFFICER::Owned_Officer_Level(leader_idx);
     }
 
+    bool Player_Officer(int16_t owner, int16_t leader_idx) {
+        return owner == MOX::PLAYER_NUM && leader_idx >= 0 && leader_idx < MAX_LEADERS && MOX::leaders[leader_idx].player_index == owner;
+    }
+
     // A leader as the officer screens show one (OFFICER::Print_Officer_Data): name, title, level,
     // portrait, arrival, then its special skills (colony or ship ones, by its type) and its general ones,
     // each with its icon, its name, its bonus as printed and its help. `owner` is the player whose
