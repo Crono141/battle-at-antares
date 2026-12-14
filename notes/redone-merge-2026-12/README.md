@@ -5,7 +5,7 @@ changes that will require a huge refactor on our side ... right now its basicall
 Lets open a new dev branch for integrating BaA into the new Redone codebase, and then take a full
 inventory of what we hook into and how that data is presented in the latest release."
 
-This folder is a copy of the Moo2Mods workspace notes `notes/antares/redone-merge-2026-12.md` and `notes/antares/rm5/` (the discovery phase of RM5, 2026-12-14). Paths inside the scan scripts name the workspace copy.
+This folder is a copy of the Moo2Mods workspace notes `notes/antares/redone-merge-2026-12.md` and `notes/antares/rm5/` (the discovery phase of RM5, 2026-12-14). The scan scripts find the checkout they are in (`git rev-parse`) and write beside themselves.
 
 Branch: `wp/rm5-redone-state` in `antares/`, from origin/main `0e02f760` (local, not pushed,
 nothing merged into it yet).
@@ -114,7 +114,11 @@ Details: `rm5/our-consumers.md` (our code), `rm5/our-edits.md` (our edits to Red
 - **Independent:** #80, #83, #91, #92, #94, #96.
 - **Superseded by upstream:** #86.
 
-## 4. Suggested route (to be decided by the owner)
+## 4. Route
+
+**Owner, 2026-12-14:** RM5a (the v2.0.3 merge) is PR #97. Everything for the refactor is **on hold until Redone PR #43 is closed**; its progress is checked every couple of days and the plan adjusted. When it closes, a final inventory is taken against the landed code (re-run the scans in `rm5/data/`), then our code is **ported natively** to the new state model. No adapter layer: a translator from old-style array access to the keyed state would keep our code shaped around slots Redone removed.
+
+The options as first written:
 
 1. **RM5a, now:** merge `v2.0.3` (or `redone/main`) into `wp/rm5-redone-state`. It's a normal-sized
    merge like RM4. Drop #86 in favour of 43f85211.
@@ -136,3 +140,13 @@ Details: `rm5/our-consumers.md` (our code), `rm5/our-edits.md` (our edits to Red
 Scan scripts and raw data are in `rm5/data/` (`consumers/scan.py`, `hooks.py`, `fields.py`, `structs.py`, `verbs.py` for our code; `edits/inv.py` for our `src/game` edits and compile breaks, it expects the diff3 trial merge from `git -c merge.conflictStyle=diff3 merge-tree --write-tree origin/main <sha>`). Re-run the inventory against a newer refactor tip: `git merge-tree --write-tree --name-only
 --no-messages origin/main <sha>` for conflicts; the symbol diff in `rm5/globals-removed.txt` came
 from grepping `extern|inline` declarations in `src/game/*.h` at 66bcf83d and the tip.
+
+## 5. RM5a outcome (the v2.0.3 merge, PR #97)
+
+- Conflicts: `README.md` (ours), `src/game/sound.cpp` (Redone's `channel` reference with our `Start_SDL_Stream`, which holds sounds while a native scene is pending).
+- **Startup save load (43f85211):** Redone now loads a `-load-save` save before the menu draws, so the reports and the galaxy came before the Godot frontend had claimed the galaxy and the game stayed in the legacy galaxy. Fixed in `native.cpp` `Run_Screen`: the title's one-time claim wait (WP3.13) also covers a startup load, waiting for the galaxy's claim (ae15a99c). The wait costs up to ~3 s once per run when nothing ever claims the galaxy (native views off at start, or a UI package without the galaxy), as the title path already did.
+- Native views follow 2.0.3: Races panel spy/agent bonuses as signed flat values (fdc68696); banner keys 1-8, top row and keypad, on the leader page (70120f16).
+- #86 closed as superseded by 43f85211.
+- Checks: ctest 136/136; full Godot smoke passes with #91's step fix (fails without it, as on main); title-cold, races, colonies pass; rules replay `turns` identical to main.
+- Left: the leader-skill and industry-order changes follow by themselves (the engine's own formats). Pre-existing, noted by the review: `sound.cpp`'s loop restart uses `Resume_SDL_Stream`, so a looping sound restarted while sounds are held isn't held.
+- Test-folder note: the rules replay deletes every `SAVE*.GAM` in `work/antares-test/game`, which the Godot smoke also uses; title-cold needs a single-player SAVE10.
