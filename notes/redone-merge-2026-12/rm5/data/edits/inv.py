@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
+import os, subprocess
 """Per-file inventory: our hunks (BASE->OURS) vs SR hunks (BASE->SR), by function."""
 import json, re, subprocess, sys
 
-REPO = "/home/master/Projects/Moo2Mods/antares"
+REPO = subprocess.run(['git','rev-parse','--show-toplevel'],cwd=os.path.dirname(os.path.abspath(__file__)),capture_output=True,text=True).stdout.strip()  # the checkout these notes are in
 BASE, OURS, SR = "705247eb", "origin/main", "068ead04"
-S = "/home/master/Projects/Moo2Mods/notes/antares/rm5/data/edits"  # was the session scratchpad; outputs and the trial-merge files land here
+S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'edits') + '/'  # rm5/data/edits
 
 
 def git(*a):

@@ -1,6 +1,7 @@
+import os, subprocess
 import subprocess,re,collections,json
-REPO='/home/master/Projects/Moo2Mods/antares'
-S='/home/master/Projects/Moo2Mods/notes/antares/rm5/data/edits/'
+REPO = subprocess.run(['git','rev-parse','--show-toplevel'],cwd=os.path.dirname(os.path.abspath(__file__)),capture_output=True,text=True).stdout.strip()  # the checkout these notes are in
+S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'edits') + '/'  # rm5/data/edits
 def run(*a): return subprocess.run(list(a),cwd=REPO,capture_output=True,text=True).stdout
 def headers(ref):
     fl=[f for f in run('git','ls-tree','-r','--name-only',ref,'src/game','src/config').split() if f.endswith('.h')]
@@ -44,7 +45,7 @@ for (ns,fn),c in sorted(calls.items(),key=lambda kv:-sum(kv[1].values())):
     elif a==b: st='same'
     else: st='CHANGED'
     rows.append(dict(ns=ns,fn=fn,n=sum(c.values()),files=dict(c),status=st,ours=a,theirs=b))
-json.dump(rows,open(S+'inv/hooks.json','w'),indent=1)
+json.dump(rows,open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '')+'hooks.json','w'),indent=1)
 cnt=collections.Counter(r['status'] for r in rows)
 print(len(rows),'functions,',sum(r['n'] for r in rows),'calls',dict(cnt))
 for r in rows:

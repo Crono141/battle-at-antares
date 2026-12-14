@@ -1,5 +1,6 @@
+import os, subprocess
 import subprocess,re,collections
-REPO='/home/master/Projects/Moo2Mods/antares'
+REPO = subprocess.run(['git','rev-parse','--show-toplevel'],cwd=os.path.dirname(os.path.abspath(__file__)),capture_output=True,text=True).stdout.strip()  # the checkout these notes are in
 def show(f): return subprocess.run(['git','show','origin/main:'+f],cwd=REPO,capture_output=True,text=True).stdout
 files=subprocess.run(['git','ls-tree','-r','--name-only','origin/main','src/antares'],cwd=REPO,capture_output=True,text=True).stdout.split()
 files=[f for f in files if f.endswith('.cpp')]
@@ -30,7 +31,7 @@ def collect(name,depth=0,seen=None):
             if c in funcs and c!=name:
                 a2,o2=collect(c,depth+1,seen); a|=a2; o|=o2
     return a,o
-for l in open('/home/master/Projects/Moo2Mods/notes/antares/rm5/data/consumers/verbs_all.txt'):
+for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'verbs_all.txt')):
     loc,verb,kind,fn=l.rstrip('\n').split('|')
     if fn in funcs:
         a,o=collect(fn)

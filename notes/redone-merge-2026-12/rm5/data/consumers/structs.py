@@ -1,5 +1,6 @@
+import os, subprocess
 import subprocess,re,json
-REPO='/home/master/Projects/Moo2Mods/antares'
+REPO = subprocess.run(['git','rev-parse','--show-toplevel'],cwd=os.path.dirname(os.path.abspath(__file__)),capture_output=True,text=True).stdout.strip()  # the checkout these notes are in
 def show(ref,f): return subprocess.run(['git','show',f'{ref}:{f}'],cwd=REPO,capture_output=True,text=True).stdout
 def parse(src,name):
     m=re.search(r'\nstruct '+name+r'\s*\{',src)
@@ -35,7 +36,7 @@ for ref,files in [('origin/main',{'s_colony':'src/game/orion2.h','s_leader_data'
     for st,f in files.items():
         if f not in cache: cache[f]=show(ref,f)
         res.setdefault(st,{})[ref]=parse(cache[f],st)
-json.dump(res,open('/home/master/Projects/Moo2Mods/notes/antares/rm5/data/consumers/structs.json','w'),indent=1)
+json.dump(res,open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'structs.json'),'w'),indent=1)
 for st,d in res.items():
     a=d['origin/main'] or {}; b=d['068ead04'] or {}
     print(st, len(a), len(b))

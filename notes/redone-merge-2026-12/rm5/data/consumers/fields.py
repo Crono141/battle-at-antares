@@ -1,7 +1,8 @@
+import os, subprocess
 import subprocess,re,json,collections
-REPO='/home/master/Projects/Moo2Mods/antares'
-S='/home/master/Projects/Moo2Mods/notes/antares/rm5/data/edits/'
-structs=json.load(open(S+'inv/structs.json'))
+REPO = subprocess.run(['git','rev-parse','--show-toplevel'],cwd=os.path.dirname(os.path.abspath(__file__)),capture_output=True,text=True).stdout.strip()  # the checkout these notes are in
+S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'edits') + '/'  # rm5/data/edits
+structs=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '')+'structs.json'))
 def show(f): return subprocess.run(['git','show','origin/main:'+f],cwd=REPO,capture_output=True,text=True).stdout
 files=[l.strip() for l in open(S+'inv-files.txt') if l.strip() and not l.startswith('tests/')]
 symtype={'colony':'s_colony','ship':'s_ship_data','planet':'s_planet_data','star':'s_star_data','player':'s_player','leaders':'s_leader_data','ship_node':'s_ship_node'}
@@ -38,7 +39,7 @@ for t,d in acc.items():
         files=collections.Counter(x.split(':')[0] for x in locs)
         rows.append((k,len(locs),st,locs[0],dict(files)))
     out[t]=rows
-json.dump(out,open(S+'inv/fields.json','w'),indent=1)
+json.dump(out,open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '')+'fields.json','w'),indent=1)
 for t,rows in out.items():
     print('##',t,len(rows),'fields')
     for k,n,st,first,files in rows:

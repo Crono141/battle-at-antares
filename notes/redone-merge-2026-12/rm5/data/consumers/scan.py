@@ -1,6 +1,7 @@
+import os, subprocess
 import subprocess, re, sys, collections, json
-REPO='/home/master/Projects/Moo2Mods/antares'
-S='/home/master/Projects/Moo2Mods/notes/antares/rm5/data/edits/'
+REPO = subprocess.run(['git','rev-parse','--show-toplevel'],cwd=os.path.dirname(os.path.abspath(__file__)),capture_output=True,text=True).stdout.strip()  # the checkout these notes are in
+S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'edits') + '/'  # rm5/data/edits
 files=[l.strip() for l in open(S+'inv-files.txt') if l.strip()]
 files=[f for f in files if not f.startswith('tests/')] + [f for f in files if f.startswith('tests/')]
 status={}
@@ -47,7 +48,7 @@ for f in files:
             if w is True: e[1]+=1; e[3].append(ln)
             elif w=='ref': e[2]+=1; e[3].append(ln)
     if d: out[f]={k:v for k,v in d.items()}
-json.dump(out,open(S+'inv/perfile.json','w'),indent=0)
+json.dump(out,open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '')+'perfile.json','w'),indent=0)
 for f,d in out.items():
     tot=sum(v[0] for v in d.values())
     parts=[]
