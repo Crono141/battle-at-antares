@@ -1,0 +1,206 @@
+## src/game/mainpups.cpp conflict=True lines=52 in_conflict=3 clean=49 [MOX::playerx15, MOX::colonyx12, MOX::starx12, MOX::planetx6, PLAYER_NUMx3, NUM_STARSx3, planet_countx2, g_player_nx2, NUM_COLONIESx1, MOX::leadersx1, star_handlex1, random_seedx1]
+   src/game/mainpups.cpp:160  : (o.value >= 15 && o.value - 15 < MOX::NUM_COLONIES ? (int16_t)MOX::colony[o.value - 15].owner : (int16_t)-1);
+   src/game/mainpups.cpp:191  if (OFFICER::Marooned_Hero_At_Star_Can_Join(star_idx, &leader_idx, MOX::PLAYER_NUM) == 0) {
+   src/game/mainpups.cpp:201  for (const int16_t p : MOX::star[star_idx].planet_index) {
+   src/game/mainpups.cpp:202  if (p >= 0 && p < MOX::planet_count) {
+   src/game/mainpups.cpp:632  snprintf(line, sizeof(line), ESTRINGS::E_Strings(555), COMBFIND::dragon_bribe_bc, MOX::player[player_idx].name, MOX::star[star_idx].name);
+   src/game/mainpups.cpp:633  std::string fields = "\"title\":" + antares::native::Quote(MOX::star[star_idx].name) + ",\"star\":" +
+   src/game/mainpups.cpp:639  if (MOX::player[player_idx].bc >= static_cast<int32_t>(COMBFIND::dragon_bribe_bc)) {
+   src/game/mainpups.cpp:640  snprintf(line, sizeof(line), ESTRINGS::E_Strings(464), MOX::player[player_idx].name);
+   src/game/mainpups.cpp:646  if (star < 0 || star >= MOX::NUM_STARS) {
+   src/game/mainpups.cpp:657  snprintf(line, sizeof(line), ESTRINGS::E_Strings(583), COMBFIND::dragon_bribe_bc, MOX::player[player_idx].name, MOX::star[star_idx].name);
+   src/game/mainpups.cpp:661  g_player_n = -1;
+   src/game/mainpups.cpp:695  if (!antares::native::Popups_Native() || star_idx < 0 || star_idx >= MOX::NUM_STARS) {
+   src/game/mainpups.cpp:698  const std::string fields = "\"title\":" + antares::native::Quote(MOX::star[star_idx].name) + "," + Native_Zoom_Json(star_idx) +
+   src/game/mainpups.cpp:760  if (antares::native::Popups_Native() && star_idx >= 0 && star_idx < MOX::NUM_STARS) {
+   src/game/mainpups.cpp:761  const std::string fields = "\"title\":" + antares::native::Quote(MOX::star[star_idx].name) + "," + Native_Zoom_Json(star_idx) +
+   src/game/mainpups.cpp:804  snprintf(line, sizeof(line), ESTRINGS::E_Strings(0x45), MOX::player[player_idx].race_name, MOX::star[star_idx].name);
+   src/game/mainpups.cpp:808  if (colony_idx < 0 || MOX::colony[colony_idx].owner == player_idx) {
+   src/game/mainpups.cpp:812  const int16_t owner = (int16_t)MOX::colony[colony_idx].owner;
+   src/game/mainpups.cpp:813  o.text = std::string(HACCESS::Get_Planet_Name(MOX::colony[colony_idx].planet)) + " (" +
+   src/game/mainpups.cpp:814  (owner >= 0 && owner < MAX_PLAYERS ? MOX::player[owner].race_name : "") + ")";
+   src/game/mainpups.cpp:816  o.planet = MOX::colony[colony_idx].planet;
+   src/game/mainpups.cpp:819  const s_colony& target = MOX::colony[colony_idx];
+   src/game/mainpups.cpp:820  const s_planet_data& planet = MOX::planet[target.planet];
+   src/game/mainpups.cpp:857  const std::string fields = "\"title\":" + antares::native::Quote(MOX::star[star_idx].name) + "," +
+   src/game/mainpups.cpp:1061  snprintf(line, sizeof(line), ESTRINGS::E_Strings(string_id), MOX::star[star_idx].name);
+   src/game/mainpups.cpp:1064  const auto& planet = MOX::planet[planet_idx];
+   src/game/mainpups.cpp:1068  return planet.planet_type != PLANET_TYPE_PLANET || (col != -1 && MOX::colony[col].outpost_flag == 0) ? 0x236 : 0;
+   src/game/mainpups.cpp:1071  return col == -1 || MOX::colony[col].outpost_flag != 0 || MOX::colony[col].owner != MOX::PLAYER_NUM ? 0x23b : 0;
+   src/game/mainpups.cpp:1083  const auto& planet = MOX::planet[p];
+   src/game/mainpups.cpp:1094  const std::string fields = "\"title\":" + antares::native::Quote(MOX::star[star_idx].name) + "," +
+   src/game/mainpups.cpp:1240  const bool hired = can_pay && answer == 1 && OFFICER::Calculate_Officer_Cost(MOX::PLAYER_NUM, g_officer) <= MOX::player[player_idx].bc;
+   src/game/mainpups.cpp:1246  g_player_n = -1;
+   src/game/mainpups.cpp:1394  snprintf(line, sizeof(line), ESTRINGS::E_Strings(456), MOX::star[star_idx].name);
+   src/game/mainpups.cpp:1395  const std::string fields = "\"title\":" + antares::native::Quote(MOX::star[star_idx].name) + "," +
+   src/game/mainpups.cpp:1497  ",\"leader\":" + antares::native::Leader_Json(officer_idx, static_cast<int8_t>(MOX::leaders[officer_idx].player_index)) +
+   src/game/mainpups.cpp:1498  ",\"star\":" + std::to_string(star_handle) + ",\"buttons\":[\"OK\"]";
+   src/game/mainpups.cpp:1663  game_random::Set_Random_Seed(data->random_seed);
+   src/game/mainpups.cpp:1674  const char* planet = HACCESS::Get_Planet_Name(MOX::colony[data->colony_idx].planet);
+   src/game/mainpups.cpp:1704  const int32_t race = (uint8_t)MOX::player[player].race;
+   src/game/mainpups.cpp:1707  variant = MOX::player[player].tech_applications[TECH_APP_BATTLEOIDS] == TECH_RESEARCH_STATUS_RESEARCHED ? 4 : 3;
+   src/game/mainpups.cpp:1709  variant = MOX::player[player].tech_applications[TECH_APP_POWERED_ARMOR] == TECH_RESEARCH_STATUS_RESEARCHED ? 2 : 1;
+   src/game/mainpups.cpp:1723  const int32_t job = (int32_t)((MOX::colony[data->colony_idx].pop[0] >> 7) & 3);
+   src/game/mainpups.cpp:1724  row("left", "RACEICON.LBX", (int32_t)(uint8_t)MOX::player[data->defender_player_id].race * 13 + job * 2 + 1, line);
+   src/game/mainpups.cpp:1728  const uint8_t race = MOX::player[data->defender_player_id].race;
+   src/game/mainpups.cpp:1738  const uint8_t race = MOX::player[data->attacker_player_id].race;
+   src/game/mainpups.cpp:1747  const int16_t planet_idx = MOX::colony[data->colony_idx].planet;
+   src/game/mainpups.cpp:1748  const int32_t planet_picture = MOX::planet[planet_idx].size + MOX::planet[planet_idx].climate * 6;
+   src/game/mainpups.cpp:1768  if (MOX::player[data->attacker_player_id].traits[TRAIT_TELEPATHIC] != 0 && data->n_pops > 0) {
+   src/game/mainpups.cpp:1783  if (MOX::player[data->attacker_player_id].traits[TRAIT_TELEPATHIC] != 0 && data->n_pops > 0) {
+   src/game/mainpups.cpp:1796  std::to_string(MOX::planet[MOX::colony[data->colony_idx].planet].star_index) +
+   src/game/mainpups.cpp:3199  if (!antares::native::Popups_Native() || planet_idx < 0 || planet_idx >= MOX::planet_count) {
+   src/game/mainpups.cpp:3203  const int16_t star_idx = MOX::planet[planet_idx].star_index;
+## src/game/dip_scrn_main.cpp conflict=True lines=21 in_conflict=1 clean=20 [current_ambassadorx12, MOX::playerx11, PLAYER_NUMx4, NUM_PLAYERSx2]
+   src/game/dip_scrn_main.cpp:427  const int16_t room = (int16_t)((uint8_t)MOX::player[ambassador_player_id].race * 2 + 13);
+   src/game/dip_scrn_main.cpp:1035  return MOX::game_type == 1 || MOX::player[current_ambassador].objectives != PLAYER_OBJECTIVE_HUMAN;
+   src/game/dip_scrn_main.cpp:1043  Get_Diplomacy_Statement(response_message, MOX::PLAYER_NUM, current_ambassador, diplomacy_message, sizeof(diplomacy_message));
+   src/game/dip_scrn_main.cpp:1053  const int race = static_cast<uint8_t>(MOX::player[current_ambassador].race);
+   src/game/dip_scrn_main.cpp:1055  if (MOX::player[current_ambassador].objectives == PLAYER_OBJECTIVE_HUMAN) {
+   src/game/dip_scrn_main.cpp:1058  JIM::Decode_Text_Name_And_Stat(title, current_ambassador, current_ambassador + 1, 0x78);
+   src/game/dip_scrn_main.cpp:1061  JIM::Decode_Text_Race(title, current_ambassador, 0x78);
+   src/game/dip_scrn_main.cpp:1065  ",\"title\":" + antares::native::Quote(title) + ",\"color\":" + std::to_string((int)MOX::player[current_ambassador].color) +
+   src/game/dip_scrn_main.cpp:1070  ",\"ambassador\":" + std::to_string((int)current_ambassador) + ",\"human_meeting\":" +
+   src/game/dip_scrn_main.cpp:1072  MOX::player[current_ambassador].objectives == PLAYER_OBJECTIVE_HUMAN ? "true" : "false");
+   src/game/dip_scrn_main.cpp:1107  Diplomacy_Mouse_Init(current_ambassador);
+   src/game/dip_scrn_main.cpp:1185  if (!native_scene || partner != (int16_t)current_ambassador || NETMOX::net.is_network_active == 0 || text == nullptr || text[0] == '\0' ||
+   src/game/dip_scrn_main.cpp:1186  partner < 0 || partner >= MOX::NUM_PLAYERS || MOX::player[partner].objectives != PLAYER_OBJECTIVE_HUMAN) {
+   src/game/dip_scrn_main.cpp:1191  Note_Session_Chat((int16_t)MOX::PLAYER_NUM, line);
+   src/game/dip_scrn_main.cpp:1192  antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, partner, line);
+   src/game/dip_scrn_main.cpp:1193  NETMOX::Mox_Send_Message(MOX::player[partner].network_player_id, DIP_NET_PACKET_CHAT, line, sizeof(line));
+   src/game/dip_scrn_main.cpp:1204  std::to_string(known ? (int)MOX::player[line.player].color : -1) + ",\"name\":" +
+   src/game/dip_scrn_main.cpp:1205  antares::native::Quote(known ? MOX::player[line.player].name : "") + ",\"text\":" + antares::native::Quote(line.text.c_str()) + "}";
+   src/game/dip_scrn_main.cpp:1399  const bool net_human = (MOX::game_type == 2 || MOX::game_type == 3) && player_idx >= 0 && player_idx < MOX::NUM_PLAYERS &&
+   src/game/dip_scrn_main.cpp:1400  MOX::player[player_idx].objectives == PLAYER_OBJECTIVE_HUMAN;
+   src/game/dip_scrn_main.cpp:2157  Get_Diplomacy_Statement(response_message, MOX::PLAYER_NUM, current_ambassador, diplomacy_message, sizeof(diplomacy_message));
+## src/game/colland.cpp conflict=False lines=18 in_conflict=0 clean=18 [colony_handlex10, MOX::colonyx7, MOX::planetx3, planet_handlex3, star_handlex2, MOX::playerx1, PLAYER_NUMx1]
+   src/game/colland.cpp:170  const s_planet_data* planet = &MOX::planet[planet_idx];
+   src/game/colland.cpp:171  const s_colony* colony = &MOX::colony[planet->colony_index];
+   src/game/colland.cpp:173  MOX::player[colony->owner].race_name);
+   src/game/colland.cpp:180  (int)COLCALC::Planet_Max_Population_For_Player(const_cast<s_planet_data*>(planet), MOX::PLAYER_NUM));
+   src/game/colland.cpp:237  snprintf(title, sizeof(title), ESTRINGS::E_Strings(0xE5 /* ESTR_COLONY_BUILT_ON_S */), HACCESS::Get_Planet_Name(COLONY::planet_handle));
+   src/game/colland.cpp:238  const s_planet_data& planet = MOX::planet[COLONY::planet_handle];
+   src/game/colland.cpp:239  const int16_t ground = (int16_t)((int8_t)planet.climate_bg_type + (uint8_t)MOX::colony[COLONY::colony_handle].climate * 3);
+   src/game/colland.cpp:243  ",\"colony\":" + std::to_string(COLONY::colony_handle) + ",\"star\":" + std::to_string(COLONY::star_handle) +
+   src/game/colland.cpp:249  ",\"text\":" + antares::native::Quote(Native_Landing_Text(COLONY::planet_handle).c_str()) + ",\"text_box\":[20,100,600,140],\"text_align\":\
+   src/game/colland.cpp:252  const std::string colony_args = "{\"colony\":" + std::to_string(COLONY::colony_handle) + "}";
+   src/game/colland.cpp:255  native_landing.state += ",\"system\":" + antares::native::System_Json(COLONY::star_handle);
+   src/game/colland.cpp:265  if (COLONY::Colony_Needs_Occupation_Policy(COLONY::colony_handle)) {
+   src/game/colland.cpp:269  COLONY::Col_Calc_Wrapper(COLONY::colony_handle);
+   src/game/colland.cpp:303  const int16_t star_idx = MOX::planet[MOX::colony[COLONY::colony_handle].planet].star_index;
+   src/game/colland.cpp:310  if (MOX::colony[COLONY::colony_handle].just_produced == COLONY_PRODUCTION_JUST_COLONIZED) {
+   src/game/colland.cpp:311  MOX::colony[COLONY::colony_handle].just_produced = COLONY_PRODUCTION_NONE;
+   src/game/colland.cpp:380  if (COLONY::colony_handle >= 0 && MOX::colony[COLONY::colony_handle].just_produced == COLONY_PRODUCTION_JUST_COLONIZED) {
+   src/game/colland.cpp:381  MOX::colony[COLONY::colony_handle].just_produced = COLONY_PRODUCTION_NONE;
+## src/game/dip_scrn.cpp conflict=True lines=14 in_conflict=3 clean=11 [PLAYER_NUMx8, MOX::playerx3, diplomacy_system_homeworld_flagx2, NUM_STARSx1, diplomacy_system_planet_listx1, listen_ambassadorx1, talker_ambassadorx1]
+   src/game/dip_scrn.cpp:367  Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
+   src/game/dip_scrn.cpp:368  antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, player_idx, DIP_SCRN::net_diplomacy_chat_message); // WP6.13
+   src/game/dip_scrn.cpp:394  Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
+   src/game/dip_scrn.cpp:395  antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, player_idx, DIP_SCRN::net_diplomacy_chat_message); // WP6.13
+   src/game/dip_scrn.cpp:396  NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_CHAT, net_diplomacy_chat_message,
+   src/game/dip_scrn.cpp:594  Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
+   src/game/dip_scrn.cpp:595  antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, player_idx, DIP_SCRN::net_diplomacy_chat_message); // WP6.13
+   src/game/dip_scrn.cpp:596  NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_CHAT, net_diplomacy_chat_message,
+   src/game/dip_scrn.cpp:606  NETMOX::Mox_Send_Message(MOX::player[player_idx].network_player_id, DIP_NET_PACKET_MESSAGE, &net_diplomacy_message,
+   src/game/dip_scrn.cpp:802  for (int16_t star = 0; star < MOX::NUM_STARS; ++star) {
+   src/game/dip_scrn.cpp:803  if (DIP_SCRN::Diplomacy_System_Scan(star, giver_idx, &DIP_SCRN::diplomacy_system_homeworld_flag, &DIP_SCRN::diplomacy_system_planet_count, D
+   src/game/dip_scrn.cpp:804  !COLCALC::May_Surrender_Star(star, giver_idx, receiver_idx) || DIP_SCRN::diplomacy_system_homeworld_flag != -1) {
+   src/game/dip_scrn.cpp:2603  const int16_t other = talker_ambassador == MOX::PLAYER_NUM ? (int16_t)listen_ambassador : (int16_t)talker_ambassador;
+   src/game/dip_scrn.cpp:2605  antares::net_chat::Note_Meeting_Line(other, MOX::PLAYER_NUM, receive_chat_message); // WP6.13: the leaders' conversation too
+## src/game/council.cpp conflict=False lines=8 in_conflict=0 clean=8 [council_nominee_x4, council_membersx3, MOX::playerx3, council_voterx2]
+   src/game/council.cpp:54  JIM::Decode_Text_Race(buffer, council_nominee_[i], sizeof(buffer));
+   src/game/council.cpp:57  JIM::Decode_Text_Name_And_Stat(buffer, council_nominee_[i], council_nominee_vote_total[i], sizeof(buffer));
+   src/game/council.cpp:79  if (council_members[i] >= 100) {
+   src/game/council.cpp:82  const int16_t race = (int16_t)(uint8_t)MOX::player[council_members[i]].race;
+   src/game/council.cpp:83  const bool lit = native_winner_speaker < 0 && (council_state == 2 || council_state == 3) && council_members[i] == (uint8_t)council_voter;
+   src/game/council.cpp:88  const int16_t race = (int16_t)(uint8_t)MOX::player[council_nominee_[i]].race;
+   src/game/council.cpp:89  add(Native_Layer((int16_t)(race * 2 + 158 + i), (int16_t)(115 + 205 * i), 225, council_nominee_[i] == (uint8_t)council_voter));
+   src/game/council.cpp:889  native_winner_speaker = (int16_t)(uint8_t)MOX::player[player_idx].race;
+## src/game/report.cpp conflict=True lines=6 in_conflict=4 clean=2 [PLAYER_NUMx2, MOX::planetx2, MOX::starx1, orbit_tempx1, REPORT::reportsx1]
+   src/game/report.cpp:83  return msg.u.spy_assasination.victim_id != MOX::PLAYER_NUM;
+   src/game/report.cpp:703  const int16_t star_idx = (int16_t)(star - MOX::star);
+   src/game/report.cpp:708  joined = OFFICER::Marooned_Hero_At_Star_Can_Join(star_idx, &leader_idx, MOX::PLAYER_NUM);
+   src/game/report.cpp:849  MOX::screen_data = MOX::planet[colony->planet].star_index;
+   src/game/report.cpp:850  COLONY::orbit_temp = (int16_t)MOX::planet[colony->planet].orbit;
+   src/game/report.cpp:957  antares::todo::Note_Report(buf, REPORT::reports[i].type == 2);
+## src/game/colbldg.cpp conflict=True lines=5 in_conflict=4 clean=1 [MOX::shipx4, MOX::colonyx1, colony_handlex1]
+   src/game/colbldg.cpp:583  MOX::ship[ship_idx] = it->data;
+   src/game/colbldg.cpp:1743  if (MOX::ship[ship_idx].status == 4 && !Has_Refit_Original(ship_idx)) {
+   src/game/colbldg.cpp:2157  refit_originals_.push_back({ship_n, MOX::ship[ship_n]});
+   src/game/colbldg.cpp:2403  if (MOX::ship[ship_idx].status == 4) {
+   src/game/colbldg.cpp:2410  if (!ERIC::Sint_Is_In_List(item, (int16_t*)MOX::colony[COLONY::colony_handle].producing, 14)) {
+## src/game/colony.cpp conflict=True lines=5 in_conflict=1 clean=4 [stardatex2, MOX::colonyx1, MOX::playerx1, colony_handlex1]
+   src/game/colony.cpp:22  s_colony& col_ref = MOX::colony[colony_idx];
+   src/game/colony.cpp:23  if (!Can_Scrap_Building(col_ref, (uint16_t)MOX::stardate)) {
+   src/game/colony.cpp:36  Record_Building_Scrap(&col_ref, (uint16_t)MOX::stardate);
+   src/game/colony.cpp:42  MOX::player[col_ref.owner].bc += refund_val;
+   src/game/colony.cpp:1892  Scrap_Building(colony_handle, (int16_t)bldg_id, true);
+## src/game/science.cpp conflict=False lines=5 in_conflict=0 clean=5 [PLAYER_NUMx3, MOX::playerx3, cur_plyr_ptrx1]
+   src/game/science.cpp:188  native_room.title = antares::native::Quote(TECH::Technology_Applications_Name(app, MOX::PLAYER_NUM));
+   src/game/science.cpp:229  MOX::player[MOX::PLAYER_NUM].current_research_field = 0;
+   src/game/science.cpp:230  MOX::player[MOX::PLAYER_NUM].research_breakthrough = 0;
+   src/game/science.cpp:239  s_player& player = MOX::player[player_idx];
+   src/game/science.cpp:240  MOX::cur_plyr_ptr = &player;
+## src/game/combat1_boarding.cpp conflict=True lines=4 in_conflict=0 clean=4 [combat_attacker_playerx2, combat_defender_playerx1, PLAYER_NUMx1]
+   src/game/combat1_boarding.cpp:104  int16_t msg_player = MOX::combat_attacker_player;
+   src/game/combat1_boarding.cpp:105  if (MOX::combat_data[attacker_idx].owner == MOX::combat_attacker_player) {
+   src/game/combat1_boarding.cpp:106  msg_player = MOX::combat_defender_player;
+   src/game/combat1_boarding.cpp:108  if (MOX::PLAYER_NUM != msg_player) {
+## src/game/multplay.cpp conflict=False lines=4 in_conflict=0 clean=4 [NUM_PLAYERSx3, MOX::playerx2]
+   src/game/multplay.cpp:1320  for (int16_t i = 0; i < MOX::NUM_PLAYERS; ++i) {
+   src/game/multplay.cpp:1321  const s_player& p = MOX::player[i];
+   src/game/multplay.cpp:1338  if (action == "player" && index >= 0 && index < MOX::NUM_PLAYERS && MOX::player[index].objectives == PLAYER_OBJECTIVE_HUMAN &&
+   src/game/multplay.cpp:1883  for (int p = 0; p < MOX::NUM_PLAYERS && p < MAX_PLAYERS; ++p) {
+## src/game/combfind.cpp conflict=True lines=3 in_conflict=3 clean=0 [MOX::playerx2, PLAYER_NUMx1]
+   src/game/combfind.cpp:1433  if (MOX::PLAYER_NUM == plr1_idx || MOX::PLAYER_NUM == plr2_idx) {
+   src/game/combfind.cpp:2197  if (MOX::player[colony_owner].objectives == PLAYER_OBJECTIVE_HUMAN &&
+   src/game/combfind.cpp:2199  MOX::player[colony_owner].network_player_id == NETMOX::net.local_net_id)) {
+## src/game/mainscr.cpp conflict=True lines=3 in_conflict=3 clean=0 [MOX::playerx2, NUM_PLAYERSx1]
+   src/game/mainscr.cpp:2257  if (antares::native::Popups_Native() && requester_id >= 0 && requester_id < MOX::NUM_PLAYERS) {
+   src/game/mainscr.cpp:2259  snprintf(line, sizeof(line), HAROLD::H_Message(0xDB), MOX::player[requester_id].name, MOX::player[requester_id].race_name);
+   src/game/mainscr.cpp:2261  ",\"color\":" + std::to_string((int)MOX::player[requester_id].color) + ",\"buttons\":[\"ACCEPT\",\"IGNORE\",\"WAIT\"]";
+## src/game/netturn.cpp conflict=True lines=3 in_conflict=3 clean=0 [MOX::playerx2, PLAYER_NUMx1, NUM_PLAYERSx1]
+   src/game/netturn.cpp:96  const int8_t victor = MOX::player[MOX::PLAYER_NUM].surrender_to;
+   src/game/netturn.cpp:98  if (victor >= 0 && victor < MOX::NUM_PLAYERS) {
+   src/game/netturn.cpp:100  MOX::player[victor].name);
+## src/game/officer.cpp conflict=True lines=3 in_conflict=3 clean=0 [MOX::starx1, MOX::shipx1, NUM_STARSx1]
+   src/game/officer.cpp:703  const char* texts[] = {MOX::star[star_idx].name, leader->name};
+   src/game/officer.cpp:2304  loc = MOX::ship[loc].location;
+   src/game/officer.cpp:2307  antares::todo::Note_Leader_Level(i, loc >= 0 && loc < MOX::NUM_STARS ? loc : -1);
+## src/game/hotpop.cpp conflict=True lines=2 in_conflict=0 clean=2 [MOX::playerx2]
+   src/game/hotpop.cpp:111  json += std::string(i ? "," : "") + "{\"name\":" + antares::native::Quote(MOX::player[i].name) + ",\"race\":" +
+   src/game/hotpop.cpp:112  antares::native::Quote(MOX::player[i].race_name) + ",\"color\":" + std::to_string((int)MOX::player[i].color) + "}";
+## src/game/namestar.cpp conflict=False lines=2 in_conflict=0 clean=2 [MOX::starx2]
+   src/game/namestar.cpp:271  for (size_t n = strlen(MOX::star[star_idx].name); n > 1 && fonts::Get_String_Width(MOX::star[star_idx].name) > max_name_width; --n) {
+   src/game/namestar.cpp:272  MOX::star[star_idx].name[n - 1] = '\0';
+## src/game/platform.cpp conflict=False lines=2 in_conflict=0 clean=2 [stardatex1, PLAYER_NUMx1]
+   src/game/platform.cpp:1745  json += ",\"stardate\":" + std::to_string((int)MOX::stardate);
+   src/game/platform.cpp:1888  g_control_results.push_back("{\"active\":true,\"me\":" + std::to_string((int)MOX::PLAYER_NUM) + ",\"camera\":[" + std::to_string((int)MOX::c
+## src/game/ships.cpp conflict=True lines=2 in_conflict=2 clean=0 [NUM_STARSx2]
+   src/game/ships.cpp:766  SHIPMOVE::Ships_Try_To_Move_To(ship_list, MOX::NUM_STARS, &move_info);
+   src/game/ships.cpp:767  SHIPMOVE::Make_Ships_Move_To(ship_list, MOX::NUM_STARS, &move_info);
+## src/game/bill.cpp conflict=True lines=1 in_conflict=1 clean=0 [MOX::playerx1]
+   src/game/bill.cpp:64  MOX::player[player_idx].spies[target_player_idx] |= (uint8_t)kept;
+## src/game/colcalc.cpp conflict=True lines=1 in_conflict=1 clean=0 [MOX::playerx1]
+   src/game/colcalc.cpp:3174  if (MOX::player[owner].tech_applications[TECH_APP_SPY_NETWORK] != TECH_RESEARCH_STATUS_RESEARCHED) {
+## src/game/colony_main.cpp conflict=True lines=1 in_conflict=0 clean=1 [PLAYER_NUMx1]
+   src/game/colony_main.cpp:410  MOX::PLAYER_NUM = saved_player_num;
+## src/game/combat.cpp conflict=True lines=1 in_conflict=1 clean=0 [cmbt_colony_idx1]
+   src/game/combat.cpp:346  antares::native::Note_Colony_Lost_In_Combat(MOX::cmbt_colony_id); // Antares: said after the combat
+## src/game/combat1.cpp conflict=True lines=1 in_conflict=1 clean=0 [combat_attacker_playerx1]
+   src/game/combat1.cpp:338  if (MOX::combat_data[MOX::cur_ship].owner == MOX::combat_attacker_player) {
+## src/game/combat_lifecycle.cpp conflict=True lines=1 in_conflict=1 clean=0 [cmbt_colony_idx1]
+   src/game/combat_lifecycle.cpp:673  antares::native::Note_Colony_Lost_In_Combat(MOX::cmbt_colony_id); // Antares: said after the combat
+## src/game/events.cpp conflict=True lines=1 in_conflict=0 clean=1 [PLAYER_NUMx1]
+   src/game/events.cpp:2081  const int16_t p = MOX::PLAYER_NUM;
+## src/game/flt1.cpp conflict=True lines=1 in_conflict=1 clean=0 [MOX::shipx1]
+   src/game/flt1.cpp:914  total_value += maintain::Ship_Scrap_Value(&MOX::ship[ship_indices[i]]);
+## src/game/netmox.cpp conflict=True lines=1 in_conflict=1 clean=0 [MOX::playerx1]
+   src/game/netmox.cpp:1420  if (!MULTPLAY::silent_player_drop && !MOX::player[player_idx].eliminated && MOX::player[player_idx].surrender_to == -1 &&
+## src/game/ocpolpup.cpp conflict=True lines=1 in_conflict=1 clean=0 [MOX::planetx1]
+   src/game/ocpolpup.cpp:32  const int16_t star_idx = MOX::planet[planet_index].star_index;
+## src/game/tech.cpp conflict=False lines=1 in_conflict=0 clean=1 [PLAYER_NUMx1]
+   src/game/tech.cpp:130  SCIENCE::Native_Tech_Select(MOX::PLAYER_NUM);
+## src/game/turnsum.cpp conflict=False lines=1 in_conflict=0 clean=1 [PLAYER_NUMx1]
+   src/game/turnsum.cpp:129  const int16_t first = MSG_::First_Msg_For_Player(MOX::PLAYER_NUM);
+TOTALS {'lines': 174, 'in': 38, 'out': 136, 'files': 31, 'cleanfiles': 8, 'cleanlines': 41}

@@ -1,0 +1,1560 @@
+{
+ "s_colony": [
+  [
+   "allocated_to",
+   1,
+   "CHG int8_t -> game::id_player",
+   "fleet_orders.cpp:736",
+   {
+    "fleet_orders.cpp": 1
+   }
+  ],
+  [
+   "auto_building",
+   6,
+   "same",
+   "colony_queries.cpp:488",
+   {
+    "colony_queries.cpp": 5,
+    "todo.cpp": 1
+   }
+  ],
+  [
+   "bought_outright",
+   9,
+   "same",
+   "colony_queries.cpp:499",
+   {
+    "colony_queries.cpp": 9
+   }
+  ],
+  [
+   "buildings",
+   9,
+   "same",
+   "colony_queries.cpp:126",
+   {
+    "colony_queries.cpp": 6,
+    "combat_native.cpp": 1,
+    "galaxy_queries.cpp": 1,
+    "native.cpp": 1
+   }
+  ],
+  [
+   "climate",
+   5,
+   "same",
+   "colony_queries.cpp:641",
+   {
+    "colony_queries.cpp": 3,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "food2_per_farmer",
+   1,
+   "same",
+   "colony_queries.cpp:479",
+   {
+    "colony_queries.cpp": 1
+   }
+  ],
+  [
+   "imports",
+   7,
+   "same",
+   "colony_queries.cpp:75",
+   {
+    "colony_queries.cpp": 7
+   }
+  ],
+  [
+   "industry_per_worker",
+   1,
+   "same",
+   "colony_queries.cpp:480",
+   {
+    "colony_queries.cpp": 1
+   }
+  ],
+  [
+   "maintenance",
+   7,
+   "same",
+   "colony_queries.cpp:83",
+   {
+    "colony_queries.cpp": 7
+   }
+  ],
+  [
+   "max_farms",
+   2,
+   "same",
+   "colony_queries.cpp:478",
+   {
+    "colony_queries.cpp": 2
+   }
+  ],
+  [
+   "military",
+   7,
+   "same",
+   "colony_queries.cpp:549",
+   {
+    "colony_queries.cpp": 2,
+    "combat_native.cpp": 2,
+    "popup_preview.cpp": 3
+   }
+  ],
+  [
+   "morale",
+   4,
+   "same",
+   "colony_queries.cpp:444",
+   {
+    "colony_queries.cpp": 2,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "n_pops",
+   14,
+   "same",
+   "colony_queries.cpp:261",
+   {
+    "colony_queries.cpp": 11,
+    "combat_native.cpp": 1,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "occupation_policy",
+   4,
+   "same",
+   "colony_queries.cpp:457",
+   {
+    "colony_queries.cpp": 2,
+    "popup_preview.cpp": 2
+   }
+  ],
+  [
+   "outpost_flag",
+   19,
+   "same",
+   "colony_queries.cpp:425",
+   {
+    "colony_queries.cpp": 8,
+    "fleet_orders.cpp": 2,
+    "galaxy_queries.cpp": 6,
+    "native.cpp": 1,
+    "todo.cpp": 2
+   }
+  ],
+  [
+   "owner",
+   52,
+   "CHG int8_t -> game::id_player",
+   "colony_queries.cpp:46",
+   {
+    "colony_queries.cpp": 25,
+    "fleet_orders.cpp": 2,
+    "fleet_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 8,
+    "hotseat.cpp": 1,
+    "native.cpp": 1,
+    "planet_queries.cpp": 1,
+    "popup_preview.cpp": 9,
+    "todo.cpp": 4
+   }
+  ],
+  [
+   "planet",
+   23,
+   "GONE",
+   "colony_queries.cpp:420",
+   {
+    "colony_queries.cpp": 18,
+    "combat_native.cpp": 1,
+    "hotseat.cpp": 2,
+    "native.cpp": 1,
+    "todo.cpp": 1
+   }
+  ],
+  [
+   "pollution",
+   2,
+   "same",
+   "colony_queries.cpp:80",
+   {
+    "colony_queries.cpp": 2
+   }
+  ],
+  [
+   "pop",
+   11,
+   "CHG uint32_t [MAX_COLONY_POPULATION] -> s_colony_pop [MAX_COLONY_POPULATION]",
+   "colony_queries.cpp:237",
+   {
+    "colony_queries.cpp": 11
+   }
+  ],
+  [
+   "pop_growth",
+   2,
+   "same",
+   "colony_queries.cpp:435",
+   {
+    "colony_queries.cpp": 2
+   }
+  ],
+  [
+   "pop_roundoff",
+   2,
+   "same",
+   "colony_queries.cpp:434",
+   {
+    "colony_queries.cpp": 2
+   }
+  ],
+  [
+   "producing",
+   8,
+   "CHG int16_t [7] -> game::colony_product [7]",
+   "colony_queries.cpp:484",
+   {
+    "colony_queries.cpp": 7,
+    "todo.cpp": 1
+   }
+  ],
+  [
+   "production",
+   9,
+   "same",
+   "colony_queries.cpp:82",
+   {
+    "colony_queries.cpp": 9
+   }
+  ],
+  [
+   "production_spent",
+   3,
+   "same",
+   "colony_queries.cpp:498",
+   {
+    "colony_queries.cpp": 3
+   }
+  ],
+  [
+   "research_per_scientist",
+   1,
+   "same",
+   "colony_queries.cpp:481",
+   {
+    "colony_queries.cpp": 1
+   }
+  ]
+ ],
+ "s_player": [
+  [
+   "bc",
+   8,
+   "same",
+   "colony_queries.cpp:503",
+   {
+    "colony_queries.cpp": 4,
+    "commands.cpp": 1,
+    "empire_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "bc_produced",
+   3,
+   "same",
+   "commands.cpp:441",
+   {
+    "commands.cpp": 1,
+    "info_queries.cpp": 2
+   }
+  ],
+  [
+   "color",
+   32,
+   "same",
+   "colony_queries.cpp:207",
+   {
+    "colony_queries.cpp": 2,
+    "combat_native.cpp": 2,
+    "commands.cpp": 3,
+    "design_queries.cpp": 1,
+    "empire_panel_queries.cpp": 2,
+    "fleet_orders.cpp": 2,
+    "fleet_panel_queries.cpp": 3,
+    "galaxy_queries.cpp": 5,
+    "host.cpp": 1,
+    "hotseat.cpp": 1,
+    "info_queries.cpp": 4,
+    "lobby.cpp": 1,
+    "native.cpp": 1,
+    "net_chat.cpp": 2,
+    "planet_queries.cpp": 1,
+    "todo.cpp": 1
+   }
+  ],
+  [
+   "command_points",
+   2,
+   "same",
+   "commands.cpp:445",
+   {
+    "commands.cpp": 2
+   }
+  ],
+  [
+   "command_points_used",
+   2,
+   "same",
+   "commands.cpp:446",
+   {
+    "commands.cpp": 2
+   }
+  ],
+  [
+   "contact",
+   5,
+   "same",
+   "empire_panel_queries.cpp:255",
+   {
+    "empire_panel_queries.cpp": 2,
+    "info_queries.cpp": 2,
+    "popup_preview.cpp": 1
+   }
+  ],
+  [
+   "current_research_agreement_level",
+   1,
+   "same",
+   "empire_panel_queries.cpp:269",
+   {
+    "empire_panel_queries.cpp": 1
+   }
+  ],
+  [
+   "current_research_application",
+   6,
+   "same",
+   "galaxy_queries.cpp:901",
+   {
+    "galaxy_queries.cpp": 3,
+    "popup_preview.cpp": 3
+   }
+  ],
+  [
+   "current_research_field",
+   10,
+   "same",
+   "commands.cpp:411",
+   {
+    "commands.cpp": 1,
+    "galaxy_queries.cpp": 6,
+    "popup_preview.cpp": 3
+   }
+  ],
+  [
+   "current_trade_agreement_level",
+   1,
+   "same",
+   "empire_panel_queries.cpp:273",
+   {
+    "empire_panel_queries.cpp": 1
+   }
+  ],
+  [
+   "delayed_diplomacy_orders",
+   2,
+   "same",
+   "empire_panel_queries.cpp:288",
+   {
+    "empire_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "eliminated",
+   13,
+   "same",
+   "commands.cpp:474",
+   {
+    "commands.cpp": 1,
+    "empire_panel_queries.cpp": 2,
+    "hotseat.cpp": 1,
+    "info_queries.cpp": 5,
+    "native.cpp": 1,
+    "net_chat.cpp": 1,
+    "net_status.cpp": 1,
+    "popup_preview.cpp": 1
+   }
+  ],
+  [
+   "fleet_history",
+   1,
+   "CHG int8_t [350] -> int8_t [game::HISTORY_SAMPLE_CAPACITY]",
+   "info_queries.cpp:149",
+   {
+    "info_queries.cpp": 1
+   }
+  ],
+  [
+   "history_btns",
+   3,
+   "same",
+   "info_queries.cpp:72",
+   {
+    "info_queries.cpp": 3
+   }
+  ],
+  [
+   "home_planet_id",
+   3,
+   "CHG int16_t -> game::id_planet",
+   "hotseat.cpp:31",
+   {
+    "hotseat.cpp": 1,
+    "popup_preview.cpp": 2
+   }
+  ],
+  [
+   "hyper_advanced_tech",
+   1,
+   "same",
+   "galaxy_queries.cpp:958",
+   {
+    "galaxy_queries.cpp": 1
+   }
+  ],
+  [
+   "ignoring",
+   4,
+   "CHG uint8_t -> game::player_bitmap",
+   "empire_panel_queries.cpp:292",
+   {
+    "empire_panel_queries.cpp": 4
+   }
+  ],
+  [
+   "maintenance",
+   1,
+   "same",
+   "info_queries.cpp:86",
+   {
+    "info_queries.cpp": 1
+   }
+  ],
+  [
+   "n_freighters",
+   2,
+   "same",
+   "colony_queries.cpp:825",
+   {
+    "colony_queries.cpp": 1,
+    "commands.cpp": 1
+   }
+  ],
+  [
+   "n_times_established_contact",
+   1,
+   "same",
+   "info_queries.cpp:43",
+   {
+    "info_queries.cpp": 1
+   }
+  ],
+  [
+   "name",
+   21,
+   "same",
+   "commands.cpp:455",
+   {
+    "commands.cpp": 4,
+    "empire_panel_queries.cpp": 2,
+    "hotseat.cpp": 2,
+    "info_queries.cpp": 2,
+    "lobby.cpp": 2,
+    "native.cpp": 1,
+    "net_chat.cpp": 3,
+    "save_queries.cpp": 1,
+    "todo.cpp": 4
+   }
+  ],
+  [
+   "network_player_id",
+   6,
+   "same",
+   "multiplayer_lobby.cpp:186",
+   {
+    "multiplayer_lobby.cpp": 1,
+    "native.cpp": 1,
+    "net_chat.cpp": 3,
+    "net_status.cpp": 1
+   }
+  ],
+  [
+   "objectives",
+   16,
+   "same",
+   "combat_native.cpp:423",
+   {
+    "combat_native.cpp": 3,
+    "commands.cpp": 1,
+    "empire_panel_queries.cpp": 1,
+    "hotseat.cpp": 4,
+    "info_queries.cpp": 2,
+    "lobby.cpp": 1,
+    "native.cpp": 2,
+    "net_chat.cpp": 1,
+    "net_status.cpp": 1
+   }
+  ],
+  [
+   "officer_for_hire",
+   8,
+   "CHG int8_t -> game::id_leader",
+   "galaxy_queries.cpp:1494",
+   {
+    "galaxy_queries.cpp": 3,
+    "todo.cpp": 5
+   }
+  ],
+  [
+   "personality",
+   1,
+   "same",
+   "info_queries.cpp:315",
+   {
+    "info_queries.cpp": 1
+   }
+  ],
+  [
+   "player_done_flags",
+   3,
+   "same",
+   "hotseat.cpp:51",
+   {
+    "hotseat.cpp": 3
+   }
+  ],
+  [
+   "population_history",
+   1,
+   "CHG int8_t [350] -> int8_t [game::HISTORY_SAMPLE_CAPACITY]",
+   "info_queries.cpp:143",
+   {
+    "info_queries.cpp": 1
+   }
+  ],
+  [
+   "production_history",
+   1,
+   "CHG int8_t [350] -> int8_t [game::HISTORY_SAMPLE_CAPACITY]",
+   "info_queries.cpp:152",
+   {
+    "info_queries.cpp": 1
+   }
+  ],
+  [
+   "race",
+   16,
+   "same",
+   "colony_queries.cpp:54",
+   {
+    "colony_queries.cpp": 1,
+    "commands.cpp": 1,
+    "design_queries.cpp": 1,
+    "empire_panel_queries.cpp": 4,
+    "hotseat.cpp": 1,
+    "info_queries.cpp": 4,
+    "lobby.cpp": 3,
+    "popup_preview.cpp": 1
+   }
+  ],
+  [
+   "race_name",
+   53,
+   "same",
+   "colony_queries.cpp:423",
+   {
+    "colony_queries.cpp": 2,
+    "combat_native.cpp": 2,
+    "commands.cpp": 6,
+    "empire_panel_queries.cpp": 2,
+    "fleet_panel_queries.cpp": 2,
+    "galaxy_queries.cpp": 7,
+    "host.cpp": 3,
+    "hotseat.cpp": 2,
+    "info_queries.cpp": 8,
+    "lobby.cpp": 8,
+    "native.cpp": 1,
+    "net_chat.cpp": 1,
+    "planet_queries.cpp": 2,
+    "save_queries.cpp": 1,
+    "todo.cpp": 6
+   }
+  ],
+  [
+   "relations",
+   2,
+   "same",
+   "empire_panel_queries.cpp:256",
+   {
+    "empire_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "research_accumulated",
+   2,
+   "same",
+   "galaxy_queries.cpp:890",
+   {
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "research_breakthrough",
+   4,
+   "same",
+   "commands.cpp:406",
+   {
+    "commands.cpp": 1,
+    "galaxy_queries.cpp": 1,
+    "popup_preview.cpp": 2
+   }
+  ],
+  [
+   "research_produced",
+   3,
+   "same",
+   "colony_queries.cpp:676",
+   {
+    "colony_queries.cpp": 1,
+    "commands.cpp": 2
+   }
+  ],
+  [
+   "research_treaty",
+   1,
+   "same",
+   "empire_panel_queries.cpp:268",
+   {
+    "empire_panel_queries.cpp": 1
+   }
+  ],
+  [
+   "settlers",
+   1,
+   "CHG struct s_settler_info [MAX_FREIGHTED_SETTLERS] -> s_settler_info [MAX_FREIGHTED_SETTLERS]",
+   "colony_queries.cpp:652",
+   {
+    "colony_queries.cpp": 1
+   }
+  ],
+  [
+   "settlers_freighted",
+   3,
+   "same",
+   "colony_queries.cpp:651",
+   {
+    "colony_queries.cpp": 3
+   }
+  ],
+  [
+   "ship_designs",
+   12,
+   "same",
+   "colony_queries.cpp:175",
+   {
+    "colony_queries.cpp": 8,
+    "design_queries.cpp": 3,
+    "galaxy_queries.cpp": 1
+   }
+  ],
+  [
+   "ship_range",
+   2,
+   "same",
+   "galaxy_queries.cpp:233",
+   {
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "ship_speed",
+   2,
+   "same",
+   "fleet_panel_queries.cpp:377",
+   {
+    "fleet_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 1
+   }
+  ],
+  [
+   "surplus_bc",
+   2,
+   "same",
+   "colony_queries.cpp:671",
+   {
+    "colony_queries.cpp": 1,
+    "commands.cpp": 1
+   }
+  ],
+  [
+   "surplus_food",
+   2,
+   "same",
+   "colony_queries.cpp:675",
+   {
+    "colony_queries.cpp": 1,
+    "commands.cpp": 1
+   }
+  ],
+  [
+   "surplus_freighters",
+   2,
+   "same",
+   "colony_queries.cpp:674",
+   {
+    "colony_queries.cpp": 1,
+    "commands.cpp": 1
+   }
+  ],
+  [
+   "surrender_to",
+   1,
+   "CHG int8_t -> game::id_player",
+   "native.cpp:424",
+   {
+    "native.cpp": 1
+   }
+  ],
+  [
+   "tax_rate",
+   2,
+   "same",
+   "commands.cpp:447",
+   {
+    "commands.cpp": 2
+   }
+  ],
+  [
+   "tech_applications",
+   11,
+   "same",
+   "colony_queries.cpp:547",
+   {
+    "colony_queries.cpp": 2,
+    "commands_internal.h": 1,
+    "design_queries.cpp": 1,
+    "fleet_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 4,
+    "info_queries.cpp": 2
+   }
+  ],
+  [
+   "tech_fields",
+   4,
+   "same",
+   "colony_queries.cpp:1173",
+   {
+    "colony_queries.cpp": 2,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "tech_history",
+   1,
+   "CHG int8_t [350] -> int8_t [game::HISTORY_SAMPLE_CAPACITY]",
+   "info_queries.cpp:146",
+   {
+    "info_queries.cpp": 1
+   }
+  ],
+  [
+   "total_maintenance",
+   1,
+   "same",
+   "info_queries.cpp:99",
+   {
+    "info_queries.cpp": 1
+   }
+  ],
+  [
+   "total_pop",
+   1,
+   "same",
+   "colony_queries.cpp:672",
+   {
+    "colony_queries.cpp": 1
+   }
+  ],
+  [
+   "trade_treaty",
+   1,
+   "same",
+   "empire_panel_queries.cpp:272",
+   {
+    "empire_panel_queries.cpp": 1
+   }
+  ],
+  [
+   "traits",
+   14,
+   "same",
+   "colony_queries.cpp:316",
+   {
+    "colony_queries.cpp": 2,
+    "galaxy_queries.cpp": 4,
+    "info_queries.cpp": 1,
+    "lobby.cpp": 7
+   }
+  ],
+  [
+   "treaty",
+   4,
+   "same",
+   "empire_panel_queries.cpp:265",
+   {
+    "empire_panel_queries.cpp": 2,
+    "info_queries.cpp": 2
+   }
+  ],
+  [
+   "tribute_treaty",
+   2,
+   "same",
+   "empire_panel_queries.cpp:275",
+   {
+    "empire_panel_queries.cpp": 2
+   }
+  ]
+ ],
+ "s_ship_data": [
+  [
+   "armor_damage",
+   2,
+   "same",
+   "fleet_panel_queries.cpp:56",
+   {
+    "fleet_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "computer_damage",
+   3,
+   "same",
+   "fleet_panel_queries.cpp:62",
+   {
+    "fleet_panel_queries.cpp": 3
+   }
+  ],
+  [
+   "crew_experience",
+   1,
+   "same",
+   "fleet_panel_queries.cpp:124",
+   {
+    "fleet_panel_queries.cpp": 1
+   }
+  ],
+  [
+   "d",
+   66,
+   "CHG struct s_ship_design -> s_ship_design",
+   "colony_queries.cpp:166",
+   {
+    "colony_queries.cpp": 12,
+    "commands.cpp": 3,
+    "empire_panel_queries.cpp": 6,
+    "fleet_orders.cpp": 14,
+    "fleet_panel_queries.cpp": 19,
+    "galaxy_queries.cpp": 10,
+    "planet_queries.cpp": 2
+   }
+  ],
+  [
+   "drive_damage_percent",
+   4,
+   "same",
+   "fleet_panel_queries.cpp:62",
+   {
+    "fleet_panel_queries.cpp": 4
+   }
+  ],
+  [
+   "location",
+   7,
+   "GONE",
+   "colony_queries.cpp:1185",
+   {
+    "colony_queries.cpp": 1,
+    "fleet_orders.cpp": 2,
+    "fleet_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 2,
+    "popup_preview.cpp": 1
+   }
+  ],
+  [
+   "officer_index",
+   17,
+   "GONE",
+   "commands.cpp:559",
+   {
+    "commands.cpp": 1,
+    "empire_panel_queries.cpp": 2,
+    "fleet_orders.cpp": 2,
+    "fleet_panel_queries.cpp": 11,
+    "galaxy_queries.cpp": 1
+   }
+  ],
+  [
+   "owner",
+   33,
+   "CHG int8_t -> game::owner_slot",
+   "colony_queries.cpp:1184",
+   {
+    "colony_queries.cpp": 1,
+    "commands.cpp": 3,
+    "empire_panel_queries.cpp": 2,
+    "fleet_orders.cpp": 8,
+    "fleet_panel_queries.cpp": 5,
+    "galaxy_queries.cpp": 13,
+    "popup_preview.cpp": 1
+   }
+  ],
+  [
+   "shield_damage_percent",
+   4,
+   "same",
+   "fleet_panel_queries.cpp:62",
+   {
+    "fleet_panel_queries.cpp": 4
+   }
+  ],
+  [
+   "special_device_damage_flags",
+   2,
+   "same",
+   "fleet_panel_queries.cpp:92",
+   {
+    "fleet_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "status",
+   19,
+   "CHG sbyte -> int8_t",
+   "colony_queries.cpp:165",
+   {
+    "colony_queries.cpp": 2,
+    "commands.cpp": 2,
+    "empire_panel_queries.cpp": 3,
+    "fleet_orders.cpp": 6,
+    "fleet_panel_queries.cpp": 2,
+    "galaxy_queries.cpp": 3,
+    "popup_preview.cpp": 1
+   }
+  ],
+  [
+   "structural_damage",
+   2,
+   "same",
+   "fleet_panel_queries.cpp:59",
+   {
+    "fleet_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "turns_left",
+   1,
+   "same",
+   "galaxy_queries.cpp:345",
+   {
+    "galaxy_queries.cpp": 1
+   }
+  ],
+  [
+   "x",
+   10,
+   "same",
+   "commands.cpp:376",
+   {
+    "commands.cpp": 4,
+    "empire_panel_queries.cpp": 1,
+    "fleet_orders.cpp": 3,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "y",
+   10,
+   "same",
+   "commands.cpp:377",
+   {
+    "commands.cpp": 4,
+    "empire_panel_queries.cpp": 1,
+    "fleet_orders.cpp": 3,
+    "galaxy_queries.cpp": 2
+   }
+  ]
+ ],
+ "s_ship_design": [
+  [
+   "armor_type",
+   3,
+   "same",
+   "colony_queries.cpp:1508",
+   {
+    "colony_queries.cpp": 1,
+    "fleet_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "combat_speed",
+   1,
+   "same",
+   "fleet_panel_queries.cpp:34",
+   {
+    "fleet_panel_queries.cpp": 1
+   }
+  ],
+  [
+   "computer_type",
+   3,
+   "same",
+   "colony_queries.cpp:1507",
+   {
+    "colony_queries.cpp": 1,
+    "fleet_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "cost",
+   4,
+   "same",
+   "colony_queries.cpp:1227",
+   {
+    "colony_queries.cpp": 1,
+    "galaxy_queries.cpp": 3
+   }
+  ],
+  [
+   "ftl_type",
+   3,
+   "same",
+   "colony_queries.cpp:1509",
+   {
+    "colony_queries.cpp": 1,
+    "fleet_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "name",
+   30,
+   "same",
+   "colony_queries.cpp:166",
+   {
+    "colony_queries.cpp": 8,
+    "commands.cpp": 2,
+    "empire_panel_queries.cpp": 4,
+    "fleet_orders.cpp": 3,
+    "fleet_panel_queries.cpp": 4,
+    "galaxy_queries.cpp": 7,
+    "planet_queries.cpp": 2
+   }
+  ],
+  [
+   "picture_num",
+   8,
+   "CHG sbyte -> int8_t",
+   "colony_queries.cpp:209",
+   {
+    "colony_queries.cpp": 2,
+    "empire_panel_queries.cpp": 1,
+    "fleet_orders.cpp": 1,
+    "fleet_panel_queries.cpp": 2,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "previous_owner",
+   4,
+   "CHG uint8_t -> game::owner_slot",
+   "commands.cpp:560",
+   {
+    "commands.cpp": 1,
+    "fleet_orders.cpp": 1,
+    "fleet_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 1
+   }
+  ],
+  [
+   "shield_type",
+   8,
+   "same",
+   "colony_queries.cpp:1506",
+   {
+    "colony_queries.cpp": 1,
+    "fleet_panel_queries.cpp": 7
+   }
+  ],
+  [
+   "ship_type",
+   11,
+   "same",
+   "colony_queries.cpp:1185",
+   {
+    "colony_queries.cpp": 1,
+    "empire_panel_queries.cpp": 1,
+    "fleet_orders.cpp": 7,
+    "fleet_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "ship_weapon",
+   3,
+   "CHG struct s_ship_weapons [8] -> s_ship_weapons [8]",
+   "colony_queries.cpp:1511",
+   {
+    "colony_queries.cpp": 1,
+    "fleet_panel_queries.cpp": 2
+   }
+  ],
+  [
+   "size",
+   24,
+   "same",
+   "colony_queries.cpp:1194",
+   {
+    "colony_queries.cpp": 3,
+    "design_queries.cpp": 3,
+    "fleet_orders.cpp": 2,
+    "fleet_panel_queries.cpp": 6,
+    "galaxy_queries.cpp": 10
+   }
+  ],
+  [
+   "special_device_flags",
+   3,
+   "same",
+   "colony_queries.cpp:1521",
+   {
+    "colony_queries.cpp": 1,
+    "fleet_panel_queries.cpp": 2
+   }
+  ]
+ ],
+ "s_planet_data": [
+  [
+   "climate",
+   7,
+   "same",
+   "combat_native.cpp:180",
+   {
+    "combat_native.cpp": 1,
+    "galaxy_queries.cpp": 2,
+    "planet_queries.cpp": 4
+   }
+  ],
+  [
+   "climate_bg_type",
+   1,
+   "same",
+   "colony_queries.cpp:929",
+   {
+    "colony_queries.cpp": 1
+   }
+  ],
+  [
+   "colony_index",
+   18,
+   "GONE",
+   "fleet_orders.cpp:336",
+   {
+    "fleet_orders.cpp": 5,
+    "fleet_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 4,
+    "planet_queries.cpp": 2,
+    "popup_preview.cpp": 2,
+    "todo.cpp": 4
+   }
+  ],
+  [
+   "food_per_farmer",
+   1,
+   "same",
+   "planet_queries.cpp:63",
+   {
+    "planet_queries.cpp": 1
+   }
+  ],
+  [
+   "gravity_class",
+   9,
+   "same",
+   "colony_queries.cpp:642",
+   {
+    "colony_queries.cpp": 1,
+    "galaxy_queries.cpp": 5,
+    "planet_queries.cpp": 3
+   }
+  ],
+  [
+   "mineral_class",
+   9,
+   "same",
+   "colony_queries.cpp:643",
+   {
+    "colony_queries.cpp": 2,
+    "galaxy_queries.cpp": 3,
+    "planet_queries.cpp": 4
+   }
+  ],
+  [
+   "orbit",
+   5,
+   "same",
+   "colony_queries.cpp:924",
+   {
+    "colony_queries.cpp": 1,
+    "fleet_orders.cpp": 1,
+    "galaxy_queries.cpp": 2,
+    "popup_preview.cpp": 1
+   }
+  ],
+  [
+   "planet_special",
+   17,
+   "same",
+   "colony_queries.cpp:858",
+   {
+    "colony_queries.cpp": 5,
+    "galaxy_queries.cpp": 10,
+    "planet_queries.cpp": 2
+   }
+  ],
+  [
+   "planet_type",
+   16,
+   "same",
+   "fleet_orders.cpp:339",
+   {
+    "fleet_orders.cpp": 1,
+    "galaxy_queries.cpp": 14,
+    "planet_queries.cpp": 1
+   }
+  ],
+  [
+   "size",
+   11,
+   "same",
+   "colony_queries.cpp:640",
+   {
+    "colony_queries.cpp": 2,
+    "combat_native.cpp": 1,
+    "galaxy_queries.cpp": 5,
+    "planet_queries.cpp": 3
+   }
+  ],
+  [
+   "star_index",
+   23,
+   "GONE",
+   "colony_queries.cpp:421",
+   {
+    "colony_queries.cpp": 9,
+    "fleet_orders.cpp": 3,
+    "hotseat.cpp": 2,
+    "native.cpp": 1,
+    "planet_queries.cpp": 3,
+    "popup_preview.cpp": 2,
+    "todo.cpp": 3
+   }
+  ]
+ ],
+ "s_star_data": [
+  [
+   "black_hole_blocks",
+   1,
+   "same",
+   "fleet_panel_queries.cpp:357",
+   {
+    "fleet_panel_queries.cpp": 1
+   }
+  ],
+  [
+   "blockaded",
+   1,
+   "CHG uint8_t -> game::player_bitmap",
+   "colony_queries.cpp:616",
+   {
+    "colony_queries.cpp": 1
+   }
+  ],
+  [
+   "ignore_combat_ships",
+   1,
+   "CHG uint8_t -> game::player_bitmap",
+   "fleet_orders.cpp:835",
+   {
+    "fleet_orders.cpp": 1
+   }
+  ],
+  [
+   "in_nebula",
+   1,
+   "same",
+   "host.cpp:265",
+   {
+    "host.cpp": 1
+   }
+  ],
+  [
+   "just_visited",
+   2,
+   "CHG uint8_t -> game::player_bitmap",
+   "popup_preview.cpp:174",
+   {
+    "popup_preview.cpp": 2
+   }
+  ],
+  [
+   "name",
+   34,
+   "same",
+   "colony_queries.cpp:852",
+   {
+    "colony_queries.cpp": 2,
+    "combat_native.cpp": 4,
+    "empire_panel_queries.cpp": 6,
+    "fleet_orders.cpp": 5,
+    "galaxy_queries.cpp": 11,
+    "host.cpp": 3,
+    "hotseat.cpp": 2,
+    "todo.cpp": 1
+   }
+  ],
+  [
+   "officer_index",
+   3,
+   "GONE",
+   "empire_panel_queries.cpp:98",
+   {
+    "empire_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "owner",
+   9,
+   "CHG int8_t -> game::owner_slot",
+   "galaxy_queries.cpp:123",
+   {
+    "galaxy_queries.cpp": 4,
+    "host.cpp": 5
+   }
+  ],
+  [
+   "planet_index",
+   9,
+   "GONE",
+   "fleet_orders.cpp:354",
+   {
+    "fleet_orders.cpp": 1,
+    "fleet_panel_queries.cpp": 3,
+    "galaxy_queries.cpp": 2,
+    "popup_preview.cpp": 1,
+    "todo.cpp": 2
+   }
+  ],
+  [
+   "size",
+   5,
+   "same",
+   "galaxy_queries.cpp:187",
+   {
+    "galaxy_queries.cpp": 4,
+    "host.cpp": 1
+   }
+  ],
+  [
+   "spectral_class",
+   14,
+   "same",
+   "fleet_orders.cpp:467",
+   {
+    "fleet_orders.cpp": 3,
+    "fleet_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 9,
+    "host.cpp": 1
+   }
+  ],
+  [
+   "system_special",
+   4,
+   "same",
+   "host.cpp:266",
+   {
+    "host.cpp": 1,
+    "planet_queries.cpp": 1,
+    "popup_preview.cpp": 2
+   }
+  ],
+  [
+   "wormhole_star_id",
+   4,
+   "CHG int16_t -> game::id_star",
+   "galaxy_queries.cpp:198",
+   {
+    "galaxy_queries.cpp": 4
+   }
+  ],
+  [
+   "x",
+   3,
+   "same",
+   "galaxy_queries.cpp:185",
+   {
+    "galaxy_queries.cpp": 1,
+    "host.cpp": 1,
+    "hotseat.cpp": 1
+   }
+  ],
+  [
+   "y",
+   3,
+   "same",
+   "galaxy_queries.cpp:186",
+   {
+    "galaxy_queries.cpp": 1,
+    "host.cpp": 1,
+    "hotseat.cpp": 1
+   }
+  ]
+ ],
+ "s_leader_data": [
+  [
+   "eta",
+   5,
+   "CHG sbyte -> int8_t",
+   "empire_panel_queries.cpp:80",
+   {
+    "empire_panel_queries.cpp": 2,
+    "fleet_orders.cpp": 1,
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "level",
+   2,
+   "same",
+   "galaxy_queries.cpp:302",
+   {
+    "galaxy_queries.cpp": 2
+   }
+  ],
+  [
+   "location",
+   10,
+   "same",
+   "empire_panel_queries.cpp:72",
+   {
+    "empire_panel_queries.cpp": 5,
+    "fleet_orders.cpp": 1,
+    "galaxy_queries.cpp": 4
+   }
+  ],
+  [
+   "name",
+   5,
+   "same",
+   "galaxy_queries.cpp:458",
+   {
+    "galaxy_queries.cpp": 5
+   }
+  ],
+  [
+   "pict_num",
+   2,
+   "same",
+   "fleet_panel_queries.cpp:137",
+   {
+    "fleet_panel_queries.cpp": 1,
+    "galaxy_queries.cpp": 1
+   }
+  ],
+  [
+   "player_index",
+   7,
+   "GONE",
+   "empire_panel_queries.cpp:20",
+   {
+    "empire_panel_queries.cpp": 2,
+    "galaxy_queries.cpp": 4,
+    "todo.cpp": 1
+   }
+  ],
+  [
+   "status",
+   20,
+   "CHG sbyte -> int8_t",
+   "empire_panel_queries.cpp:21",
+   {
+    "empire_panel_queries.cpp": 10,
+    "fleet_orders.cpp": 1,
+    "galaxy_queries.cpp": 7,
+    "todo.cpp": 2
+   }
+  ],
+  [
+   "title",
+   3,
+   "same",
+   "galaxy_queries.cpp:459",
+   {
+    "galaxy_queries.cpp": 3
+   }
+  ],
+  [
+   "type",
+   11,
+   "same",
+   "empire_panel_queries.cpp:60",
+   {
+    "empire_panel_queries.cpp": 5,
+    "fleet_orders.cpp": 1,
+    "galaxy_queries.cpp": 5
+   }
+  ]
+ ],
+ "s_ship_node": [
+  [
+   "next_node",
+   4,
+   "same",
+   "empire_panel_queries.cpp:104",
+   {
+    "empire_panel_queries.cpp": 1,
+    "fleet_orders.cpp": 2,
+    "galaxy_queries.cpp": 1
+   }
+  ],
+  [
+   "ship_idx",
+   9,
+   "same",
+   "empire_panel_queries.cpp:105",
+   {
+    "empire_panel_queries.cpp": 2,
+    "fleet_orders.cpp": 3,
+    "galaxy_queries.cpp": 4
+   }
+  ]
+ ]
+}
