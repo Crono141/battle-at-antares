@@ -80,7 +80,7 @@ namespace antares::game_install {
         std::vector<std::string> missing; // required files not there
         std::vector<std::string> empty;   // required files there but empty (a broken copy)
         bool patched = false;             // PATCH13.LBX: version 1.31
-        std::vector<std::string> to_copy; // every LBX file in it, as named on disk
+        std::vector<std::string> to_copy; // every LBX file in it and LANGUAGE.INI, as named on disk
         uint64_t bytes = 0;               // their size
         size_t found = 0;                 // required files present (and not empty)
         // Set when the copy comes out of an installer instead of a folder (D29 case 2): then

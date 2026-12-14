@@ -41,6 +41,12 @@ namespace antares::game_install {
             return text;
         }
 
+        // The files setup copies, by upper-case name: the game's LBX files, and LANGUAGE.INI,
+        // which tells the game which language a translated copy's text files are in.
+        bool Copied_(const std::string& name) {
+            return (name.size() > 4 && name.compare(name.size() - 4, 4, ".LBX") == 0) || name == "LANGUAGE.INI";
+        }
+
         // The regular files in `folder` by upper-case name (the game opens them in any case).
         std::map<std::string, fs::directory_entry> Files_(const fs::path& folder) {
             std::map<std::string, fs::directory_entry> files;
@@ -291,7 +297,7 @@ namespace antares::game_install {
         }
         check.patched = files.count("PATCH13.LBX") != 0;
         for (const auto& [name, entry] : files) {
-            if (name.size() > 4 && name.compare(name.size() - 4, 4, ".LBX") == 0) {
+            if (Copied_(name)) {
                 std::error_code size_error;
                 check.to_copy.push_back(Text_(entry.path().filename()));
                 check.bytes += entry.file_size(size_error);
@@ -922,7 +928,7 @@ namespace antares::game_install {
             check.archive_offset = data_offset;
             std::map<std::string, uint64_t> found; // upper-case name -> size
             for (const s_inno_file& entry : inno) {
-                if (Upper_(entry.name).size() > 4 && Upper_(entry.name).compare(Upper_(entry.name).size() - 4, 4, ".LBX") == 0) found[Upper_(entry.name)] = entry.size;
+                if (Copied_(Upper_(entry.name))) found[Upper_(entry.name)] = entry.size;
             }
             check.missing.clear();
             for (const std::string& name : game_files::Required_Files()) {
@@ -986,7 +992,7 @@ namespace antares::game_install {
             }
             check.patched = files.count("PATCH13.LBX") != 0;
             for (const auto& [name, entry] : files) {
-                if (name.size() > 4 && name.compare(name.size() - 4, 4, ".LBX") == 0) {
+                if (Copied_(name)) {
                     check.to_copy.push_back(entry.first);
                     check.bytes += entry.second;
                 }
@@ -1035,7 +1041,7 @@ namespace antares::game_install {
         }
         check.patched = files.count("PATCH13.LBX") != 0;
         for (const auto& [name, entry] : files) {
-            if (name.size() > 4 && name.compare(name.size() - 4, 4, ".LBX") == 0) {
+            if (Copied_(name)) {
                 check.to_copy.push_back(entry.first);
                 check.bytes += entry.second;
             }
