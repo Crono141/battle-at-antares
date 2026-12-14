@@ -10746,6 +10746,17 @@ func _smoke_title_cold(shots: String) -> bool:
 		new_game._rebuild()
 	new_game._go_next()
 	await get_tree().create_timer(0.5).timeout
+	# The leader page: the 3 key picks the third banner (Redone 2.0.3's number keys).
+	var was_color: int = new_game._color
+	var three := InputEventKey.new()
+	three.keycode = KEY_3
+	three.pressed = true
+	Input.parse_input_event(three)
+	await get_tree().create_timer(0.3).timeout
+	var key_ok: bool = new_game._step == "leader" and new_game._color == 2
+	print("smoke: title-cold: banner key 3 on the %s page: banner %d -> %d (%s)" % [new_game._step, was_color, new_game._color, "OK" if key_ok else "FAILED"])
+	if not key_ok:
+		return false
 	new_game._go_next()
 	await get_tree().create_timer(0.5).timeout
 	new_game._go_next()
