@@ -819,21 +819,26 @@ namespace antares::native {
         if (!Frontend()) {
             return false;
         }
-        if (screen == SCREEN_MAIN_MENU && MAINMENU::autoload_save_slot >= 0) {
-            return false; // -load-save: the legacy menu's first pass loads it, as before (WP3.13)
-        }
-        if (screen == SCREEN_MAIN_MENU && host::Active() && host::Native_UI() && !Claimed(screen)) {
-            // WP3.13: the first title screen comes before the frontend has had time to claim it
-            // (it is instanced once the packages are known): wait for it once, briefly, rather
-            // than starting the legacy menu's animation and handing over after it.
+        const bool autoload = screen == SCREEN_MAIN_MENU && MAINMENU::autoload_save_slot >= 0;
+        // -load-save: the legacy menu loads it before drawing anything (Redone 43f85211) and goes
+        // straight on to the reports and the galaxy, so the screen to wait for is the galaxy.
+        const int16_t wait_for = autoload ? SCREEN_MAIN : screen;
+        if (screen == SCREEN_MAIN_MENU && host::Active() && host::Native_UI() && !Claimed(wait_for)) {
+            // WP3.13: the first title screen comes before the frontend has had time to claim its
+            // screens (it is instanced once the packages are known): wait for it once, briefly,
+            // rather than starting the legacy menu's animation (or, after a startup load, the
+            // legacy galaxy) and handing over after it.
             static bool waited = false;
             if (!waited) {
                 waited = true;
-                for (int i = 0; i < 600 && !Claimed(screen); ++i) {
+                for (int i = 0; i < 600 && !Claimed(wait_for); ++i) {
                     RUSS::Mox_Update();
                     SDL_Delay(5);
                 }
             }
+        }
+        if (autoload) {
+            return false;
         }
         if (!Claimed(screen) || !Native_Allowed(screen)) {
             return false;
