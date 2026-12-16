@@ -55,6 +55,20 @@ float fbm(vec3 p, int octaves) {
 	return sum / norm;
 }
 
+// How many noise octaves stay larger than about two screen pixels: `freq` is the noise's base
+// frequency per globe radius, `fp` the globe radii one pixel covers. Finer octaves only flicker
+// as the globe turns (owner, 2026-12-15: barren and radiated planets shimmered), as an
+// unmipmapped texture would.
+int lod(int octaves, float freq, float fp) {
+	float n = floor(log2(0.6 / max(freq * fp, 1e-5))) + 1.0;
+	return int(clamp(n, 1.0, float(octaves)));
+}
+
+// How much of a detail of `size` globe radii to keep: none below about two pixels.
+float keep(float size, float fp) {
+	return smoothstep(1.0, 2.2, size / max(fp, 1e-5));
+}
+
 // Crater relief: each cell of a jittered grid may hold one pit of its own size; a pit is a bowl
 // sunk below the ground with a raised rim. Pits stay inside their cell's 3x3x3 neighbourhood.
 float crater_field(vec3 p) {
@@ -82,13 +96,24 @@ float crater_field(vec3 p) {
 
 // The ground's height, for the climates that get relief (barren and radiated: craters on craters,
 // as on the moon). 0 elsewhere.
-float relief(vec3 s) {
+float relief(vec3 s, float fp) {
 	if (climate != 2 && climate != 1) {
 		return 0.0;
 	}
 	vec3 q = s * 1.8 + seed * 13.0;
-	return crater_field(q * 1.6) + crater_field(q * 3.7 + 11.0) * 0.55 + crater_field(q * 8.3 + 5.0) * 0.3
-		+ (fbm(q * 7.0, 3) - 0.5) * 0.08;
+	// Each size of crater fades out once its typical pit would be under about a pixel and a half
+	// (a pit's diameter is 0.36 to 0.96 of its cell, 0.6 on average; a cell is 1 / (1.8 * scale)
+	// globe radii).
+	float h = crater_field(q * 1.6) * keep(0.6 / (1.8 * 1.6), fp);
+	float mid = keep(0.6 / (1.8 * 3.7), fp);
+	float fine = keep(0.6 / (1.8 * 8.3), fp);
+	if (mid > 0.0) {
+		h += crater_field(q * 3.7 + 11.0) * 0.55 * mid;
+	}
+	if (fine > 0.0) {
+		h += crater_field(q * 8.3 + 5.0) * 0.3 * fine;
+	}
+	return h + (fbm(q * 7.0, lod(3, 1.8 * 7.0, fp)) - 0.5) * 0.08;
 }
 
 // Land and sea from continents: warped noise with real contrast, so coasts are long and ragged
@@ -124,12 +149,12 @@ mat3 rot_z(float a) {
 
 // The surface's colour, its water (0..1, for the sun's glint), and its own glow. `height` is
 // relief(s), already worked out for the lighting.
-vec3 surface(vec3 s, float height, out float water, out vec3 glow) {
+vec3 surface(vec3 s, float height, float fp, out float water, out vec3 glow) {
 	water = 0.0;
 	glow = vec3(0.0);
 	vec3 q = s * 1.8 + seed * 13.0;
-	float h = fbm(q, 6);
-	float detail = fbm(q * 4.0, 4);
+	float h = fbm(q, lod(6, 1.8, fp));
+	float detail = fbm(q * 4.0, lod(4, 1.8 * 4.0, fp));
 	float lat = abs(s.y);
 	vec3 deep = vec3(0.015, 0.05, 0.16);
 	vec3 shallow = vec3(0.04, 0.17, 0.32);
@@ -203,10 +228,10 @@ vec3 surface(vec3 s, float height, out float water, out vec3 glow) {
 	}
 	if (climate == 2 || climate == 1) { // barren and radiated: cratered rock
 		// Moon-like: dark lowland plains (maria), bright highlands, pit floors darker, rims lighter.
-		float maria = smoothstep(0.5, 0.58, fbm(q * 0.9 + 6.0, 4));
+		float maria = smoothstep(0.5, 0.58, fbm(q * 0.9 + 6.0, lod(4, 1.8 * 0.9, fp)));
 		vec3 c = ramp(0.55 + height * 1.5 + (detail - 0.5) * 0.35 - maria * 0.3);
 		if (climate == 1) { // radiated: glowing scars
-			float hot = smoothstep(0.62, 0.75, fbm(q * 2.5 + 3.0, 4));
+			float hot = smoothstep(0.62, 0.75, fbm(q * 2.5 + 3.0, lod(4, 1.8 * 2.5, fp)));
 			glow = ramp3.rgb * hot * 0.9;
 		}
 		return c;
@@ -242,6 +267,7 @@ void fragment() {
 	float r2 = dot(p, p);
 	float r = sqrt(r2);
 	float aa = fwidth(r) * 1.2;
+	float fp_flat = fwidth(p.x); // globe radii per screen pixel, face on (worked out outside any branch)
 	vec3 l = normalize(light_dir);
 	// The air's colour: the planet's light end, a little blue.
 	vec3 air = mix(ramp3.rgb, vec3(0.55, 0.75, 1.0), climate == 10 ? 0.2 : 0.5);
@@ -254,19 +280,21 @@ void fragment() {
 		mat3 turn = rot_y(TIME * spin_speed + spin_phase) * rot_z(tilt);
 		vec3 s = turn * vec3(n.x, -n.y, n.z);
 		// Relief bends the normal (craters catch the light on one rim, shade the other).
-		float height = relief(s);
+		// Globe radii per screen pixel here: more towards the rim, where the surface turns away.
+		float fp = fp_flat / max(n.z, 0.25);
+		float height = relief(s, fp);
 		if (climate == 2 || climate == 1) {
 			vec3 t1 = normalize(cross(s, abs(s.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
 			vec3 t2 = cross(s, t1);
-			float e = 0.006;
-			vec3 grad = (relief(normalize(s + t1 * e)) - height) / e * t1 + (relief(normalize(s + t2 * e)) - height) / e * t2;
+			float e = max(0.006, fp * 0.75); // the slope over about a pixel, not finer
+			vec3 grad = (relief(normalize(s + t1 * e), fp) - height) / e * t1 + (relief(normalize(s + t2 * e), fp) - height) / e * t2;
 			vec3 bent = normalize(s - grad * 0.12);
 			vec3 v = transpose(turn) * bent;
 			n = normalize(vec3(v.x, -v.y, v.z));
 		}
 		float water;
 		vec3 glow;
-		vec3 c = surface(s, height, water, glow);
+		vec3 c = surface(s, height, fp, water, glow);
 		float clouds = cloud_amount();
 		if (clouds > 0.0) {
 			vec3 cs = rot_y(TIME * spin_speed * 0.35) * s; // drifting against the ground

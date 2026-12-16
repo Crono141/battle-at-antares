@@ -53,10 +53,11 @@ void fragment() {
 		rgb = tint.rgb * (line * 0.9 + glow) * shimmer * near;
 		alpha = line * 0.85 * near;
 	} else {
-		// Dust: a soft band.
-		float band = 1.0 - smoothstep(belt_width * 0.5, belt_width, abs(d));
-		rgb = tint.rgb * band * 0.18;
-		alpha = band * 0.12;
+		// Dust: a faint band fading out softly to both sides (owner, 2026-12-15: half as strong
+		// as the first draft, with no hard edge).
+		float band = exp(-(d * d) / (belt_width * belt_width * 0.35));
+		rgb = tint.rgb * band * 0.09;
+		alpha = band * 0.06;
 		// Rocks: two per slice of the orbit, each at its own place across the band, drifting round.
 		float n = 110.0; // owner, 2026-12-15: 180 slices of two was too dense
 		float drift = TIME * 0.015;
