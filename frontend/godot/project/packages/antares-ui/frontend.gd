@@ -1373,6 +1373,12 @@ func _view(scene_name: String) -> Control:
 			view.fleet_marked.connect(func(ship: int):
 				galaxy.selected_fleet = ship
 				galaxy.redraw())
+		if view.has_signal("fleet_unmarked"):
+			view.fleet_unmarked.connect(func(ship: int):
+				# Another fleet boxed since, or the fleet panel showing this one, keeps its frame.
+				if galaxy.selected_fleet == ship and _fleet_ship != ship:
+					galaxy.selected_fleet = -1
+					galaxy.redraw())
 		if view.has_signal("build_chosen"):
 			view.build_chosen.connect(_colonies_build)
 		if view.has_signal("colony_opened"):
