@@ -7089,6 +7089,10 @@ func _smoke_native() -> void:
 				galaxy.rendered = look
 				var tag := "rendered" if look else "pictures"
 				await get_tree().create_timer(1.0).timeout
+				var star_bodies: int = galaxy.get_node("Stars").get_child_count()
+				if star_bodies != (galaxy.stars.size() if look else 0):
+					await host.smoke_fail("galaxy-art %s: %d star bodies for %d stars" % [tag, star_bodies, galaxy.stars.size()])
+					return
 				if shots != "":
 					await host.shot(shots + "/galaxy-art-map-%s.png" % tag)
 				if hole >= 0:
@@ -7107,6 +7111,12 @@ func _smoke_native() -> void:
 					for layer: Node in [galaxy.get_node("Orbits"), galaxy.get_node("OrbitsBack")]:
 						for child in layer.get_children():
 							bodies += 1 if child.name.begins_with("Planet") else 0
+					var globes := 0
+					for pl: Dictionary in galaxy.system.get("planets", []):
+						globes += 1 if int(pl.sprite) >= 0 else 0
+					if bodies != (globes if look else 0):
+						await host.smoke_fail("galaxy-art %s: star %d has %d globes for %d planets" % [tag, star_id, bodies, globes])
+						return
 					print("smoke: galaxy-art %s: star %d, %d planets, %d rendered" % [tag, star_id, galaxy.system.get("planets", []).size(), bodies])
 					if shots != "":
 						await host.shot(shots + "/galaxy-art-system%d-%s.png" % [star_id, tag])

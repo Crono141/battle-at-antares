@@ -18,6 +18,7 @@ const CORE := 0.2
 
 var _time := 0.0
 var _bodies := {} # star id -> Node2D drawing star.gdshader
+var _body_keys := {} # star id -> what its body was made for (another game reuses the ids)
 var _colors := {} # BUFFER0 entry -> Color, the picture's average hue
 
 
@@ -61,9 +62,10 @@ func _place_bodies() -> void:
 		for star: Dictionary in galaxy.stars:
 			wanted[int(star.id)] = star
 	for id: int in _bodies.keys():
-		if not wanted.has(id):
+		if not wanted.has(id) or _body_keys[id] != _key(wanted[id]):
 			_bodies[id].queue_free()
 			_bodies.erase(id)
+			_body_keys.erase(id)
 	for id: int in wanted:
 		var star: Dictionary = wanted[id]
 		var body: Node2D = _bodies.get(id)
@@ -77,9 +79,20 @@ func _place_bodies() -> void:
 				body = _make_body(color, id)
 			add_child(body)
 			_bodies[id] = body
+			# Black holes draw after every star: Godot copies the screen once for the first
+			# reader of hint_screen_texture, so a star drawn after that copy, inside a hole's
+			# quad, would be painted over by the stale picture.
+			for other: Node2D in _bodies.values():
+				if other.name.begins_with("BlackHole"):
+					move_child(other, -1)
+			_body_keys[id] = _key(star)
 		body.position = Vector2(float(star.x), float(star.y))
 		body.scale = Vector2.ONE * galaxy.star_size(star) * (BLACK_HOLE_REACH if star.black_hole else GLOW_REACH)
 		body.modulate = _shade(star)
+
+
+func _key(star: Dictionary) -> String:
+	return "%d:%s" % [int(star.sprite), star.black_hole]
 
 
 func _make_body(color: Color, id: int) -> Node2D:
