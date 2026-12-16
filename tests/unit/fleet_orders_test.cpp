@@ -229,6 +229,32 @@ DOCTEST_TEST_CASE("the fleet query lists the stack and asks the button rules for
     Tear_Down_();
 }
 
+DOCTEST_TEST_CASE("next_fleet steps to the player's fleets with a ship the filter shows") {
+    Set_Up_();
+    DOCTEST_CHECK(Contains_(Run_(R"({"verb":"query","what":"next_fleet","fleet":0,"dir":0,"filter":"combat"})"), R"("ship":3)"));
+    // Stack 1 has no support ship and stack 2 is not the player's: round to stack 0 itself.
+    DOCTEST_CHECK(Contains_(Run_(R"({"verb":"query","what":"next_fleet","fleet":0,"dir":0,"filter":"support"})"), R"("ship":0)"));
+    DOCTEST_CHECK(Contains_(Run_(R"({"verb":"query","what":"next_fleet","fleet":3,"dir":1,"filter":"support"})"), R"("ship":0)"));
+    g_ships_[1].d.ship_type = SHIP_TYPE_COMBAT;
+    g_ships_[2].d.ship_type = SHIP_TYPE_COMBAT;
+    DOCTEST_CHECK(Contains_(Run_(R"({"verb":"query","what":"next_fleet","fleet":0,"dir":0,"filter":"support"})"), R"("ship":-1)"));
+    Tear_Down_();
+}
+
+DOCTEST_TEST_CASE("next_fleet from a ship in no stack starts at the first stack") {
+    Set_Up_();
+    // Ship 3 alive but out of the stacks: stack 1 is now ship 4's (the other player's).
+    MOX::ship_stack_count = 2;
+    MOX::ship_stack_start[1] = 4;
+    MOX::ship_icon_count = 2;
+    MOX::ship_icon[1].node_idx = 4;
+    DOCTEST_CHECK(Contains_(Run_(R"({"verb":"query","what":"next_fleet","fleet":3,"dir":0})"), R"("ship":0)"));
+    DOCTEST_CHECK(Contains_(Run_(R"({"verb":"query","what":"next_fleet","fleet":3,"dir":1})"), R"("ship":0)"));
+    DOCTEST_CHECK(Contains_(Run_(R"({"verb":"query","what":"next_fleet","fleet":3,"dir":0,"filter":"support"})"), R"("ship":0)"));
+    DOCTEST_CHECK(Contains_(Run_(R"({"verb":"query","what":"next_fleet","fleet":3,"dir":0,"filter":"combat"})"), R"("ship":0)"));
+    Tear_Down_();
+}
+
 DOCTEST_TEST_CASE("colonize uses the fleet's first colony ship and returns its officer to the pool") {
     Set_Up_();
     DOCTEST_CHECK(Contains_(Run_(R"({"verb":"colonize","fleet":0,"planet":0})"), "refused")); // no button
