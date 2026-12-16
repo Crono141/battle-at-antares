@@ -187,6 +187,7 @@ func _ready() -> void:
 		_add_click(node)
 	_load_themes()
 	galaxy.flight_time = Themes.saved_flight_time(galaxy.FLIGHT_TIME)
+	galaxy.rendered = bool(Themes.saved_value("galaxy", "rendered", true))
 	mode_button.pressed.connect(func(): _set_native(not native))
 	$UI/Bar.hide() # the owner's layout (WP3.3f): Ctrl+G stays, the button goes
 	overlay.hide()
@@ -7066,6 +7067,52 @@ func _smoke_native() -> void:
 			if not menu_shown or target < 0 or not asked or set_to != target or not cleared or not backed:
 				await host.smoke_fail("relocation from the system pane did not work")
 				return
+			game.request_game_quit()
+			return
+		if arg == "--galaxy-art":
+			# Owner, 2026-12-15: rendered stars, black holes and planets. Shots of the map, a black
+			# hole close up and a few systems, each rendered and then with the pictures.
+			var home := -1
+			var hole := -1
+			for st: Dictionary in galaxy.stars:
+				if home < 0 and int(st.get("label_owner", -1)) == int(galaxy.data.get("player", -2)):
+					home = int(st.id)
+				if hole < 0 and st.black_hole:
+					hole = int(st.id)
+			var picks := [home]
+			for st: Dictionary in galaxy.stars:
+				if picks.size() >= 4:
+					break
+				if not st.black_hole and int(st.id) != home and st.visited:
+					picks.append(int(st.id))
+			for look: bool in [true, false]:
+				galaxy.rendered = look
+				var tag := "rendered" if look else "pictures"
+				await get_tree().create_timer(1.0).timeout
+				if shots != "":
+					await host.shot(shots + "/galaxy-art-map-%s.png" % tag)
+				if hole >= 0:
+					galaxy.focus(hole)
+					galaxy.zoom_by(6.0, get_viewport().get_visible_rect().size * 0.5)
+					await get_tree().create_timer(1.5).timeout
+					if shots != "":
+						await host.shot(shots + "/galaxy-art-hole-%s.png" % tag)
+				for star_id: int in picks:
+					_open_system(star_id)
+					await get_tree().create_timer(2.5).timeout
+					# Close in on the planets for the shot.
+					galaxy.zoom_by(3.0, galaxy.get_global_transform_with_canvas() * galaxy.star_position(star_id))
+					await get_tree().create_timer(1.0).timeout
+					var bodies := 0
+					for layer: Node in [galaxy.get_node("Orbits"), galaxy.get_node("OrbitsBack")]:
+						for child in layer.get_children():
+							bodies += 1 if child.name.begins_with("Planet") else 0
+					print("smoke: galaxy-art %s: star %d, %d planets, %d rendered" % [tag, star_id, galaxy.system.get("planets", []).size(), bodies])
+					if shots != "":
+						await host.shot(shots + "/galaxy-art-system%d-%s.png" % [star_id, tag])
+					galaxy.hide_system()
+					await get_tree().create_timer(0.5).timeout
+			print("smoke: galaxy-art: black hole %d, systems %s" % [hole, picks])
 			game.request_game_quit()
 			return
 		if arg == "--measure":

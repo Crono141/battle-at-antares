@@ -1,0 +1,74 @@
+// One star on the galaxy map, drawn instead of its BUFFER0 picture (owner, 2026-12-15: "replace
+// the star sprites with actual shaders"). The quad is the star's glow; the disc in its middle has
+// limb darkening and slowly boiling granulation, and the corona flickers in rays and spikes. The
+// colour is the star's own picture's (stars.gd averages it), so packages that recolour the
+// pictures recolour the shader too. Drawn additively: the glow brightens what is behind it.
+shader_type canvas_item;
+render_mode blend_add, unshaded;
+
+uniform vec3 star_color : source_color = vec3(1.0, 0.9, 0.6);
+// The disc's radius as a fraction of the quad's half-size.
+uniform float core = 0.24;
+uniform float seed = 0.0;
+// 0..1: how much of the glow is drawn (the map's far zoom keeps it small).
+uniform float glow = 1.0;
+
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float noise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash(i + vec3(0, 0, 0)), hash(i + vec3(1, 0, 0)), f.x),
+			mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
+			mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+float fbm(vec3 p) {
+	float sum = 0.0;
+	float amp = 0.5;
+	for (int i = 0; i < 4; i++) {
+		sum += amp * noise(p);
+		p = p * 2.03 + vec3(17.1, 3.7, 9.2);
+		amp *= 0.5;
+	}
+	return sum;
+}
+
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0;
+	float r = length(p);
+	float t = TIME * 0.12 + seed * 7.0;
+	float aa = fwidth(r) * 1.5;
+
+	// The disc: limb-darkened, granulated, white-hot in the middle.
+	float x = clamp(r / core, 0.0, 1.0);
+	float mu = sqrt(max(1.0 - x * x, 0.0));
+	float gran = fbm(vec3(p / core * 3.0, t));
+	vec3 hot = mix(star_color, vec3(1.0), 0.65);
+	vec3 disc = mix(star_color * 1.15, hot, mu) * (0.55 + 0.45 * mu) * (0.82 + 0.36 * gran);
+	float inside = 1.0 - smoothstep(core - aa, core + aa, r);
+
+	// The corona: a soft falloff, broken into slow rays by noise round the rim (sampled on a
+	// circle, so there is no seam where the angle wraps).
+	vec2 dir = r > 0.0 ? p / r : vec2(1.0, 0.0);
+	float rays = fbm(vec3(dir * 2.5, t * 0.7 + r * 1.5));
+	float d = max(r - core, 0.0);
+	float corona = exp(-d * 9.0) * (0.55 + 0.9 * rays);
+	corona += core * core / (r * r + 0.002) * 0.08; // the wide, faint halo
+	// Faint cross spikes, as the game's pictures have.
+	float spikes = exp(-abs(p.x) * 70.0 / glow) * exp(-abs(p.y) * 3.2) + exp(-abs(p.y) * 70.0 / glow) * exp(-abs(p.x) * 3.2);
+	spikes *= 0.55 * (0.85 + 0.15 * sin(TIME * 1.3 + seed * 11.0));
+
+	float outside = (corona + spikes) * glow;
+	// Fade to nothing at the quad's edge.
+	outside *= 1.0 - smoothstep(0.7, 1.0, r);
+	vec3 rgb = disc * inside + mix(star_color, hot, 0.35) * outside * (1.0 - inside);
+	// COLOR is the node's modulate here (no texture): its alpha dims the star in an open system.
+	COLOR = vec4(rgb * COLOR.a, 1.0);
+}
