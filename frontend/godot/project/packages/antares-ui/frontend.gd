@@ -1322,6 +1322,10 @@ func _view(scene_name: String) -> Control:
 			view.theme_chosen.connect(apply_theme)
 		if view.has_signal("scale_changed"):
 			view.scale_changed.connect(func(percent: float, final: bool): set_ui_scale(percent, final))
+		if view.has_signal("galaxy_look_changed"):
+			view.galaxy_look_changed.connect(func(rendered: bool):
+				galaxy.rendered = rendered
+				Themes.save_value("galaxy", "rendered", rendered))
 		if view.has_signal("flight_changed"):
 			view.flight_changed.connect(func(seconds: float):
 				galaxy.flight_time = seconds
@@ -1404,6 +1408,7 @@ func _view(scene_name: String) -> Control:
 			_apply_saved_scale.call_deferred()
 		if scene_name == "options_menu":
 			view.show_flight(galaxy.flight_time)
+			view.show_galaxy_look(galaxy.rendered)
 			view.show_todo_auto(todo_auto)
 			view.show_themes(_themes, theme_id)
 			view.show_scale(ui_scale, max_ui_scale(), MIN_UI_SCALE, is_ui_scale_automatic())
@@ -7087,8 +7092,17 @@ func _smoke_native() -> void:
 					break
 				if not st.black_hole and int(st.id) != home and st.visited:
 					picks.append(int(st.id))
+			var menu: Control = _view("options_menu")
 			for look: bool in [true, false]:
-				galaxy.rendered = look
+				# Chosen as the player does, from the Options menu's GALAXY LOOK (owner, 2026-12-15).
+				var pick: OptionButton = menu._look_pick
+				pick.select(0 if look else 1)
+				pick.item_selected.emit(0 if look else 1)
+				var saved: bool = bool(Themes.saved_value("galaxy", "rendered", true))
+				print("smoke: galaxy-art: look %s chosen in Options: galaxy %s, saved %s" % [look, galaxy.rendered, saved])
+				if galaxy.rendered != look or saved != look:
+					await host.smoke_fail("galaxy-art: the Options look switch did not take (galaxy %s, saved %s)" % [galaxy.rendered, saved])
+					return
 				var tag := "rendered" if look else "pictures"
 				await get_tree().create_timer(1.0).timeout
 				var star_bodies: int = galaxy.get_node("Stars").get_child_count()
@@ -7155,6 +7169,17 @@ func _smoke_native() -> void:
 							break
 					galaxy.hide_system()
 					await get_tree().create_timer(0.5).timeout
+			menu._look_pick.select(0)
+			menu._look_pick.item_selected.emit(0) # back to the default for later runs
+			_on_view_action("options")
+			await get_tree().create_timer(1.2).timeout
+			var fit := menu.get_node("Fit") as ScrollContainer
+			if fit != null:
+				fit.ensure_control_visible(menu._look_pick)
+				await get_tree().create_timer(0.3).timeout
+			if shots != "":
+				await host.shot(shots + "/galaxy-art-options.png")
+			_on_view_action("options")
 			print("smoke: galaxy-art: black hole %d, systems %s" % [hole, picks])
 			game.request_game_quit()
 			return
