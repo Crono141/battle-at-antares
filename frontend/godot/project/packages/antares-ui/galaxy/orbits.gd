@@ -17,6 +17,7 @@ const EXTENT := 1.12
 ## The box's orbits are circles seen from above at a slant: their height over their width.
 const ORBIT_FLATTEN := 154.0 / 288.0
 const ORBIT_SHADER := preload("orbit.gdshader")
+const Marks := preload("marks.gd")
 ## The orbits' half-axes in box pixels, by orbit number (geo.cpp orbit_consts, read one row on and
 ## in tenths, as GEO::Get_Orbit_Display_X_Y reads them), and the box point they circle, where the
 ## planets' centres are (galaxy_queries.cpp k_box_planet_x/y, plus half a pixel).
@@ -83,24 +84,12 @@ func draw_layer(canvas: CanvasItem, back: bool) -> void:
 				width *= 0.7
 			if not selected:
 				color.a *= 0.75
-			_glow_ellipse(canvas, base, radius * (1.55 if selected else 1.45), color, width, k)
+			Marks.glow_ellipse(canvas, base, radius * (1.55 if selected else 1.45), ORBIT_FLATTEN, color, width, k)
 		if not _bodies.has(int(planet.planet)): # a rendered globe is a child node
 			var sprite: Dictionary = galaxy.art.sprite("BUFFER0.LBX", int(planet.sprite))
 			var frames: int = 1 if sprite.is_empty() else sprite.frames.size()
 			var frame := (int(planet.first_frame) + int(_time * PLANET_FPS)) % maxi(frames, 1)
 			galaxy.art.draw(canvas, "BUFFER0.LBX", int(planet.sprite), frame, at, k)
-
-
-## A glowing ellipse `half_width` wide each side of `center`, as flat as the orbits: a soft wide
-## glow, a narrower one and a crisp line.
-func _glow_ellipse(canvas: CanvasItem, center: Vector2, half_width: float, color: Color, width: float, k: float) -> void:
-	var points := PackedVector2Array()
-	for i in 65:
-		var a := TAU * float(i) / 64.0
-		points.append(center + Vector2(cos(a) * half_width, sin(a) * half_width * ORBIT_FLATTEN))
-	for glow: Array in [[width + 5.0 * k, 0.1], [width + 2.5 * k, 0.22]]:
-		canvas.draw_polyline(points, Color(color.r, color.g, color.b, color.a * float(glow[1])), float(glow[0]), true)
-	canvas.draw_polyline(points, color, width, true)
 
 
 ## The planet under a world point, or -1.

@@ -6475,6 +6475,9 @@ func _smoke_native() -> void:
 			# A side's ships row and its fleets on the map light each other (owner, 2026-11-20).
 			_views.dialog.fleet_row_hovered.emit(1)
 			var map_lit: bool = galaxy.lit_owner == 1
+			await get_tree().create_timer(0.3).timeout
+			if shots != "":
+				await host.shot(shots + "/select-combat-lit.png") # the lit fleets' ellipses (owner, 2026-12-15)
 			var probe := Button.new()
 			_views.dialog._fleet_rows[1] = probe
 			galaxy.fleet_owner_hovered.emit(1)
@@ -7180,6 +7183,24 @@ func _smoke_native() -> void:
 			if shots != "":
 				await host.shot(shots + "/galaxy-art-options.png")
 			_on_view_action("options")
+			# The battle question's fleet rows light that empire's fleets in the open system: a glowing
+			# ellipse in its colour under each icon (owner, 2026-12-15; it was a white frame).
+			var alien := {}
+			for f: Dictionary in galaxy.fleets:
+				if int(f.owner) != int(galaxy.data.get("player", -1)) and int(f.get("star", -1)) >= 0:
+					alien = f
+					break
+			if not alien.is_empty():
+				_open_system(int(alien.star))
+				await get_tree().create_timer(2.5).timeout
+				galaxy.lit_owner = int(alien.owner)
+				galaxy.get_node("Fleets").queue_redraw()
+				await get_tree().create_timer(0.3).timeout
+				if shots != "":
+					await host.shot(shots + "/galaxy-art-fleet-lit.png")
+				galaxy.lit_owner = -1
+				galaxy.hide_system()
+			print("smoke: galaxy-art: lit fleet of owner %d at star %d" % [int(alien.get("owner", -1)), int(alien.get("star", -1))])
 			print("smoke: galaxy-art: black hole %d, systems %s" % [hole, picks])
 			game.request_game_quit()
 			return
