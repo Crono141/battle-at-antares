@@ -192,7 +192,7 @@ func _make_ring(planet: Dictionary, origin: Vector2, k: float) -> Node2D:
 	material.set_shader_parameter("belt", belt)
 	material.set_shader_parameter("line_width", 0.8 * k)
 	material.set_shader_parameter("glow_width", 2.5 * k)
-	material.set_shader_parameter("belt_width", 6.0 * k)
+	material.set_shader_parameter("belt_width", 4.0 * k) # owner, 2026-12-15: 6 was too wide
 	material.set_shader_parameter("rock_size", 1.0 * k)
 	material.set_shader_parameter("seed", fmod(float(int(planet.planet)) * 0.618034, 1.0))
 	if not belt:

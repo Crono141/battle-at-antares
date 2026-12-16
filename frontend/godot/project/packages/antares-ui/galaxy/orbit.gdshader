@@ -58,12 +58,15 @@ void fragment() {
 		rgb = tint.rgb * band * 0.18;
 		alpha = band * 0.12;
 		// Rocks: two per slice of the orbit, each at its own place across the band, drifting round.
-		float n = 180.0;
+		float n = 110.0; // owner, 2026-12-15: 180 slices of two was too dense
 		float drift = TIME * 0.015;
 		float slice = floor(((a - drift) / TAU + 1.0) * n);
 		for (int j = -1; j <= 1; j++) {
 			for (int k = 0; k < 2; k++) {
 				float id = mod(slice + float(j), n) * 2.0 + float(k);
+				if (hash(id + 0.91) < 0.35) {
+					continue; // gaps, so the rocks clump instead of lining up evenly
+				}
 				float at = (id * 0.5 + hash(id)) / n * TAU + drift;
 				float across = (hash(id + 0.37) - 0.5) * 2.0 * belt_width * 0.8;
 				vec2 dir = vec2(cos(at), sin(at));
