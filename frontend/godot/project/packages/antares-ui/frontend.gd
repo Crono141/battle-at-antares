@@ -1366,6 +1366,8 @@ func _view(scene_name: String) -> Control:
 			view.colony_chosen.connect(_on_colony_chosen)
 		if view.has_signal("planet_selected"):
 			view.planet_selected.connect(_on_pane_planet)
+		if view.has_signal("planet_row_hovered"):
+			view.planet_row_hovered.connect(func(planet_id: int): galaxy.hovered_planet = planet_id)
 		if view.has_signal("width_changed"):
 			view.width_changed.connect(_fit_beside_panel.bind(view))
 		if view.has_signal("pin_changed"):
@@ -7131,15 +7133,24 @@ func _smoke_native() -> void:
 					print("smoke: galaxy-art %s: star %d, %d planets, %d rendered" % [tag, star_id, galaxy.system.get("planets", []).size(), bodies])
 					if shots != "":
 						await host.shot(shots + "/galaxy-art-system%d-%s.png" % [star_id, tag])
-					# The planet mark shows on hover only (owner, 2026-12-15): hover the first globe.
+					# The planet mark shows on hover only (owner, 2026-12-15), from the map or from the
+					# system pane's list: the pointer goes onto the first globe's row, the map must mark it.
 					for pl: Dictionary in galaxy.system.get("planets", []):
 						if int(pl.sprite) >= 0:
-							galaxy.hovered_planet = int(pl.planet)
-							galaxy.get_node("Orbits").queue_redraw()
-							galaxy.get_node("OrbitsBack").queue_redraw()
-							await get_tree().create_timer(0.3).timeout
+							var row_rect: Rect2 = _view("system_pane").planet_row_rect(int(pl.planet))
+							var move := InputEventMouseMotion.new()
+							move.position = row_rect.get_center() * get_window().content_scale_factor
+							Input.parse_input_event(move)
+							await get_tree().create_timer(0.4).timeout
+							print("smoke: galaxy-art %s: row of planet %d hovered at %s, map marks %d" % [tag, int(pl.planet), row_rect, galaxy.hovered_planet])
+							if galaxy.hovered_planet != int(pl.planet):
+								await host.smoke_fail("galaxy-art: hovering planet %d's row did not mark it on the map" % int(pl.planet))
+								return
 							if shots != "":
 								await host.shot(shots + "/galaxy-art-system%d-%s-hover.png" % [star_id, tag])
+							var away := InputEventMouseMotion.new()
+							away.position = Vector2(4, 4)
+							Input.parse_input_event(away)
 							galaxy.hovered_planet = -1
 							break
 					galaxy.hide_system()
