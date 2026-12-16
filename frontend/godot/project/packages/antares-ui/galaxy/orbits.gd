@@ -60,19 +60,35 @@ func draw_layer(canvas: CanvasItem, back: bool) -> void:
 		var center := at + Vector2.ONE * float(planet.dimension) * 0.5 * k
 		if (center.y < star.y) != back:
 			continue
+		# The planet's marks (owner, 2026-12-15): glowing ellipses round its base, flattened as the
+		# orbits are, drawn first so the planet hides their far half. Colonies in their owner's
+		# colour (outposts thinner); the hovered planet white, the selected one red, a size larger.
+		var radius := float(planet.dimension) * 0.5 * k
+		var base := center + Vector2(0.0, radius * 0.75)
+		var colony: Dictionary = planet.get("colony", {})
+		if not colony.is_empty():
+			_glow_ellipse(canvas, base, radius * 1.4, galaxy.player_color(int(colony.color)), (0.8 if colony.outpost else 1.3) * k, k)
+		if int(planet.planet) == galaxy.hovered_planet and int(planet.planet) != galaxy.selected_planet:
+			_glow_ellipse(canvas, base, radius * 1.75, Color(1, 1, 1, 0.6), 0.9 * k, k)
+		if int(planet.planet) == galaxy.selected_planet:
+			_glow_ellipse(canvas, base, radius * 1.75, Color(1, 0.4, 0.4, 0.95), 1.2 * k, k)
 		if not _bodies.has(int(planet.planet)): # a rendered globe is a child node
 			var sprite: Dictionary = galaxy.art.sprite("BUFFER0.LBX", int(planet.sprite))
 			var frames: int = 1 if sprite.is_empty() else sprite.frames.size()
 			var frame := (int(planet.first_frame) + int(_time * PLANET_FPS)) % maxi(frames, 1)
 			galaxy.art.draw(canvas, "BUFFER0.LBX", int(planet.sprite), frame, at, k)
-		var radius := float(planet.dimension) * 0.5 * k + 2.0 * k
-		var colony: Dictionary = planet.get("colony", {})
-		if not colony.is_empty():
-			canvas.draw_arc(center, radius, 0.0, TAU, 48, galaxy.player_color(int(colony.color)), (1.0 if colony.outpost else 1.6) * k, true)
-		if int(planet.planet) == galaxy.hovered_planet and int(planet.planet) != galaxy.selected_planet:
-			canvas.draw_arc(center, radius + 2.0 * k, 0.0, TAU, 48, Color(1, 1, 1, 0.55), 1.0 * k, true)
-		if int(planet.planet) == galaxy.selected_planet:
-			canvas.draw_arc(center, radius + 2.0 * k, 0.0, TAU, 48, Color(1, 0.4, 0.4, 0.95), 1.4 * k, true)
+
+
+## A glowing ellipse `half_width` wide each side of `center`, as flat as the orbits: a soft wide
+## glow, a narrower one and a crisp line.
+func _glow_ellipse(canvas: CanvasItem, center: Vector2, half_width: float, color: Color, width: float, k: float) -> void:
+	var points := PackedVector2Array()
+	for i in 65:
+		var a := TAU * float(i) / 64.0
+		points.append(center + Vector2(cos(a) * half_width, sin(a) * half_width * ORBIT_FLATTEN))
+	for glow: Array in [[width + 5.0 * k, 0.1], [width + 2.5 * k, 0.22]]:
+		canvas.draw_polyline(points, Color(color.r, color.g, color.b, color.a * float(glow[1])), float(glow[0]), true)
+	canvas.draw_polyline(points, color, width, true)
 
 
 ## The planet under a world point, or -1.

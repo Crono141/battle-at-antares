@@ -7095,6 +7095,17 @@ func _smoke_native() -> void:
 					return
 				if shots != "":
 					await host.shot(shots + "/galaxy-art-map-%s.png" % tag)
+				var nebulae: Array = galaxy.data.get("nebulae", [])
+				if not nebulae.is_empty():
+					var tex: Texture2D = galaxy.art.texture("STARBG.LBX", int(nebulae[0].sprite))
+					var middle := Vector2(float(nebulae[0].x), float(nebulae[0].y))
+					if tex != null:
+						var sp: Dictionary = galaxy.art.sprite("STARBG.LBX", int(nebulae[0].sprite))
+						middle += sp.size * 0.5
+					galaxy.set_camera({"position": middle, "zoom": 1.5}) # the same view in both looks
+					await get_tree().create_timer(1.5).timeout
+					if shots != "":
+						await host.shot(shots + "/galaxy-art-nebula-%s.png" % tag)
 				if hole >= 0:
 					galaxy.focus(hole)
 					galaxy.zoom_by(6.0, get_viewport().get_visible_rect().size * 0.5)
