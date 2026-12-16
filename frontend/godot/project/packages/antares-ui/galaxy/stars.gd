@@ -8,7 +8,7 @@ const BLACK_HOLE_FPS := 8.0
 const STAR_SHADER := preload("star.gdshader")
 const BLACK_HOLE_SHADER := preload("black_hole.gdshader")
 ## A rendered black hole's quad half-size per unit of `galaxy.star_size` (its disc and lensing).
-const BLACK_HOLE_REACH := 0.6 # owner, 2026-12-15: 1.25 was much too large on the map
+const BLACK_HOLE_REACH := 0.85 # owner, 2026-12-15: 1.25 much too large on the map, 0.6 too small
 ## The rendered star's quad half-size per unit of `galaxy.star_size` (the glow reaches past the
 ## picture's edge), and its disc's share of that.
 const GLOW_REACH := 1.1

@@ -53,19 +53,23 @@ void fragment() {
 	float gran = fbm(vec3(p / core * 3.0, t));
 	// Mostly the star's own colour, white only at the very middle.
 	vec3 hot = mix(star_color, vec3(1.0), 0.35);
-	vec3 disc = mix(star_color, hot, mu * mu) * (0.7 + 0.3 * mu) * (0.85 + 0.3 * gran) * 1.15;
+	// A slight flicker of the whole disc.
+	float flicker = 0.9 + 0.1 * sin(TIME * (2.1 + seed) + seed * 5.0) * sin(TIME * (1.3 + seed * 0.7));
+	vec3 disc = mix(star_color, hot, mu * mu) * (0.7 + 0.3 * mu) * (0.85 + 0.3 * gran) * 1.15 * flicker;
 	float inside = 1.0 - smoothstep(core - aa, core + aa, r);
 
 	// The corona: a soft falloff, broken into slow rays by noise round the rim (sampled on a
 	// circle, so there is no seam where the angle wraps).
 	vec2 dir = r > 0.0 ? p / r : vec2(1.0, 0.0);
-	float rays = fbm(vec3(dir * 2.5, t * 0.7 + r * 1.5));
+	// The rays shift visibly (owner, 2026-12-15: the first draft's motion was too slow to see at map size).
+	float rays = fbm(vec3(dir * 3.0, TIME * 0.45 + seed * 7.0 + r * 1.5));
 	float d = max(r - core, 0.0);
-	float corona = exp(-d * 9.0) * (0.55 + 0.9 * rays);
+	float corona = exp(-d * 8.0) * (0.3 + 1.5 * rays * rays);
 	corona += 0.04 / (r * r + 0.002) * 0.08; // the wide, faint halo (its size kept when the disc halved)
 	// Faint cross spikes, as the game's pictures have.
 	float spikes = exp(-abs(p.x) * 70.0 / glow) * exp(-abs(p.y) * 3.2) + exp(-abs(p.y) * 70.0 / glow) * exp(-abs(p.x) * 3.2);
-	spikes *= 0.55 * (0.85 + 0.15 * sin(TIME * 1.3 + seed * 11.0));
+	// The spikes slowly brighten and dim, each star at its own pace.
+	spikes *= 0.6 * (0.6 + 0.4 * sin(TIME * (0.8 + seed * 0.6) + seed * 11.0));
 
 	float outside = (corona + spikes) * glow;
 	// Fade to nothing at the quad's edge.
