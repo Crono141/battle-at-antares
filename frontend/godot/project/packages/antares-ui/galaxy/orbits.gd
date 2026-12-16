@@ -8,12 +8,11 @@ extends Node2D
 ## orbit and over it on the near half, coloured from its own picture.
 
 const PLANET_FPS := 8.0
-const PLANET_SHADER := preload("planet.gdshader")
+const Globe := preload("globe.gd")
 ## The rotating pictures' frames per turn, and how long a rendered globe takes to turn once.
 const PICTURE_FRAMES := 39.0
 const TURN_SECONDS := 30.0
-## The rendered globe's quad half-size over its radius (planet.gdshader's `extent`).
-const EXTENT := 1.12
+const EXTENT := Globe.EXTENT
 ## The box's orbits are circles seen from above at a slant: their height over their width.
 const ORBIT_FLATTEN := 154.0 / 288.0
 const ORBIT_SHADER := preload("orbit.gdshader")
@@ -237,28 +236,16 @@ func _system_key(system: Dictionary) -> String:
 
 func _make_body(planet: Dictionary, ramp: Array, center: Vector2, star: Vector2) -> Node2D:
 	var id := int(planet.planet)
-	var body := Node2D.new()
-	body.name = "Planet%d" % id
-	var material := ShaderMaterial.new()
-	material.shader = PLANET_SHADER
-	material.set_shader_parameter("climate", 10 if String(planet.get("type", "")) == "gas_giant" else int(planet.get("climate", 8)))
-	for i in 4:
-		material.set_shader_parameter("ramp%d" % i, ramp[i])
 	# The star seen from the planet: across the screen as drawn, and in depth from where the
 	# planet is on its slanted orbit (the near half has the star behind it, the far half in front).
 	var to_star := star - center
 	var depth := to_star.y / ORBIT_FLATTEN * sqrt(1.0 - ORBIT_FLATTEN * ORBIT_FLATTEN)
 	var light := Vector3(to_star.x, to_star.y, depth).normalized()
 	light.z += 0.45 # some of the light reaches round, so a near planet is not just a sliver
-	material.set_shader_parameter("light_dir", light.normalized())
-	material.set_shader_parameter("seed", fmod(float(id) * 0.7548777, 1.0))
-	material.set_shader_parameter("spin_phase", float(planet.get("first_frame", 0)) / PICTURE_FRAMES * TAU)
-	material.set_shader_parameter("spin_speed", TAU / TURN_SECONDS)
-	material.set_shader_parameter("tilt", (fmod(float(id) * 0.5698403, 1.0) - 0.5) * 0.7)
-	material.set_shader_parameter("extent", EXTENT)
-	body.material = material
-	body.draw.connect(func(): body.draw_rect(Rect2(-1.0, -1.0, 2.0, 2.0), Color.WHITE))
-	return body
+	var climate := 10 if String(planet.get("type", "")) == "gas_giant" else int(planet.get("climate", 8))
+	return Globe.make("Planet%d" % id, climate, ramp, light, fmod(float(id) * 0.7548777, 1.0),
+		float(planet.get("first_frame", 0)) / PICTURE_FRAMES * TAU, TAU / TURN_SECONDS,
+		(fmod(float(id) * 0.5698403, 1.0) - 0.5) * 0.7)
 
 
 ## The picture's colours, dark to light: its opaque pixels sorted by brightness and averaged in
@@ -266,35 +253,7 @@ func _make_body(planet: Dictionary, ramp: Array, center: Vector2, star: Vector2)
 func _ramp(entry: int) -> Array:
 	if _ramps.has(entry):
 		return _ramps[entry]
-	var tex: Texture2D = galaxy.art.texture("BUFFER0.LBX", entry)
-	var image: Image = tex.get_image() if tex != null else null
-	if image == null:
-		return []
-	if image.is_compressed():
-		image.decompress()
-	var pixels: Array[Color] = []
-	var w := image.get_width()
-	var h := image.get_height()
-	var step := maxi(1, w / 64)
-	var mid := Vector2(w, h) * 0.5
-	for y in range(0, h, step):
-		for x in range(0, w, step):
-			var c := image.get_pixel(x, y)
-			if c.a < 0.5 or c.get_luminance() < 0.04 or Vector2(x, y).distance_to(mid) > minf(w, h) * 0.45:
-				continue
-			pixels.append(c)
-	if pixels.size() < 8:
-		return []
-	pixels.sort_custom(func(a: Color, b: Color): return a.get_luminance() < b.get_luminance())
-	var ramp := []
-	for q in 4:
-		var from := pixels.size() * q / 4
-		var to := maxi(from + 1, pixels.size() * (q + 1) / 4)
-		var sum := Color(0, 0, 0, 0)
-		for i in range(from, to):
-			sum += pixels[i]
-		var c := sum / float(to - from)
-		c.a = 1.0
-		ramp.append(c)
-	_ramps[entry] = ramp
+	var ramp := Globe.colour_ramp(galaxy.art.texture("BUFFER0.LBX", entry))
+	if not ramp.is_empty():
+		_ramps[entry] = ramp
 	return ramp

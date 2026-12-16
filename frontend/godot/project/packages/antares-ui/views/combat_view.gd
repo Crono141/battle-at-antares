@@ -32,6 +32,7 @@ const PAN_NOTCH_DELTA := 25.0
 const SHIELD_SHADER := preload("combat_shield.gdshader")
 const BeamDraw := preload("beam_draw.gd")
 const Themes := preload("../themes.gd")
+const Globe := preload("../galaxy/globe.gd")
 const BeamVolley := preload("beam_volley.gd")
 const PLAYER_COLORS := [
 	Color(0.95, 0.20, 0.20), Color(1.0, 0.90, 0.20), Color(0.25, 0.85, 0.30), Color(0.78, 0.78, 0.82),
@@ -785,6 +786,29 @@ func _sync_ships() -> void:
 			_ships.erase(index)
 
 
+## The colony's planet as the galaxy's rendered globe (owner, 2026-12-15: "we should use the new
+## ones if we can here"), when the galaxy's look is Rendered (Options' GALAXY LOOK): a child of its
+## sprite, as wide as the picture (CMBTPLNT's planets fill their frame), the picture hidden. Its
+## climate is the picture's (entry = size + climate * 6); lit from the upper left, turning slowly.
+func _apply_globe(e: Dictionary, s: Dictionary, picture: Texture2D) -> void:
+	if e.has("globe"):
+		return
+	if not bool(Themes.saved_value("galaxy", "rendered", true)):
+		e["globe"] = null
+		return
+	var ramp := Globe.colour_ramp(picture)
+	if ramp.is_empty():
+		return # asked again with the next frame's texture
+	var sprite: Sprite2D = e.sprite
+	var globe := Globe.make("Globe", clampi(int(e.entry) / 6, 0, 9), ramp, Vector3(-0.6, -0.45, 0.65), 0.37, 0.0,
+		TAU / 60.0, 0.25)
+	var box: Vector2 = s.size
+	globe.scale = Vector2.ONE * box.x * 0.5 * float(s.scale) * Globe.EXTENT
+	sprite.add_child(globe)
+	sprite.self_modulate.a = 0.0 # the picture stays for its size and picking, unseen
+	e["globe"] = globe
+
+
 func _facing_angle(ship: Dictionary) -> float:
 	if bool(ship.get("planet", false)):
 		return 0.0
@@ -822,6 +846,8 @@ func _apply_texture(index: int) -> void:
 	e["pad"] = pad
 	e["size"] = box
 	e["art_scale"] = float(s.scale)
+	if e.planet:
+		_apply_globe(e, s, frames[0])
 	var material := sprite.material as ShaderMaterial
 	if material != null and not e.planet and frames.size() >= 4:
 		var hull: Texture2D = frames[0]
