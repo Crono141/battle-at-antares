@@ -16,11 +16,19 @@ const TURN_SECONDS := 30.0
 const EXTENT := 1.12
 ## The box's orbits are circles seen from above at a slant: their height over their width.
 const ORBIT_FLATTEN := 154.0 / 288.0
+const ORBIT_SHADER := preload("orbit.gdshader")
+## The orbits' half-axes in box pixels, by orbit number (geo.cpp orbit_consts, read one row on and
+## in tenths, as GEO::Get_Orbit_Display_X_Y reads them), and the box point they circle, where the
+## planets' centres are (galaxy_queries.cpp k_box_planet_x/y, plus half a pixel).
+const ORBIT_RADII := [Vector2(46.4, 24.2), Vector2(70.4, 37.2), Vector2(94.9, 50.2), Vector2(119.9, 63.2), Vector2(142.3, 75.1), Vector2(165.0, 87.3)]
+const ORBIT_CENTER := Vector2(172.5, 135.5)
 ## The box's sun centre in its picture's pixels (the rings are centred on it; sys.cpp).
 const BOX_CENTER := Vector2(173.0, 136.0)
 
 var _time := 0.0
 var _bodies := {} # planet id -> Node2D drawing planet.gdshader
+var _rings := {} # planet id -> Node2D drawing orbit.gdshader (its orbit, or its asteroid belt)
+var _ring_tints := {} # BUFFER0 entry -> Color, the ring picture's colour
 var _bodies_for := "" # the system and planets the bodies were made for (`_system_key`)
 var _ramps := {} # BUFFER0 entry -> Array of 4 Colors, the picture's colours dark to light
 
@@ -50,7 +58,7 @@ func draw_layer(canvas: CanvasItem, back: bool) -> void:
 	var star: Vector2 = galaxy.star_position(galaxy.system_star)
 	var origin: Vector2 = star - BOX_CENTER * k
 	var ring_at := Vector2(float(system.ring_x), float(system.ring_y))
-	if back:
+	if back and _rings.is_empty(): # rendered orbits are child nodes
 		for planet: Dictionary in system.planets:
 			galaxy.art.draw(canvas, "BUFFER0.LBX", int(planet.ring_sprite), int(planet.ring_frame), origin + ring_at * k, k)
 	for planet: Dictionary in system.planets:
@@ -136,12 +144,22 @@ func _place_bodies() -> void:
 		for body: Node2D in _bodies.values():
 			body.queue_free()
 		_bodies.clear()
+		for ring: Node2D in _rings.values():
+			ring.queue_free()
+		_rings.clear()
 		_bodies_for = key
 	if not wanted:
 		return
 	var k: float = galaxy.system_scale
 	var star: Vector2 = galaxy.star_position(galaxy.system_star)
 	var origin: Vector2 = star - BOX_CENTER * k
+	for planet: Dictionary in system.planets:
+		if not _rings.has(int(planet.planet)) and int(planet.orbit) >= 0 and int(planet.orbit) < ORBIT_RADII.size():
+			var ring := _make_ring(planet, origin, k)
+			back_layer.add_child(ring)
+			back_layer.move_child(ring, 0) # under the far planets
+			_rings[int(planet.planet)] = ring
+			back_layer.queue_redraw()
 	for planet: Dictionary in system.planets:
 		var id := int(planet.planet)
 		if int(planet.sprite) < 0 or _bodies.has(id):
@@ -158,6 +176,67 @@ func _place_bodies() -> void:
 		_bodies[id] = body
 		queue_redraw()
 		back_layer.queue_redraw()
+
+
+## One orbit (or asteroid belt) as orbit.gdshader, on the box's planet centre, in map units.
+func _make_ring(planet: Dictionary, origin: Vector2, k: float) -> Node2D:
+	var belt := int(planet.sprite) < 0
+	var radii: Vector2 = ORBIT_RADII[int(planet.orbit)] * k
+	var ring := Node2D.new()
+	ring.name = "Orbit%d" % int(planet.planet)
+	ring.position = origin + ORBIT_CENTER * k
+	var material := ShaderMaterial.new()
+	material.shader = ORBIT_SHADER
+	material.set_shader_parameter("radii", radii)
+	material.set_shader_parameter("tint", _ring_tint(int(planet.ring_sprite), belt))
+	material.set_shader_parameter("belt", belt)
+	material.set_shader_parameter("line_width", 0.8 * k)
+	material.set_shader_parameter("glow_width", 2.5 * k)
+	material.set_shader_parameter("belt_width", 6.0 * k)
+	material.set_shader_parameter("rock_size", 1.0 * k)
+	material.set_shader_parameter("seed", fmod(float(int(planet.planet)) * 0.618034, 1.0))
+	if not belt:
+		var radius := float(planet.dimension) * 0.5 * k
+		var center := origin + (Vector2(float(planet.box_x), float(planet.box_y)) + Vector2.ONE * float(planet.dimension) * 0.5) * k
+		material.set_shader_parameter("planet_at", center - ring.position)
+		material.set_shader_parameter("planet_radius", radius)
+	ring.material = material
+	var pad := Vector2.ONE * 10.0 * k
+	ring.draw.connect(func(): ring.draw_rect(Rect2(-radii - pad, (radii + pad) * 2.0), Color.WHITE))
+	return ring
+
+
+## The ring picture's colour (its opaque pixels averaged), or a stand-in until it has arrived.
+func _ring_tint(entry: int, belt: bool) -> Color:
+	if _ring_tints.has(entry):
+		return _ring_tints[entry]
+	var fallback := Color(0.62, 0.56, 0.48) if belt else Color(0.3, 0.36, 0.78)
+	var tex: Texture2D = galaxy.art.texture("BUFFER0.LBX", entry)
+	var image: Image = tex.get_image() if tex != null else null
+	if image == null:
+		return fallback
+	if image.is_compressed():
+		image.decompress()
+	var sum := Color(0, 0, 0, 0)
+	var count := 0
+	var step := maxi(1, image.get_width() / 160)
+	for y in range(0, image.get_height(), step):
+		for x in range(0, image.get_width(), step):
+			var c := image.get_pixel(x, y)
+			if c.a > 0.5 and c.get_luminance() > 0.05:
+				sum += c
+				count += 1
+	if count < 8:
+		return fallback
+	var tint := sum / float(count)
+	tint.a = 1.0
+	# The thin ring's pixels are dim at the picture's size: brighten to its strongest channel.
+	var top := maxf(tint.r, maxf(tint.g, tint.b))
+	if top > 0.0:
+		tint = Color(tint.r / top, tint.g / top, tint.b / top) * (0.85 if belt else 0.6)
+		tint.a = 1.0
+	_ring_tints[entry] = tint
+	return tint
 
 
 func _system_key(system: Dictionary) -> String:
