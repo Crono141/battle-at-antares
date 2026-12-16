@@ -76,6 +76,77 @@ DOCTEST_TEST_CASE("the Fleets panel's ship detail and relocation (WP3.5c)") {
     DOCTEST_CHECK(TEST_FLEET_PANEL::relocations == 1);
 }
 
+// A damaged shield on the ship's card: full strength while the generator has any hits left, as
+// the next battle loads it, and down once none are left.
+DOCTEST_TEST_CASE("the ship card gives a damaged shield the strength the next battle gives it") {
+    for (auto& p : f_players_) {
+        p = s_player{};
+    }
+    MOX::player = f_players_;
+    MOX::NUM_PLAYERS = 2;
+    MOX::PLAYER_NUM = 0;
+    MOX::current_screen = SCREEN_MAIN;
+    for (auto& s : f_ships_) {
+        s = s_ship_data{};
+        s.owner = -1;
+        s.officer_index = -1;
+    }
+    s_ship_data& ship = f_ships_[0];
+    ship.owner = 0;
+    ship.d.ship_type = SHIP_TYPE_COMBAT;
+    ship.d.size = SHIP_SIZE_LARGE;
+    ship.d.shield_type = SHIELD_CLASS_III_SHIELD;
+    MOX::ship = f_ships_;
+    MOX::NUM_SHIPS = 1;
+    const s_tech_hull_data hull = TECHDATA::hull_data[SHIP_SIZE_LARGE];
+    const uint16_t shield_class = TECHDATA::shields[SHIELD_CLASS_III_SHIELD].shield_class;
+    TECHDATA::hull_data[SHIP_SIZE_LARGE].shield_hp = 6;
+    TECHDATA::shields[SHIELD_CLASS_III_SHIELD].shield_class = 5;
+    auto card = [] { return Run_("{\"verb\":\"query\",\"what\":\"ship_detail\",\"ship\":0}"); };
+
+    // The fake's arc strength is 50.
+    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":50,\"shield_blocked\":5"));
+    ship.shield_damage_percent = 40; // 3 of 6 hits left
+    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":50,\"shield_blocked\":5"));
+    ship.shield_damage_percent = 80; // 1 of 6 left
+    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":50,\"shield_blocked\":5"));
+    ship.shield_damage_percent = 90; // none left: down
+    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":0,\"shield_blocked\":0"));
+    ship.shield_damage_percent = 100;
+    DOCTEST_CHECK(Has_(card(), "\"shield_strength\":0,\"shield_blocked\":0"));
+
+    TECHDATA::hull_data[SHIP_SIZE_LARGE] = hull;
+    TECHDATA::shields[SHIELD_CLASS_III_SHIELD].shield_class = shield_class;
+}
+
+// The ship card's parsecs: the speed the ship moves at, from SHIPMOVE::Effective_FTL_Speed (the
+// fake's 7, or 9 with a Phase Shifter), with the units the game's text gives the drive.
+DOCTEST_TEST_CASE("the ship card gives the speed the ship moves at") {
+    for (auto& p : f_players_) {
+        p = s_player{};
+    }
+    MOX::player = f_players_;
+    MOX::NUM_PLAYERS = 2;
+    MOX::PLAYER_NUM = 0;
+    MOX::current_screen = SCREEN_MAIN;
+    for (auto& s : f_ships_) {
+        s = s_ship_data{};
+        s.owner = -1;
+        s.officer_index = -1;
+    }
+    s_ship_data& ship = f_ships_[0];
+    ship.owner = 0;
+    ship.d.ship_type = SHIP_TYPE_COMBAT;
+    MOX::ship = f_ships_;
+    MOX::NUM_SHIPS = 1;
+    auto card = [] { return Run_("{\"verb\":\"query\",\"what\":\"ship_detail\",\"ship\":0}"); };
+
+    DOCTEST_CHECK(Has_(card(), "\"parsecs\":7"));
+    DOCTEST_CHECK(Has_(card(), "\"parsecs_label\":\" parsecs/turn\",\"speed_label\":\" combat speed\""));
+    ((uint8_t*)ship.d.special_device_flags)[SPECIAL_PHASE_SHIFTER >> 3] |= (uint8_t)(1 << (SPECIAL_PHASE_SHIFTER & 7));
+    DOCTEST_CHECK(Has_(card(), "\"parsecs\":9"));
+}
+
 // The system pane's relocation (2026-11-20): the targets with their distance, ETA and reasons,
 // set through the game's checks, cleared directly.
 // The select-combat window's sides (owner, 2026-11-20): ours with damage, theirs by hull, the

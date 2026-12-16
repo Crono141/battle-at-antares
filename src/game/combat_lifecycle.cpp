@@ -150,8 +150,7 @@ namespace COMBINIT {
         combat->is_retreating = 0;
         CMBTFIR2::Init_Internal_Space(combat);
 
-        combat->shield_current_hits = (uint16_t)((int32_t)(100 - ship->shield_damage_percent) *
-            combat->shield_max_hits / 100);
+        combat->shield_current_hits = (uint16_t)TECHDATA::Damaged_Shield_Hits(combat->shield_max_hits, ship->shield_damage_percent);
         combat->drive_current_hits = (uint16_t)((int32_t)(100 - ship->drive_damage_percent) *
             combat->drive_max_hits / 100);
         combat->computer_current_hits = (uint16_t)(combat->computer_max_hits - ship->computer_damage);

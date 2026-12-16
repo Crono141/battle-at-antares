@@ -253,7 +253,8 @@ namespace antares::combat {
                 // without firing): a second volley after this one (combat_firing.cpp refills its shots).
                 weapon.Bool("charged", slot.status == 1);
             }
-            item.Int("marines", ship.marine_count);
+            // Ships that cannot carry marines (not warships) hold 255 (combat_lifecycle: -1).
+            item.Int("marines", ship.marine_count == UINT8_MAX ? -1 : ship.marine_count);
             item.Int("crew", ship.crew_quality);
             // Lasting looks (CMBTDRW1::Draw_Ship, Full_Draw_Combat_Screen): webbed, in a black hole
             // (its vortex's second half when black_hole_flag != 1), an absorber's charge, the ship a
@@ -305,6 +306,18 @@ namespace antares::combat {
                 scan.Str("drive", Utf8(TECHDATA::drives[ship.ftl_type].name, 40));
                 scan.Int("speed", ship.combat_speed_base);
                 scan.Str("crew", Utf8(CMBTDRW1::Crew_Quality_String(ship.crew_quality), 60));
+                // The speed the original's scan prints, with the race's and the Phase Shifter's changes.
+                scan.Int("parsecs", CMBTDRW1::Ship_View_FTL_Speed(const_cast<s_combat_data&>(ship)));
+                // The units the original's scan prints after them (KENTEXT.LBX 15 and 17).
+                scan.Str("parsecs_label", Text_Message(15));
+                scan.Str("speed_label", Text_Message(17));
+                scan.Str("structure_name", commands::internal::Structure_Name(
+                    struct_::Test_Bit_Field(const_cast<uint8_t*>(ship.special_device_flags), SPECIAL_REINFORCED_HULL) != 0));
+                // What a hit loses to the shield now (CMBTFIRE's rule): nothing with the generator
+                // out, or in a nebula without Hard Shields.
+                const bool hard = COMBINIT::Does_Combat_Ship_Have_Special(i, SPECIAL_HARD_SHIELDS) != 0;
+                const bool up = ship.shield_type > 0 && ship.shield_current_hits > 0 && (MOX::in_nebula_flag == 0 || hard);
+                scan.Int("shield_blocked", up ? commands::internal::Ship_Shield_Blocked(ship.shield_type, hard) : 0);
             }
             scan.Str("shield", Utf8(TECHDATA::shields[ship.shield_type].name, 40));
             scan.Str("computer", Utf8(TECHDATA::computers[ship.computer_type].name, 40));
@@ -322,6 +335,7 @@ namespace antares::combat {
             scan.Int("evade", ship.tac_val_evade);
             scan.Str("attack_label", Utf8(HAROLD::H_Message(0x99), 40));
             scan.Str("defense_label", Utf8(HAROLD::H_Message(0x9A), 40));
+            scan.Str("evade_label", Utf8(HAROLD::H_Message(HESTR_05D_MISSILE_EVASION), 40));
             if (ship.officer_idx >= 0) {
                 scan.Str("officer", Utf8(OFFICER::Leader_Name(ship.officer_idx, 1), 80));
             }

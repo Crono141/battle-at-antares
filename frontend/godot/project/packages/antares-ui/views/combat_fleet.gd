@@ -5,9 +5,9 @@ extends PanelContainer
 ##   - each other side there, as the player sees it from orbit: its ships by hull size, and with
 ##     Battle Scanner researched a deliberately rough rating against the player's ships;
 ##   - the player's own colonies there and their defences (bases, batteries, shields);
-##   - the player's ships in orbit, a scrolling list: picture, name, hull, armour and structure
+##   - the player's ships in orbit, a scrolling list: picture, name, hull, armor and structure
 ##     left, what is damaged;
-##   - the hovered (or clicked) ship: its officer, weapons with mods and arcs, specials and systems.
+##   - the hovered (or clicked) ship: its officer, then its card (ship_card.gd, as the fleets panel's).
 
 const WIDTH := 470.0
 const TEXT_WIDTH := 370.0 # wrapped lines' width (measured before layout, a wrapped label is one word wide)
@@ -272,35 +272,13 @@ func _show_ship(ship: Dictionary) -> void:
 			line.add_theme_font_size_override("font_size", 13)
 			names.add_child(line)
 		_detail.add_child(row)
-	var heading := Label.new()
-	heading.theme_type_variation = &"Section"
-	heading.text = "WEAPONS"
-	_detail.add_child(heading)
-	for weapon: Dictionary in ship.get("weapons", []):
-		var w := Label.new()
-		w.text = "%d %s (%s)" % [int(weapon.get("count", 0)), String(weapon.get("text", "")).strip_edges(), String(weapon.get("arc", ""))]
-		w.add_theme_font_size_override("font_size", 13)
-		w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		w.custom_minimum_size.x = TEXT_WIDTH
-		_detail.add_child(w)
-	var design: Dictionary = ship.get("design", {})
-	var specials: Array = (design.get("specials", []) as Array).map(func(s: Dictionary) -> String: return String(s.text))
-	if not specials.is_empty():
-		var sh := Label.new()
-		sh.theme_type_variation = &"Section"
-		sh.text = "SPECIALS"
-		_detail.add_child(sh)
-		var sp := Label.new()
-		sp.text = ", ".join(specials)
-		sp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sp.custom_minimum_size.x = TEXT_WIDTH
-		sp.add_theme_font_size_override("font_size", 13)
-		_detail.add_child(sp)
-	var systems := Label.new()
-	systems.theme_type_variation = &"Dim"
-	systems.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	systems.custom_minimum_size.x = TEXT_WIDTH
-	systems.add_theme_font_size_override("font_size", 13)
-	systems.text = "%s · %s · %s · %s" % [String(design.get("shield", "")), String(design.get("computer", "")), String(design.get("armor", "")),
-		String(design.get("drive", ""))]
-	_detail.add_child(systems)
+	# The ship's card, as the fleets panel shows it.
+	var card: Dictionary = ship.get("card", {})
+	if not card.is_empty():
+		var view := preload("ship_card.gd").new()
+		view.scale_factor = 0.78
+		view.art = art
+		view.help_enabled = false
+		view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		view.show_card(card, String(ship.get("name", "")))
+		_detail.add_child(view)

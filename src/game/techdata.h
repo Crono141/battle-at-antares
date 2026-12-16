@@ -236,6 +236,15 @@ namespace TECHDATA {
 
     int32_t Shield_Strength(int16_t hull_class, int16_t shield_type);
     int32_t Apply_Multi_Phased_Shields_Bonus(int32_t shield_strength);
+    // A shield generator's hits left from its full hits and the ship's shield_damage_percent; at 0
+    // the shield is down and blocks nothing.
+    inline int32_t Damaged_Shield_Hits(int32_t max_hits, int32_t damage_percent) {
+        return (100 - damage_percent) * max_hits / 100;
+    }
+    // An arc's strength in proportion to the generator's hits left, rounded up.
+    inline int32_t Damaged_Shield_Strength(int32_t strength, int32_t hits_left, int32_t max_hits) {
+        return max_hits > 0 ? (strength * hits_left + max_hits - 1) / max_hits : 0;
+    }
     int32_t Extra_Structural_Damage(int32_t damage);
 
     /**

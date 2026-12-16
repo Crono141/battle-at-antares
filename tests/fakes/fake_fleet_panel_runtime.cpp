@@ -32,11 +32,18 @@ namespace FLT2 {
     }
 } // namespace FLT2
 
+namespace CMBTDRW1 {
+    char* __cdecl Crew_Quality_String(int16_t) {
+        static char text[] = "Regular Crew";
+        return text;
+    }
+} // namespace CMBTDRW1
+
 namespace INITSHIP {
-    void __cdecl Get_Ship_Combat_Bonuses(int16_t, int16_t* defense, int16_t* missile_defense, int16_t* attack) {
-        *defense = 75;
-        *missile_defense = 50;
-        *attack = 40;
+    std::vector<s_combat_bonus_part> Combat_Bonus_Parts(const s_ship_design&, int16_t) {
+        return {{BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_COMPUTER, 0, 40},
+            {BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_COMBAT_SPEED, 15, 75},
+            {BONUS_STAT_MISSILE_EVASION, BONUS_SOURCE_CREW, 1, 50}};
     }
     // The select-combat window's ships (combat_fleet, 2026-11-20).
     int16_t __cdecl Get_Ship_Armor_Hits(int16_t) {
@@ -46,6 +53,20 @@ namespace INITSHIP {
         return 60;
     }
 } // namespace INITSHIP
+
+namespace SHIPMOVE {
+    // The ship card's parsecs: 7, or 9 with a Phase Shifter.
+    int32_t Effective_FTL_Speed(int16_t, int16_t, bool has_phase_shifter) {
+        return has_phase_shifter ? 9 : 7;
+    }
+} // namespace SHIPMOVE
+
+namespace KEN {
+    // The drive's units (KENTEXT.LBX 15 and 17, as the English game has them).
+    void __cdecl Ken_Get_Text_Message(int32_t msg_index, char* buffer, int16_t message_arg) {
+        strlcpy(buffer, msg_index == 15 ? " parsecs/turn" : msg_index == 17 ? " combat speed" : "", (size_t)message_arg);
+    }
+} // namespace KEN
 
 namespace DESIGN {
     void __cdecl Weapon_Arc_String(uint16_t, char* dest_str, int32_t dest_str_size) {

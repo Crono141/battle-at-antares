@@ -143,6 +143,12 @@ func build(dir: String) -> Dictionary:
 	_label(t, "Name", saira_bold, 19, GOLD)
 	_label(t, "Dim", saira, 15, DIM)
 	_label(t, "Section", saira_bold, 14, DIM)
+	# A ship's system rows (views/system_row.gd): glyph, part and value.
+	t.set_constant("separation", "SystemRow", 6)
+	t.set_constant("height", "SystemRow", 24)
+	t.set_constant("glyph", "SystemRow", 20)
+	t.set_font_size("part", "SystemRow", 14)
+	t.set_font_size("value", "SystemRow", 12)
 	t.set_color("font_color", "CheckButton", LIGHT)
 
 	var screen_frame := _bezel(bezel_tex, screen_scale, 0)

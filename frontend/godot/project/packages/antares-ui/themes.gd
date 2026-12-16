@@ -10,7 +10,10 @@ extends RefCounted
 ##                 Pane, Row, RowOpen, Slot, Pocket, BottomPocket, Portrait (PanelContainer),
 ##                 SlotButton, SideTab, Toggle, ListItem (Button), Heading, Name, Dim, Section (Label);
 ##                 an armed (pressed) Button's lettering is its font_pressed_color, and the
-##                 Button constant "glow" / colour "glow_color" its glow
+##                 Button constant "glow" / colour "glow_color" its glow; optionally the
+##                 type SystemRow's sizes for a ship's system rows (views/system_row.gd): constants
+##                 "separation", "height" and "glyph", font sizes "part" and "value" (SYSTEM_ROW
+##                 gives the ones a theme leaves out)
 ##   frame       a StyleBox drawn round the whole view, over it (or null)
 ##   inset       the frame's thickness: edge controls sit inside it
 ##   edge_gap    the gap between the buttons and slots along an edge
@@ -24,6 +27,9 @@ extends RefCounted
 
 const SETTINGS := "user://antares-ui.cfg"
 const ICON_HEIGHT := 28
+## The SystemRow sizes a theme doesn't give: [kind, name, value].
+const SYSTEM_ROW := [["constant", "separation", 6], ["constant", "height", 24], ["constant", "glyph", 20],
+	["font_size", "part", 14], ["font_size", "value", 12]]
 
 static var _icons := {}
 
@@ -43,6 +49,7 @@ static func discover(package_ids: PackedStringArray) -> Array:
 			push_warning("themes: %s did not build" % id)
 			continue
 		_add_screen_constants(built)
+		_add_system_row_fallback(built.theme)
 		add_symbol_fallback(built.theme)
 		found.append({"id": id, "name": String(built.get("name", id)), "built": built})
 	return found
@@ -66,6 +73,7 @@ static func plain() -> Dictionary:
 	t.set_color("font_color", "Dim", Color8(170, 172, 180))
 	t.set_font_size("font_size", "Dim", 14)
 	_add_screen_constants(built)
+	_add_system_row_fallback(t)
 	add_symbol_fallback(t)
 	return built
 
@@ -103,6 +111,14 @@ static func _with_fallback(font: Font) -> void:
 	var fallbacks := font.fallbacks.duplicate()
 	fallbacks.append(_symbols)
 	font.fallbacks = fallbacks
+
+
+static func _add_system_row_fallback(t: Theme) -> void:
+	for item: Array in SYSTEM_ROW:
+		if item[0] == "constant" and not t.has_constant(item[1], "SystemRow"):
+			t.set_constant(item[1], "SystemRow", item[2])
+		elif item[0] == "font_size" and not t.has_font_size(item[1], "SystemRow"):
+			t.set_font_size(item[1], "SystemRow", item[2])
 
 
 static func _add_screen_constants(built: Dictionary) -> void:
