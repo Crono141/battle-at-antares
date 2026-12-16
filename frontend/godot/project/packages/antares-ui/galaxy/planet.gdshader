@@ -55,23 +55,48 @@ float fbm(vec3 p, int octaves) {
 	return sum / norm;
 }
 
-// Craters: distance to the nearest of a jittered grid of pits.
-float craters(vec3 p) {
+// Crater relief: each cell of a jittered grid may hold one pit of its own size; a pit is a bowl
+// sunk below the ground with a raised rim. Pits stay inside their cell's 3x3x3 neighbourhood.
+float crater_field(vec3 p) {
 	vec3 i = floor(p);
 	vec3 f = fract(p);
-	float best = 1.0;
+	float h = 0.0;
 	for (int z = -1; z <= 1; z++) {
 		for (int y = -1; y <= 1; y++) {
 			for (int x = -1; x <= 1; x++) {
 				vec3 g = vec3(float(x), float(y), float(z));
-				vec3 o = vec3(hash(i + g), hash(i + g + 19.1), hash(i + g + 47.3));
-				float size = 0.35 + 0.65 * hash(i + g + 71.7); // pits differ in size
-				float d = length(g + o - f) / size;
-				best = min(best, hash(i + g + 5.3) < 0.35 ? 1.0 : d); // and some cells have none
+				vec3 c = i + g;
+				if (hash(c + 5.3) < 0.3) {
+					continue;
+				}
+				vec3 o = vec3(hash(c), hash(c + 19.1), hash(c + 47.3)) * 0.6 + 0.2;
+				float rad = 0.18 + 0.3 * hash(c + 71.7);
+				float d = length(g + o - f) / rad;
+				h += (d < 1.0 ? (d * d - 1.0) * 0.9 : 0.0) * rad;
+				h += exp(-(d - 1.0) * (d - 1.0) / 0.03) * 0.3 * rad;
 			}
 		}
 	}
-	return best;
+	return h;
+}
+
+// The ground's height, for the climates that get relief (barren and radiated: craters on craters,
+// as on the moon). 0 elsewhere.
+float relief(vec3 s) {
+	if (climate != 2 && climate != 1) {
+		return 0.0;
+	}
+	vec3 q = s * 1.8 + seed * 13.0;
+	return crater_field(q * 1.6) + crater_field(q * 3.7 + 11.0) * 0.55 + crater_field(q * 8.3 + 5.0) * 0.3
+		+ (fbm(q * 7.0, 3) - 0.5) * 0.08;
+}
+
+// Land and sea from continents: warped noise with real contrast, so coasts are long and ragged
+// and land comes in a few large masses, not speckles.
+float continents(vec3 q) {
+	vec3 w = q * 0.75;
+	w += (vec3(fbm(w * 1.3, 4), fbm(w * 1.3 + 7.3, 4), fbm(w * 1.3 + 3.1, 4)) - 0.5) * 1.6;
+	return clamp((fbm(w, 6) - 0.5) * 2.6 + 0.5, 0.0, 1.0);
 }
 
 vec3 ramp(float h) {
@@ -97,14 +122,17 @@ mat3 rot_z(float a) {
 	return mat3(vec3(c, s, 0.0), vec3(-s, c, 0.0), vec3(0.0, 0.0, 1.0));
 }
 
-// The surface's colour, its water (0..1, for the sun's glint), and its own glow.
-vec3 surface(vec3 s, out float water, out vec3 glow) {
+// The surface's colour, its water (0..1, for the sun's glint), and its own glow. `height` is
+// relief(s), already worked out for the lighting.
+vec3 surface(vec3 s, float height, out float water, out vec3 glow) {
 	water = 0.0;
 	glow = vec3(0.0);
 	vec3 q = s * 1.8 + seed * 13.0;
 	float h = fbm(q, 6);
 	float detail = fbm(q * 4.0, 4);
 	float lat = abs(s.y);
+	vec3 deep = vec3(0.015, 0.05, 0.16);
+	vec3 shallow = vec3(0.04, 0.17, 0.32);
 
 	if (climate == 10) { // gas giant: bands bent by storms
 		float warp = fbm(q * 1.5, 4) * 0.35;
@@ -114,34 +142,69 @@ vec3 surface(vec3 s, out float water, out vec3 glow) {
 		return mix(c, ramp3.rgb, storm * 0.6);
 	}
 	if (climate == 5 || climate == 6 || climate == 8 || climate == 9) { // seas
-		float sea = climate == 5 ? 0.6 : climate == 6 ? 0.45 : climate == 9 ? 0.42 : 0.5;
-		float land_h = h + (detail - 0.5) * 0.12;
+		// Terran: a third land; ocean: islands; gaia: small seas and lakes in green land; swamp:
+		// wide shallow meres.
+		float sea = climate == 5 ? 0.72 : climate == 6 ? 0.5 : climate == 9 ? 0.4 : 0.56;
+		float land_h = continents(q) + (detail - 0.5) * 0.08;
+		if (climate == 9) {
+			land_h = mix(land_h, clamp((fbm(q * 1.8 + 3.0, 5) - 0.5) * 2.6 + 0.5, 0.0, 1.0), 0.55); // many small seas
+		}
+		vec3 sea_deep = climate == 5 ? mix(ramp0.rgb, deep, 0.5) : climate == 6 ? mix(ramp0.rgb, vec3(0.06, 0.09, 0.05), 0.6) : deep;
+		vec3 sea_shallow = climate == 6 ? mix(ramp1.rgb, vec3(0.12, 0.16, 0.08), 0.5) : climate == 5 ? mix(ramp1.rgb, shallow, 0.5) : shallow;
 		if (land_h < sea) {
-			water = 1.0;
-			float depth = (sea - land_h) / sea;
-			return mix(ramp1.rgb * 0.9 + ramp0.rgb * 0.3, ramp0.rgb * 0.8, smoothstep(0.0, 0.35, depth));
+			water = climate == 6 ? 0.3 : 1.0;
+			return mix(sea_shallow, sea_deep, smoothstep(0.0, 0.12, sea - land_h));
 		}
 		float up = (land_h - sea) / (1.0 - sea);
-		vec3 c = climate == 6 ? ramp(0.25 + up * 0.6) : ramp(0.35 + up * 0.9);
-		// Ice at the poles (not on swamps).
-		float cap = climate == 6 ? 2.0 : 0.82 - detail * 0.1;
+		vec3 c;
+		if (climate == 8) {
+			// Earth-like: green lowlands, dry belts and brown highlands, the game's tint over them.
+			vec3 green = vec3(0.13, 0.3, 0.09);
+			vec3 dry = vec3(0.5, 0.42, 0.25);
+			vec3 high = vec3(0.36, 0.3, 0.22);
+			float belt = smoothstep(0.12, 0.3, lat) * (1.0 - smoothstep(0.38, 0.5, lat)); // the subtropics
+			float arid = smoothstep(0.45, 0.65, fbm(q * 1.6 + 9.0, 4) + belt * 0.35);
+			c = mix(green, dry, arid);
+			c = mix(c, high, smoothstep(0.35, 0.8, up + (detail - 0.5) * 0.4));
+			c = mix(c, ramp2.rgb, 0.2) * (0.85 + detail * 0.3);
+		} else if (climate == 9) {
+			c = mix(ramp1.rgb, ramp2.rgb, smoothstep(0.0, 0.6, up + (detail - 0.5) * 0.5)) * (0.85 + detail * 0.3);
+		} else if (climate == 5) {
+			c = ramp(0.45 + up * 0.8);
+		} else {
+			c = mix(ramp1.rgb, ramp2.rgb, detail);
+		}
+		// Ice at the poles (not on swamps or gaia).
+		float cap = (climate == 6 || climate == 9) ? 2.0 : 0.85 - detail * 0.1;
 		return mix(c, vec3(0.92, 0.95, 1.0), smoothstep(cap, cap + 0.04, lat));
 	}
 	if (climate == 4) { // tundra: frozen, with wide caps
 		vec3 c = ramp(h * 0.9 + detail * 0.3);
 		return mix(c, mix(ramp3.rgb, vec3(0.95), 0.6), smoothstep(0.55, 0.62, lat + (detail - 0.5) * 0.2));
 	}
-	if (climate == 3 || climate == 7) { // desert and arid: dunes and mesas
-		float dunes = 0.5 + 0.5 * sin((s.x + s.z) * 40.0 + detail * 8.0);
-		float mesas = smoothstep(0.52, 0.56, fbm(q * 1.7 + 5.0, 5)); // dark rock rising from the sand
-		float dry = climate == 7 ? fbm(q * 6.0, 3) * 0.25 : 0.0; // arid: scrub and cracked ground
-		return ramp(h * 1.7 - 0.35 + dunes * 0.08 - mesas * 0.35 + dry);
+	if (climate == 3) { // desert: bright sand seas, fine dune ripples, a few dark rock outcrops
+		vec3 dq = q * 3.0 + (vec3(fbm(q * 2.0, 3), 0.0, fbm(q * 2.0 + 4.0, 3)) - 0.5) * 2.0;
+		float ripples = 0.5 + 0.5 * sin(dq.x * 14.0 + dq.z * 8.0); // soft, fine, roughly parallel
+		float rock = smoothstep(0.6, 0.72, fbm(q * 2.6 + 2.0, 5)); // low, scattered outcrops
+		float tone = fbm(q * 0.9 + 6.0, 4); // dune seas of different sands
+		vec3 sand = mix(ramp1.rgb, ramp3.rgb, 0.2 + 0.9 * tone + 0.25 * (ripples - 0.5));
+		sand = mix(sand, vec3(0.92, 0.8, 0.6), 0.12); // sun-bleached
+		return mix(sand, ramp0.rgb, rock * 0.5) * (0.92 + 0.16 * detail);
+	}
+	if (climate == 7) { // arid: dry, eroded badlands with olive scrub and pale dry lakes
+		// Ridged noise: sharp crests and wide valleys, like eroded high ground.
+		float ridges = 1.0 - abs(fbm(q * 1.6 + 4.0, 5) * 2.0 - 1.0);
+		ridges = ridges * ridges;
+		float flats = smoothstep(0.7, 0.74, fbm(q * 2.6 + 8.0, 4)); // small pale dry lake beds
+		float scrub = smoothstep(0.48, 0.6, fbm(q * 2.5 + 1.0, 4)) * (1.0 - flats);
+		vec3 c = mix(ramp0.rgb * 0.7, ramp3.rgb, 0.15 + ridges * 0.85) * vec3(1.12, 0.96, 0.8) * (0.9 + 0.2 * detail); // rust-brown
+		c = mix(c, vec3(0.32, 0.33, 0.16), scrub * 0.55); // dusty olive
+		return mix(c, mix(ramp3.rgb, vec3(0.8, 0.74, 0.62), 0.4), flats * 0.5);
 	}
 	if (climate == 2 || climate == 1) { // barren and radiated: cratered rock
-		float pits = min(craters(q * 2.2), craters(q * 5.1 + 11.0) * 1.3);
-		float rim = (smoothstep(0.22, 0.3, pits) - smoothstep(0.3, 0.5, pits)) * (0.5 + detail);
-		float floor_ = 1.0 - smoothstep(0.0, 0.3, pits);
-		vec3 c = ramp(h * 1.2 - 0.15 + detail * 0.4 + rim * 0.15 - floor_ * 0.12);
+		// Moon-like: dark lowland plains (maria), bright highlands, pit floors darker, rims lighter.
+		float maria = smoothstep(0.5, 0.58, fbm(q * 0.9 + 6.0, 4));
+		vec3 c = ramp(0.55 + height * 1.5 + (detail - 0.5) * 0.35 - maria * 0.3);
 		if (climate == 1) { // radiated: glowing scars
 			float hot = smoothstep(0.62, 0.75, fbm(q * 2.5 + 3.0, 4));
 			glow = ramp3.rgb * hot * 0.9;
@@ -156,8 +219,11 @@ vec3 surface(vec3 s, out float water, out vec3 glow) {
 
 // Cloud cover by climate (0 none).
 float cloud_amount() {
-	if (climate == 8 || climate == 9) {
+	if (climate == 8) {
 		return 0.42;
+	}
+	if (climate == 9) {
+		return 0.3; // fewer clouds, so the seas show
 	}
 	if (climate == 5) {
 		return 0.48;
@@ -187,9 +253,20 @@ void fragment() {
 		vec3 n = vec3(p.x, p.y, sqrt(1.0 - r2)); // the visible face (y down)
 		mat3 turn = rot_y(TIME * spin_speed + spin_phase) * rot_z(tilt);
 		vec3 s = turn * vec3(n.x, -n.y, n.z);
+		// Relief bends the normal (craters catch the light on one rim, shade the other).
+		float height = relief(s);
+		if (climate == 2 || climate == 1) {
+			vec3 t1 = normalize(cross(s, abs(s.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+			vec3 t2 = cross(s, t1);
+			float e = 0.006;
+			vec3 grad = (relief(normalize(s + t1 * e)) - height) / e * t1 + (relief(normalize(s + t2 * e)) - height) / e * t2;
+			vec3 bent = normalize(s - grad * 0.12);
+			vec3 v = transpose(turn) * bent;
+			n = normalize(vec3(v.x, -v.y, v.z));
+		}
 		float water;
 		vec3 glow;
-		vec3 c = surface(s, water, glow);
+		vec3 c = surface(s, height, water, glow);
 		float clouds = cloud_amount();
 		if (clouds > 0.0) {
 			vec3 cs = rot_y(TIME * spin_speed * 0.35) * s; // drifting against the ground
@@ -203,7 +280,8 @@ void fragment() {
 		float diffuse = dot(n, l);
 		float lit = smoothstep(-0.12, 0.35, diffuse); // a soft terminator
 		vec3 h = normalize(l + vec3(0.0, 0.0, 1.0));
-		float glint = water * pow(max(dot(n, h), 0.0), 40.0) * 0.6;
+		// The sun's glint on water: small and soft, broken up by waves.
+		float glint = water * pow(max(dot(n, h), 0.0), 90.0) * 0.28 * (0.6 + 0.8 * noise(s * 60.0));
 		float ambient = 0.07;
 		rgb = c * (ambient + lit * (0.25 + 0.85 * max(diffuse, 0.0))) + glint * lit + glow * (1.0 - lit * 0.6);
 		// The air's rim on the lit side.

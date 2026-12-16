@@ -2,9 +2,10 @@
 // the star sprites with actual shaders"). The quad is the star's glow; the disc in its middle has
 // limb darkening and slowly boiling granulation, and the corona flickers in rays and spikes. The
 // colour is the star's own picture's (stars.gd averages it), so packages that recolour the
-// pictures recolour the shader too. Drawn additively: the glow brightens what is behind it.
+// pictures recolour the shader too. Premultiplied: the disc is opaque, the glow adds to what is
+// behind it (owner, 2026-12-15: the first draft's additive disc looked see-through).
 shader_type canvas_item;
-render_mode blend_add, unshaded;
+render_mode blend_premul_alpha, unshaded;
 
 uniform vec3 star_color : source_color = vec3(1.0, 0.9, 0.6);
 // The disc's radius as a fraction of the quad's half-size.
@@ -50,8 +51,9 @@ void fragment() {
 	float x = clamp(r / core, 0.0, 1.0);
 	float mu = sqrt(max(1.0 - x * x, 0.0));
 	float gran = fbm(vec3(p / core * 3.0, t));
-	vec3 hot = mix(star_color, vec3(1.0), 0.65);
-	vec3 disc = mix(star_color * 1.15, hot, mu) * (0.55 + 0.45 * mu) * (0.82 + 0.36 * gran);
+	// Mostly the star's own colour, white only at the very middle.
+	vec3 hot = mix(star_color, vec3(1.0), 0.35);
+	vec3 disc = mix(star_color, hot, mu * mu) * (0.7 + 0.3 * mu) * (0.85 + 0.3 * gran) * 1.15;
 	float inside = 1.0 - smoothstep(core - aa, core + aa, r);
 
 	// The corona: a soft falloff, broken into slow rays by noise round the rim (sampled on a
@@ -60,7 +62,7 @@ void fragment() {
 	float rays = fbm(vec3(dir * 2.5, t * 0.7 + r * 1.5));
 	float d = max(r - core, 0.0);
 	float corona = exp(-d * 9.0) * (0.55 + 0.9 * rays);
-	corona += core * core / (r * r + 0.002) * 0.08; // the wide, faint halo
+	corona += 0.04 / (r * r + 0.002) * 0.08; // the wide, faint halo (its size kept when the disc halved)
 	// Faint cross spikes, as the game's pictures have.
 	float spikes = exp(-abs(p.x) * 70.0 / glow) * exp(-abs(p.y) * 3.2) + exp(-abs(p.y) * 70.0 / glow) * exp(-abs(p.x) * 3.2);
 	spikes *= 0.55 * (0.85 + 0.15 * sin(TIME * 1.3 + seed * 11.0));
@@ -68,7 +70,8 @@ void fragment() {
 	float outside = (corona + spikes) * glow;
 	// Fade to nothing at the quad's edge.
 	outside *= 1.0 - smoothstep(0.7, 1.0, r);
-	vec3 rgb = disc * inside + mix(star_color, hot, 0.35) * outside * (1.0 - inside);
+	vec3 rgb = disc * inside + star_color * outside * (1.0 - inside);
 	// COLOR is the node's modulate here (no texture): its alpha dims the star in an open system.
-	COLOR = vec4(rgb * COLOR.a, 1.0);
+	// Premultiplied: alpha covers only the disc, so the glow adds light.
+	COLOR = vec4(rgb * COLOR.a, inside * COLOR.a);
 }

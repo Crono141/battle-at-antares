@@ -8,11 +8,11 @@ const BLACK_HOLE_FPS := 8.0
 const STAR_SHADER := preload("star.gdshader")
 const BLACK_HOLE_SHADER := preload("black_hole.gdshader")
 ## A rendered black hole's quad half-size per unit of `galaxy.star_size` (its disc and lensing).
-const BLACK_HOLE_REACH := 1.25
+const BLACK_HOLE_REACH := 0.6 # owner, 2026-12-15: 1.25 was much too large on the map
 ## The rendered star's quad half-size per unit of `galaxy.star_size` (the glow reaches past the
 ## picture's edge), and its disc's share of that.
 const GLOW_REACH := 1.1
-const CORE := 0.2
+const CORE := 0.1 # owner, 2026-12-15: half the first draft's
 
 @onready var galaxy: Node2D = get_parent()
 
@@ -147,6 +147,8 @@ func _color(entry: int) -> Color:
 		var top := maxf(avg.x, maxf(avg.y, avg.z))
 		if top > 0.0:
 			color = Color(avg.x / top, avg.y / top, avg.z / top)
+			# Pictures average towards white: give the hue back (owner: "more concentrated").
+			color.s = minf(color.s * 1.4 + 0.05, 1.0)
 	_colors[entry] = color
 	return color
 
