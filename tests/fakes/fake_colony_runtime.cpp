@@ -7,6 +7,10 @@
 // Stand-ins for what src/antares/colony_queries.cpp calls in the game (WP3.4), for
 // tests/unit/colony_queries_test.cpp. Costs, turns and buying are simple and recorded.
 
+namespace MOX {
+    uint8_t food_per_farmer_table[PLANET_CLIMATE_COUNT];
+}
+
 namespace TEST_COLONY {
     int32_t cost = 500;
     int16_t turns = 4;
@@ -161,10 +165,41 @@ namespace COLCALC {
     void __cdecl Colony_Research_Production(s_colony* c, STRBUILD::s_builder* out) { Fake_Breakdown(c, out, "research"); }
     void __cdecl Colony_Morale(s_colony* c, STRBUILD::s_builder* out) { Fake_Breakdown(c, out, "morale"); }
 
+    s_food_farmer_bonus food_farmer_bonus;
+
+    // A Hydroponic Farm adds 2 food, so building_effects has a change to show; the BC upkeep is
+    // the buildings' maintenance added up.
+    void __cdecl Pre_Import_Computing(s_colony* colony) {
+        if (colony->buildings[BUILDING_HYDROPONIC_FARM] != 0) {
+            colony->production[ECON_FOOD] += 2;
+        }
+        int32_t upkeep = 0;
+        for (int i = 0; i < BUILDING_COUNT; ++i) {
+            if (colony->buildings[i] != 0) {
+                upkeep += TECHDATA::buildings[i].maintenance;
+            }
+        }
+        colony->maintenance[ECON_BC] = (uint8_t)upkeep;
+    }
+
+    void __cdecl Colony_Pop_Grows(s_colony*) {
+    }
+
     int32_t __cdecl Colony_Product_Cost(s_colony*, int16_t id) {
         return id > 0 ? 100 * id : 250;
     }
 } // namespace COLCALC
+
+namespace ERICNET {
+    // As the game's for the satellites: a Battlestation replaces the Star Base.
+    int __cdecl Replaced_Buildings(int16_t building_idx, int16_t* replaced) {
+        if (building_idx == BUILDING_BATTLESTATION) {
+            replaced[0] = BUILDING_STAR_BASE;
+            return 1;
+        }
+        return 0;
+    }
+} // namespace ERICNET
 
 namespace COLBLDG {
     bool quiet_ui = false;

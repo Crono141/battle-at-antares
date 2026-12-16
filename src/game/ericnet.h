@@ -12,6 +12,16 @@ namespace ERICNET {
     extern int16_t buildlist[INITIAL_BUILDING_CAPACITY];
     extern uint8_t combat_reengage_buildings[COMBAT_REENGAGE_BUILDING_CAPACITY];
 
+    constexpr int MAX_REPLACED_BUILDINGS = 2;
+
+    /**
+     * Lists the buildings a completed building removes from its colony.
+     * @param building_idx Building being completed.
+     * @param replaced Receives up to MAX_REPLACED_BUILDINGS building identifiers.
+     * @return Number of identifiers written.
+     */
+    int __cdecl Replaced_Buildings(int16_t building_idx, int16_t* replaced);
+
     /**
      * Adds a completed building to a colony and applies its side effects.
      * @param colony_idx Colony receiving the building.

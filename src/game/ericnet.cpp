@@ -326,6 +326,31 @@ namespace ERICNET {
         }
     }
 
+    int __cdecl Replaced_Buildings(int16_t building_idx, int16_t* replaced) {
+        switch (building_idx) {
+            case BUILDING_CORE_WASTE_DUMP:
+                replaced[0] = BUILDING_POLLUTION_PROCESSOR;
+                replaced[1] = BUILDING_ATMOSPHERE_RENEWER;
+                return 2;
+            case BUILDING_BARRIER_SHIELD:
+                replaced[0] = BUILDING_FLUX_SHIELD;
+                replaced[1] = BUILDING_RADIATION_SHIELD;
+                return 2;
+            case BUILDING_FLUX_SHIELD:
+                replaced[0] = BUILDING_RADIATION_SHIELD;
+                return 1;
+            case BUILDING_STAR_FORTRESS:
+                replaced[0] = BUILDING_BATTLESTATION;
+                replaced[1] = BUILDING_STAR_BASE;
+                return 2;
+            case BUILDING_BATTLESTATION:
+                replaced[0] = BUILDING_STAR_BASE;
+                return 1;
+            default:
+                return 0;
+        }
+    }
+
     void __cdecl Add_Building(int16_t colony_idx, int16_t building_idx) {
         s_colony* colony = &MOX::colony[colony_idx];
         s_player* player = &MOX::player[(uint8_t)colony->owner];
@@ -367,19 +392,6 @@ namespace ERICNET {
                 star->ignore_colony_ships &= ~(1 << (colony->owner & 0x1F));
                 break;
 
-            case BUILDING_CORE_WASTE_DUMP:
-                if (colony->buildings[BUILDING_POLLUTION_PROCESSOR]) {
-                    colony->buildings[BUILDING_POLLUTION_PROCESSOR] = 0;
-                    player->bc += TECHDATA::buildings[BUILDING_POLLUTION_PROCESSOR].cost;
-                }
-                COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, BUILDING_POLLUTION_PROCESSOR);
-                if (colony->buildings[BUILDING_ATMOSPHERE_RENEWER]) {
-                    colony->buildings[BUILDING_ATMOSPHERE_RENEWER] = 0;
-                    player->bc += TECHDATA::buildings[BUILDING_ATMOSPHERE_RENEWER].cost;
-                }
-                COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, BUILDING_ATMOSPHERE_RENEWER);
-                break;
-
             case BUILDING_GAIA_TRANSFORMATION:
                 if (colony->climate == PLANET_CLIMATE_TERRAN) {
                     planet->climate = PLANET_CLIMATE_GAIA;
@@ -400,17 +412,6 @@ namespace ERICNET {
                 }
                 break;
 
-            case BUILDING_BARRIER_SHIELD:
-                colony->buildings[BUILDING_FLUX_SHIELD] = 0;
-                COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, BUILDING_FLUX_SHIELD);
-                /* fallthrough */
-            case BUILDING_FLUX_SHIELD:
-                colony->buildings[BUILDING_RADIATION_SHIELD] = 0;
-                COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, BUILDING_RADIATION_SHIELD);
-                /* fallthrough */
-            case BUILDING_RADIATION_SHIELD:
-                break;
-
             case BUILDING_SOIL_ENRICHMENT:
                 planet->food_per_farmer += COLCALC::food_farmer_bonus.soil_enrichment;
                 add_to_list = 0;
@@ -418,13 +419,7 @@ namespace ERICNET {
                 break;
 
             case BUILDING_STAR_FORTRESS:
-                colony->buildings[BUILDING_BATTLESTATION] = 0;
-                COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, BUILDING_BATTLESTATION);
-                /* fallthrough */
             case BUILDING_BATTLESTATION:
-                colony->buildings[BUILDING_STAR_BASE] = 0;
-                COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, BUILDING_STAR_BASE);
-                /* fallthrough */
             case BUILDING_STAR_BASE:
                 recompute_star = 1;
                 break;
@@ -501,6 +496,18 @@ namespace ERICNET {
                 }
                 add_to_list = 0;
             } break;
+        }
+
+        int16_t replaced[MAX_REPLACED_BUILDINGS];
+        const int n_replaced = Replaced_Buildings(building_idx, replaced);
+        for (int i = 0; i < n_replaced; ++i) {
+            // The replaced shields and bases already lowered the new one's cost (COLCALC::Colony_Product_Cost);
+            // the pollution buildings are refunded instead.
+            if (building_idx == BUILDING_CORE_WASTE_DUMP && colony->buildings[replaced[i]]) {
+                player->bc += TECHDATA::buildings[replaced[i]].cost;
+            }
+            colony->buildings[replaced[i]] = 0;
+            COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, replaced[i]);
         }
 
         if (add_to_list) {
