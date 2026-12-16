@@ -12618,6 +12618,17 @@ func _smoke_combat(shots: String) -> bool:
 			print("smoke: layout %s: target card %s%s" % [layout_name, card_rect, " overlaps a panel" if card_clash else ""])
 			if shots != "":
 				await host.shot(shots + "/combat-layout-%s-target.png" % layout_name)
+			# The battle's Options over every panel in this layout (owner, 2026-12-15: it slid in behind).
+			view._open_options()
+			await get_tree().create_timer(0.6).timeout
+			var on_top: bool = view.get_child(view.get_child_count() - 1) == view._options_panel
+			print("smoke: layout %s: options on top %s" % [layout_name, on_top])
+			if not on_top:
+				print("smoke: FAILED: the battle's Options flyout is under another panel in the %s layout" % layout_name)
+			if shots != "":
+				await host.shot(shots + "/combat-layout-%s-options.png" % layout_name)
+			view._close_options()
+			await get_tree().create_timer(0.4).timeout
 			view._hover_ship = -1
 			view._place_card()
 			if layout_name == "console":

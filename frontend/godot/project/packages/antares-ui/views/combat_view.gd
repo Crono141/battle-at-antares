@@ -209,6 +209,19 @@ var tee := {}
 var _frame_overlay: Control
 var _wait_button: Button
 var _done_button: Button
+## The ring's other orders as buttons on the main display too (owner, 2026-12-15): order -> Button,
+## for the acting ship. Clear Field: a second row; Bridge: the grid four wide; Command Console:
+## the column, smaller, with Self-Destruct under the ship's bars.
+const ORDERS := ["retreat", "board", "scan", "self_destruct"]
+const ORDER_TEXT := {"retreat": "Retreat", "board": "Board", "scan": "Scan", "self_destruct": "Self-Destruct"}
+const ORDER_TIPS := {"retreat": "The acting ship heads for the field's edge to leave the battle (key: R)",
+	"board": "Board an enemy ship with the acting ship's marines: then click the target",
+	"scan": "Scan a ship: then click it (key: S)", "self_destruct": "Destroy the acting ship (click twice)"}
+var _order_buttons := {}
+var _orders_row: HBoxContainer # Clear Field's second row
+var _actions_rows: VBoxContainer # Clear Field: the main row and the orders' row
+var _destruct_slot: VBoxContainer # Command Console: under the ship's bars
+var _destruct_armed := false # Self-Destruct clicked once: the next click confirms
 var _end_button: Button
 var _card: PanelContainer
 var _card_title: Label
@@ -1726,7 +1739,11 @@ func _fraction(pool: Dictionary) -> float:
 # ---- The order ring ----
 
 func _menu_reason(item: String) -> String:
-	var ship := _ship(_menu_ship)
+	return _order_reason(item, _ship(_menu_ship))
+
+
+## Why `ship` can't take an order now, or "" (the ring's and the buttons' rules).
+func _order_reason(item: String, ship: Dictionary) -> String:
 	match item:
 		"wait":
 			return "" if bool(state.get("can_wait", true)) else "Not in this wait stage"
@@ -1875,6 +1892,40 @@ func _menu_pick(i: int) -> void:
 		return
 	_close_menu()
 	_act({"action": item})
+
+
+## The order buttons (the ring's orders for the acting ship).
+func _order_list() -> Array:
+	var list := []
+	for item: String in ORDERS:
+		if _order_buttons.has(item):
+			list.append(_order_buttons[item])
+	return list
+
+
+func _order_pressed(item: String) -> void:
+	var reason := _order_reason(item, _ship(int(state.get("ship", -1))))
+	if reason != "":
+		_show_toast(reason)
+		return
+	match item:
+		"scan":
+			_arm_scan()
+		"board":
+			_board_mode = true
+			_show_toast("Click the enemy ship to board")
+		"self_destruct":
+			var b: Button = _order_buttons.self_destruct
+			if not _destruct_armed:
+				_destruct_armed = true # a second click confirms, as on the ring
+				b.text = "Confirm?"
+				_show_toast("Click Self-Destruct again to destroy the ship")
+				return
+			_destruct_armed = false
+			b.text = "Destruct" if _bridge() else String(ORDER_TEXT.self_destruct)
+			_act({"action": "self_destruct"})
+		_:
+			_act({"action": item})
 
 
 # ---- Hover and squares ----
@@ -2418,9 +2469,15 @@ func _build_hud() -> void:
 	actions_pad.add_theme_constant_override("margin_top", 2)
 	actions_pad.add_theme_constant_override("margin_bottom", 6)
 	_bottom.add_child(actions_pad)
+	_actions_rows = VBoxContainer.new()
+	_actions_rows.add_theme_constant_override("separation", 6)
+	actions_pad.add_child(_actions_rows)
 	_actions = HBoxContainer.new()
 	_actions.add_theme_constant_override("separation", 6)
-	actions_pad.add_child(_actions)
+	_actions_rows.add_child(_actions)
+	_orders_row = HBoxContainer.new()
+	_orders_row.add_theme_constant_override("separation", 6)
+	_actions_rows.add_child(_orders_row)
 	# Auto, Wait, Done, End turn (owner 2026-11-24), in every layout.
 	_auto_button = _flat_button("Auto", "A", _toggle_auto)
 	_auto_button.tooltip_text = "The computer fights the rest of this battle for you (key: A)"
@@ -2434,7 +2491,12 @@ func _build_hud() -> void:
 	_actions.add_child(_done_button)
 	_end_button = _flat_button("End turn", "T", func(): _act({"action": "end_turn"}), true)
 	_actions.add_child(_end_button)
-	for b: Button in [_wait_button, _done_button, _end_button, _auto_button]:
+	for item: String in ORDERS:
+		var order := _flat_button(String(ORDER_TEXT[item]), "", _order_pressed.bind(item))
+		order.tooltip_text = String(ORDER_TIPS[item])
+		_orders_row.add_child(order)
+		_order_buttons[item] = order
+	for b: Button in [_wait_button, _done_button, _end_button, _auto_button] + _order_list():
 		b.custom_minimum_size = Vector2(96, 0)
 	# Bridge: the same buttons two by two over the minimap (owner 2026-11-24).
 	_actions_grid = GridContainer.new()
@@ -2864,8 +2926,17 @@ var _options_anim := 0.0 # 0: tucked under the Options tab, 1: out
 ## The flyout slides down out from under the Options tab (as the galaxy's panes fly out).
 func _open_options() -> void:
 	_options_panel.show()
+	# Over everything else in the battle (owner, 2026-12-15: it slid in behind the interface, and
+	# its options could land behind panels); kept there while open (_on_child_added).
+	_options_panel.move_to_front()
 	var tween := create_tween()
 	tween.tween_property(self, "_options_anim", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## A panel added while the Options flyout is open goes under it.
+func _on_child_added(node: Node) -> void:
+	if node != _options_panel and _options_panel != null and _options_panel.visible and node.get_parent() == self:
+		_options_panel.move_to_front.call_deferred()
 
 
 func _close_options() -> void:
@@ -2880,6 +2951,7 @@ func _build_options() -> void:
 	_options_panel = _panel()
 	_options_panel.hide()
 	add_child(_options_panel)
+	child_entered_tree.connect(_on_child_added)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	v.custom_minimum_size = Vector2(260, 0)
@@ -3076,6 +3148,17 @@ func _refresh_hud() -> void:
 	_wait_button.disabled = not my_turn or not bool(state.get("can_wait", true))
 	_done_button.disabled = not my_turn
 	_end_button.disabled = not my_turn
+	var acting := _ship(int(state.get("ship", -1)))
+	for item: String in ORDERS:
+		var b: Button = _order_buttons[item]
+		var reason := "" if my_turn else "Not your turn"
+		if reason == "":
+			reason = _order_reason(item, acting)
+		b.disabled = reason != ""
+		b.tooltip_text = reason if reason != "" else String(ORDER_TIPS[item])
+	if not my_turn and _destruct_armed:
+		_destruct_armed = false
+		(_order_buttons.self_destruct as Button).text = "Destruct" if _bridge() else String(ORDER_TEXT.self_destruct)
 	_auto_button.disabled = false # always reachable (owner 2026-11-22), whoever's turn it is
 	_update_warning()
 	if _auto_pending_on and _my_turn() and not _auto_mine():
@@ -5250,11 +5333,28 @@ var _fleets_pad: MarginContainer
 func _arrange_actions(into: Container) -> void:
 	if _wait_button.get_parent() == into:
 		return
-	for b: Button in [_auto_button, _wait_button, _done_button, _end_button]:
+	var console := into == _console_buttons
+	for b: Button in [_auto_button, _wait_button, _done_button, _end_button] + _order_list():
 		b.get_parent().remove_child(b)
-		into.add_child(b)
+		var home: Container = into
+		if into == _actions and _order_list().has(b):
+			home = _orders_row # Clear Field: the orders' own row
+		elif console and b == _order_buttons.self_destruct:
+			home = _destruct_slot # under the ship's shield and health
+		home.add_child(b)
 		b.size_flags_horizontal = Control.SIZE_FILL if into == _actions else Control.SIZE_EXPAND_FILL
-	_actions.visible = into == _actions
+		# The Console's column holds seven: smaller and closer (owner, 2026-12-15).
+		if console:
+			b.add_theme_font_size_override("font_size", 11)
+			b.custom_minimum_size = Vector2(0, 17)
+		else:
+			b.remove_theme_font_size_override("font_size")
+			b.custom_minimum_size = Vector2(96, 0) if into == _actions else Vector2.ZERO
+	# The Bridge's grid four wide (half the width each); "Self-Destruct" won't fit there.
+	_bridge_grid.columns = 4
+	(_order_buttons.self_destruct as Button).text = "Destruct" if into == _bridge_grid else String(ORDER_TEXT.self_destruct)
+	_destruct_armed = false
+	_actions_rows.visible = into == _actions
 
 
 ## The left column's inner width (the card's contents and the minimap).
@@ -5615,11 +5715,13 @@ func _build_console() -> void:
 	_console_picture.add_child(_console_arcs)
 	_console_bars = _bars_control(Vector2(170, 8))
 	who.add_child(_console_bars)
+	_destruct_slot = VBoxContainer.new()
+	who.add_child(_destruct_slot)
 	row.add_child(VSeparator.new())
 	# The buttons beside the ship and its weapons: every clickable action together (owner
 	# 2026-11-24, CommandConsolMarkup.png).
 	_console_buttons = VBoxContainer.new()
-	_console_buttons.add_theme_constant_override("separation", 6)
+	_console_buttons.add_theme_constant_override("separation", 3)
 	_console_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_console_buttons.custom_minimum_size = Vector2(110, 0)
 	row.add_child(_console_buttons)
