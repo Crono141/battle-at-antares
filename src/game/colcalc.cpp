@@ -50,7 +50,7 @@ namespace COLCALC {
         return colony->producing[0];
     }
 
-    static bool Is_Multibuild_Nonbuilding_Product(int16_t product) {
+    bool Is_Multibuild_Nonbuilding_Product(int16_t product) {
         return COLBLDG::Colony_Production_Is_Ship(product) ||
             product == COLONY_PRODUCTION_FREIGHTERS ||
             product == COLONY_PRODUCTION_SPY ||

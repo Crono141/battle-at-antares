@@ -323,6 +323,7 @@ namespace TECHDATA {
 
 namespace TEST_COLONY {
     int16_t event_colony = -1; // the colony with an event (Colony_Has_Event)
+    int16_t anomaly_colony = -1; // the colony under a space anomaly (Event_Check_Space_Anomaly)
     int send_calls = 0;
 } // namespace TEST_COLONY
 
@@ -346,6 +347,9 @@ namespace COLSUM {
 namespace EVENTS {
     int16_t __cdecl Colony_Has_Event(int16_t colony_idx) {
         return colony_idx == TEST_COLONY::event_colony ? 3 : -1;
+    }
+    int16_t __cdecl Event_Check_Space_Anomaly(int16_t colony_idx) {
+        return colony_idx == TEST_COLONY::anomaly_colony ? 1 : 0;
     }
 } // namespace EVENTS
 
@@ -424,6 +428,13 @@ namespace COLBLDG {
 namespace COLCALC {
     uint8_t __cdecl Colony_Can_Build_Product(s_colony*, int16_t) {
         return 0;
+    }
+    uint8_t multibuild = 0;
+    uint8_t multibuild_nonbuilding_products_only = 0;
+    bool Is_Multibuild_Nonbuilding_Product(int16_t product) { // the game's list
+        return COLBLDG::Colony_Production_Is_Ship(product) || product == COLONY_PRODUCTION_FREIGHTERS ||
+            product == COLONY_PRODUCTION_SPY || product == COLONY_PRODUCTION_FARMER ||
+            product == COLONY_PRODUCTION_WORKER || product == COLONY_PRODUCTION_SCIENTIST;
     }
 } // namespace COLCALC
 

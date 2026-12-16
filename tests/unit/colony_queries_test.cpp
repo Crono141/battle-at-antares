@@ -2,6 +2,7 @@
 
 #include "antares/native.h"
 #include "doctest/doctest.h"
+#include "game/build_queue.h"
 
 #include <optional>
 #include <string>
@@ -18,7 +19,12 @@ namespace TEST_COLONY {
     extern bool answer_sell;
     extern bool captured_people;
     extern std::vector<std::string> build_calls;
+    extern int16_t anomaly_colony;
 } // namespace TEST_COLONY
+
+namespace TEST_MESSAGES {
+    extern int16_t count;
+} // namespace TEST_MESSAGES
 
 namespace TEST_NATIVE {
     extern uint32_t random_seed;
@@ -147,6 +153,76 @@ DOCTEST_TEST_CASE("the colony query reads the colony screen's values (WP3.4)") {
     // sold), then the barracks.
     DOCTEST_CHECK(Has_(c, "\"buildings\":[{\"building\":3,\"name\":\"B3\",\"sellable\":true,"));
     DOCTEST_CHECK(Has_(c, "{\"building\":22,\"name\":\"B22\",\"sellable\":true,\"refund\":150,"));
+}
+
+DOCTEST_TEST_CASE("the build's progress fields follow Apply_Production") {
+    Set_Up_();
+    snprintf(TEXT_FORMAT::format[TEXT_FORMAT::ROW_PROD].template_text,
+        sizeof(TEXT_FORMAT::format[TEXT_FORMAT::ROW_PROD].template_text), "$TURNS$ cycles ($TOTAL_PROD$ of $PRODUCT_COST$)");
+    const auto query = [] { return Run_("{\"verb\":\"query\",\"what\":\"colony\",\"colony\":0}"); };
+    const auto message = [](int16_t slot, MSG_COLONY_SUBTYPE subtype) {
+        MSG_::msgs[slot] = s_MSG{};
+        MSG_::msgs[slot].msg_type = MSG_TYPE_COLONY;
+        MSG_::msgs[slot].u.colony.planet_idx = 0;
+        MSG_::msgs[slot].u.colony.subtype = subtype;
+    };
+
+    // The turns in the CFG's words; 15 industry less 3 upkeep next turn; nothing finished, no multibuild.
+    std::string c = query();
+    DOCTEST_CHECK(Has_(c, "\"turns_text\":\"4 cycles (120 of 500)\",\"halted\":false,\"per_turn\":12,\"carried\":0,"
+                          "\"multibuild\":false,\"next_by_autobuild\":false"));
+
+    // A space anomaly stops production: nothing next turn.
+    TEST_COLONY::anomaly_colony = 0;
+    c = query();
+    DOCTEST_CHECK(Has_(c, "\"halted\":true,\"per_turn\":0,"));
+    TEST_COLONY::anomaly_colony = -1;
+
+    // An item finished this turn: the store came over from it. Spies with no room still spent
+    // theirs; an android with no room kept its cost in store.
+    message(0, MSG_COLONY_SUBTYPE_PRODUCTION_COMPLETED);
+    TEST_MESSAGES::count = 1;
+    DOCTEST_CHECK(Has_(query(), "\"carried\":120,"));
+    message(0, MSG_COLONY_SUBTYPE_NO_ROOM_FOR_SPY);
+    DOCTEST_CHECK(Has_(query(), "\"carried\":120,"));
+    message(0, MSG_COLONY_SUBTYPE_NO_ROOM_FOR_ANDROID);
+    message(1, MSG_COLONY_SUBTYPE_PRODUCTION_COMPLETED);
+    TEST_MESSAGES::count = 2;
+    DOCTEST_CHECK(Has_(query(), "\"carried\":0,"));
+    MSG_::msgs[0].u.colony.planet_idx = 1; // another colony's android
+    DOCTEST_CHECK(Has_(query(), "\"carried\":120,"));
+    TEST_MESSAGES::count = 0;
+
+    // Multibuild: the leftover goes on into the queue's next item.
+    COLCALC::multibuild = 1;
+    s_colony& col = c_colonies_[0];
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":false,")); // nothing queued
+    col.producing[1] = BUILDING_MARINE_BARRACKS;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":true,\"next_by_autobuild\":false"));
+    col.producing[1] = COLONY_PRODUCTION_HOUSING;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":false,"));
+    // Only from and into non-buildings under multibuild_nonbuilding_products_only; a repeating
+    // item goes on into itself.
+    COLCALC::multibuild_nonbuilding_products_only = 1;
+    col.producing[1] = BUILDING_MARINE_BARRACKS;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":false,"));
+    col.producing[0] = COLONY_PRODUCTION_SPY;
+    col.producing[1] = COLONY_PRODUCTION_REPEAT;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":true,"));
+    col.producing[1] = COLONY_PRODUCTION_FREIGHTERS;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":true,"));
+    // With nothing usable next, legacy autobuild picks a building, housing or trade goods: only
+    // without the non-building rule does the leftover go on.
+    col.producing[1] = COLONY_PRODUCTION_NONE;
+    col.auto_building = BUILD_QUEUE::AUTOBUILD_LEGACY;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":false,\"next_by_autobuild\":true"));
+    COLCALC::multibuild_nonbuilding_products_only = 0;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":true,\"next_by_autobuild\":true"));
+    col.producing[1] = COLONY_PRODUCTION_HOUSING;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":true,\"next_by_autobuild\":true"));
+    COLCALC::multibuild = 0;
+    DOCTEST_CHECK(Has_(query(), "\"multibuild\":false,\"next_by_autobuild\":true"));
+    TEXT_FORMAT::format[TEXT_FORMAT::ROW_PROD].template_text[0] = '\0';
 }
 
 DOCTEST_TEST_CASE("every standing building but the capitol is listed and can be sold; a base under a better one is not (1.0.1)") {

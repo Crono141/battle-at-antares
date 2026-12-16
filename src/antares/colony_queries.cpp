@@ -21,6 +21,30 @@
 namespace antares::commands::internal {
 
     namespace {
+        // Whether the colony on `planet` spent its store on an item this turn (COLCALC::Apply_Production),
+        // so what it holds now came over from that item. Each item paid for posts a message: a
+        // PRODUCTION_COMPLETED one, or NO_ROOM_FOR_SPY for spies with no room at home (their cost is
+        // still spent). An android with no room posts NO_ROOM_FOR_ANDROID beside its
+        // PRODUCTION_COMPLETED, and its cost stays in the store, so that pair counts as nothing paid.
+        bool Finished_This_Turn(int16_t planet) {
+            const int16_t first = MSG_::First_Msg_For_Player(MOX::PLAYER_NUM);
+            const int16_t count = MSG_::N_Msgs_For_Player(MOX::PLAYER_NUM);
+            int paid = 0;
+            for (int16_t i = 0; first >= 0 && i < count && first + i < MAX_MESSAGES; ++i) {
+                const s_MSG& msg = MSG_::msgs[first + i];
+                if (msg.msg_type != MSG_TYPE_COLONY || msg.u.colony.planet_idx != planet) {
+                    continue;
+                }
+                if (msg.u.colony.subtype == MSG_COLONY_SUBTYPE_PRODUCTION_COMPLETED ||
+                    msg.u.colony.subtype == MSG_COLONY_SUBTYPE_NO_ROOM_FOR_SPY) {
+                    ++paid;
+                } else if (msg.u.colony.subtype == MSG_COLONY_SUBTYPE_NO_ROOM_FOR_ANDROID) {
+                    --paid;
+                }
+            }
+            return paid > 0;
+        }
+
 
         // COLONY2.LBX: the production icons (COLONY::Prod_Anims: type + variant * 4, variant 1 for
         // tens) and the import icons (COLONY::Import_Anims: type + tens * 4 + 8).
@@ -501,6 +525,48 @@ namespace antares::commands::internal {
                 build.Int("turns", turns < 0 ? 10000 : turns);
                 build.Int("buy_cost", colony.bought_outright != 0 ? 0 : COLCALC::Colony_Cost_To_Buy_Producing_Product(mutable_colony));
                 build.Int("treasury", MOX::player[colony.owner].bc); // BUY is greyed out beyond it (owner, 2026-11-14)
+                // The turn count in the colony screen's words: the CFG's `interface format prod`, with
+                // Draw_Turn_Count's arguments, so a mod's wording carries over.
+                const int32_t screen_turns = colony.bought_outright != 0 ? 1 : (turns < 0 ? 10000 : turns);
+                const STRBUILD::s_named_argument turn_arguments[] = {
+                    STRBUILD::Named_Argument("TURNS", screen_turns),
+                    STRBUILD::Named_Argument("STORED_PROD", colony.production_spent),
+                    STRBUILD::Named_Argument("BOUGHT_PROD", colony.bought_outright),
+                    STRBUILD::Named_Argument("TOTAL_PROD", (int32_t)colony.production_spent + colony.bought_outright),
+                    STRBUILD::Named_Argument("PRODUCT_COST", cost),
+                };
+                char turns_text[512];
+                STRBUILD::Named_Snprintf(turns_text, sizeof(turns_text), TEXT_FORMAT::format[TEXT_FORMAT::ROW_PROD].template_text,
+                    turn_arguments, sizeof(turn_arguments) / sizeof(turn_arguments[0]));
+                build.Str("turns_text", Utf8(turns_text, sizeof(turns_text)));
+                // Under a space anomaly Apply_Production skips the colony: nothing is added or finished.
+                const bool halted = EVENTS::Event_Check_Space_Anomaly(c) != 0;
+                build.Bool("halted", halted);
+                // What the turn adds (Apply_Production's net industry), and the production carried
+                // over from an item finished this turn: on the new item's first turn all it has.
+                build.Int("per_turn", halted ? 0 : std::max(0, (int32_t)colony.production[ECON_INDUSTRY] - (int32_t)(uint8_t)colony.maintenance[ECON_INDUSTRY]));
+                build.Int("carried", Finished_This_Turn(colony.planet) ? colony.production_spent : 0);
+                // Under the multibuild rule Apply_Production pours a finished item's leftover into the
+                // next item the same turn; with multibuild_nonbuilding_products_only, only from and
+                // into ships, freighters, spies and colonists. The next item is the same one again
+                // when it repeats (a new ship of the design), else the queue's next. With nothing
+                // usable next, legacy autobuild picks it (Prepare_Production_Item): always a building,
+                // housing or trade goods (AIBUILD::Assign_Colony_New_Building), and only a building
+                // takes the leftover.
+                int16_t next = colony.producing[1];
+                if (next == COLONY_PRODUCTION_REPEAT) {
+                    next = building;
+                }
+                const bool picked = BUILD_QUEUE::Is_Legacy_Autobuild(colony.auto_building) &&
+                    (next == COLONY_PRODUCTION_NONE || next == 0 || next == COLONY_PRODUCTION_HOUSING ||
+                        next == COLONY_PRODUCTION_TRADE_GOODS);
+                const bool takes = picked || (next != COLONY_PRODUCTION_NONE && next != 0 &&
+                    next != COLONY_PRODUCTION_HOUSING && next != COLONY_PRODUCTION_TRADE_GOODS &&
+                    next != COLONY_PRODUCTION_AI_TRADE_GOODS);
+                const bool flows = COLCALC::multibuild_nonbuilding_products_only == 0 ||
+                    (!picked && COLCALC::Is_Multibuild_Nonbuilding_Product(building) && COLCALC::Is_Multibuild_Nonbuilding_Product(next));
+                build.Bool("multibuild", COLCALC::multibuild != 0 && takes && flows);
+                build.Bool("next_by_autobuild", picked);
             }
             s_out queue = build.Add_List("queue");
             for (int slot = 0; slot < 7; ++slot) {

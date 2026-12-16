@@ -8,7 +8,10 @@ extends RefCounted
 ##   name        what the selector shows
 ##   theme       a Theme for every native view, with these type variations:
 ##                 Pane, Row, RowOpen, Slot, Pocket, BottomPocket, Portrait (PanelContainer),
-##                 SlotButton, SideTab, Toggle, ListItem (Button), Heading, Name, Dim, Section (Label);
+##                 SlotButton, SideTab, Toggle, ListItem (Button), Heading, Name, Dim, Section (Label),
+##                 BuildBar (ProgressBar: the colony build bar, its colours "next_color" for next
+##                 turn's share and "carried_color" for what came over from the last item; without
+##                 them they are made from its fill; its constant "height", 10 without it);
 ##                 an armed (pressed) Button's lettering is its font_pressed_color, and the
 ##                 Button constant "glow" / colour "glow_color" its glow
 ##   frame       a StyleBox drawn round the whole view, over it (or null)
@@ -60,6 +63,7 @@ static func plain() -> Dictionary:
 		t.set_type_variation(v, "Button")
 	for v in ["Heading", "Name", "Dim", "Section"]:
 		t.set_type_variation(v, "Label")
+	t.set_type_variation("BuildBar", "ProgressBar")
 	t.set_font_size("font_size", "Heading", 28)
 	t.set_color("font_color", "Heading", Color8(240, 214, 150))
 	t.set_color("font_color", "Name", Color8(240, 214, 150))

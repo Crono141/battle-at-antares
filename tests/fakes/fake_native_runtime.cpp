@@ -139,13 +139,6 @@ namespace COLCALC {
     void __cdecl Compute_Player_Maintenance(s_player*, STRBUILD::s_builder*) {}
 } // namespace COLCALC
 
-namespace STRBUILD {
-    s_builder Init(char* buffer, uint32_t buffer_size) {
-        buffer[0] = '\0';
-        return {buffer, buffer, buffer + buffer_size};
-    }
-} // namespace STRBUILD
-
 namespace SAVEGAME {
     std::string Consume_Loaded_Config_Message() {
         return {};

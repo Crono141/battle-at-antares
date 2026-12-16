@@ -77,6 +77,24 @@ func build(dir: String) -> Dictionary:
 	t.set_stylebox("grabber_area", "HSlider", filled)
 	t.set_stylebox("grabber_area_highlight", "HSlider", filled)
 
+	# The colony build bar (a ProgressBar variation): a dark track edged in steel for the whole cost,
+	# the stored production amber, next turn's share pale amber, what came over from the last item
+	# light blue; 10 pixels high.
+	t.set_type_variation("BuildBar", "ProgressBar")
+	var bar_track := StyleBoxFlat.new()
+	bar_track.bg_color = Color(0.1, 0.11, 0.13, 0.8)
+	bar_track.border_color = Color(0.62, 0.64, 0.68, 0.9)
+	bar_track.set_border_width_all(1)
+	bar_track.set_corner_radius_all(5)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = Color(0.95, 0.7, 0.28)
+	bar_fill.set_corner_radius_all(5)
+	t.set_stylebox("background", "BuildBar", bar_track)
+	t.set_stylebox("fill", "BuildBar", bar_fill)
+	t.set_color("next_color", "BuildBar", Color(0.53, 0.41, 0.21))
+	t.set_color("carried_color", "BuildBar", Color(0.6, 0.78, 1.0))
+	t.set_constant("height", "BuildBar", 10)
+
 	# Names in lists (the build pane's items): plain text that lights up under the pointer.
 	t.set_type_variation("ListItem", "Button")
 	for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
