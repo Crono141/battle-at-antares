@@ -7131,6 +7131,17 @@ func _smoke_native() -> void:
 					print("smoke: galaxy-art %s: star %d, %d planets, %d rendered" % [tag, star_id, galaxy.system.get("planets", []).size(), bodies])
 					if shots != "":
 						await host.shot(shots + "/galaxy-art-system%d-%s.png" % [star_id, tag])
+					# The planet mark shows on hover only (owner, 2026-12-15): hover the first globe.
+					for pl: Dictionary in galaxy.system.get("planets", []):
+						if int(pl.sprite) >= 0:
+							galaxy.hovered_planet = int(pl.planet)
+							galaxy.get_node("Orbits").queue_redraw()
+							galaxy.get_node("OrbitsBack").queue_redraw()
+							await get_tree().create_timer(0.3).timeout
+							if shots != "":
+								await host.shot(shots + "/galaxy-art-system%d-%s-hover.png" % [star_id, tag])
+							galaxy.hovered_planet = -1
+							break
 					galaxy.hide_system()
 					await get_tree().create_timer(0.5).timeout
 			print("smoke: galaxy-art: black hole %d, systems %s" % [hole, picks])

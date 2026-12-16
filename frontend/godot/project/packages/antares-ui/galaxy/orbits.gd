@@ -60,18 +60,22 @@ func draw_layer(canvas: CanvasItem, back: bool) -> void:
 		var center := at + Vector2.ONE * float(planet.dimension) * 0.5 * k
 		if (center.y < star.y) != back:
 			continue
-		# The planet's marks (owner, 2026-12-15): glowing ellipses round its base, flattened as the
-		# orbits are, drawn first so the planet hides their far half. Colonies in their owner's
-		# colour (outposts thinner); the hovered planet white, the selected one red, a size larger.
+		# The planet's mark (owner, 2026-12-15): a glowing ellipse round its base, flattened as the
+		# orbits are, drawn first so the planet hides its far half. Only on the planet hovered (on
+		# the map or in the system pane's list) or selected; in its owner's colour when it is a
+		# colony (outposts thinner), white otherwise; the selected one stronger.
 		var radius := float(planet.dimension) * 0.5 * k
 		var base := center + Vector2(0.0, radius * 0.75)
 		var colony: Dictionary = planet.get("colony", {})
-		if not colony.is_empty():
-			_glow_ellipse(canvas, base, radius * 1.4, galaxy.player_color(int(colony.color)), (0.8 if colony.outpost else 1.3) * k, k)
-		if int(planet.planet) == galaxy.hovered_planet and int(planet.planet) != galaxy.selected_planet:
-			_glow_ellipse(canvas, base, radius * 1.75, Color(1, 1, 1, 0.6), 0.9 * k, k)
-		if int(planet.planet) == galaxy.selected_planet:
-			_glow_ellipse(canvas, base, radius * 1.75, Color(1, 0.4, 0.4, 0.95), 1.2 * k, k)
+		var selected: bool = int(planet.planet) == galaxy.selected_planet
+		if selected or int(planet.planet) == galaxy.hovered_planet:
+			var color: Color = Color(1, 1, 1, 0.9) if colony.is_empty() else galaxy.player_color(int(colony.color))
+			var width := (1.6 if selected else 1.1) * k
+			if not colony.is_empty() and colony.outpost:
+				width *= 0.7
+			if not selected:
+				color.a *= 0.75
+			_glow_ellipse(canvas, base, radius * (1.55 if selected else 1.45), color, width, k)
 		if not _bodies.has(int(planet.planet)): # a rendered globe is a child node
 			var sprite: Dictionary = galaxy.art.sprite("BUFFER0.LBX", int(planet.sprite))
 			var frames: int = 1 if sprite.is_empty() else sprite.frames.size()
