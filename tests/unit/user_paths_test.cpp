@@ -144,6 +144,29 @@ DOCTEST_TEST_SUITE("user paths") {
         DOCTEST_CHECK(user_paths::Get_Game_Asset_Directories().empty());
     }
 
+    // Antares: the setup wizard copies a translated copy's LANGUAGE.INI into game/.
+    DOCTEST_TEST_CASE("portable: LANGUAGE.INI is read from game/ when the game's folder has none") {
+        s_user_environment environment;
+        DOCTEST_REQUIRE_FALSE(user_paths::Init((environment.Path("install") + "/").c_str(), false));
+        struct s_working_folder {
+            fs::path previous = fs::current_path();
+            ~s_working_folder() {
+                std::error_code error;
+                fs::current_path(previous, error);
+            }
+        } working_folder;
+        fs::current_path(environment.root / "install");
+        DOCTEST_CHECK(Redirect_("language.ini").empty());
+        environment.Write_File("install/game/LANGUAGE.INI", "2");
+        Clear_Directory_Indexes();
+        DOCTEST_CHECK(strcasecmp(Redirect_("language.ini").c_str(), "game/LANGUAGE.INI") == 0);
+        DOCTEST_CHECK(Redirect_("language.ini", true).empty()); // the game's options write beside the game
+        DOCTEST_CHECK(Redirect_("HOF.M2").empty());
+        environment.Write_File("install/language.ini", "1");
+        Clear_Directory_Indexes();
+        DOCTEST_CHECK(Redirect_("language.ini").empty());
+    }
+
 #if !defined(_WIN32)
     DOCTEST_TEST_CASE("XDG mode uses home defaults and private directories") {
         s_user_environment environment;

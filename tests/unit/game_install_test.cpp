@@ -5,6 +5,8 @@
 #include "doctest/doctest.h"
 #include "miniz.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -41,6 +43,31 @@ namespace {
             Write(relative + "/ORION95.EXE", "exe");
         }
     };
+
+    std::string Read_(const fs::path& path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+
+    // The names in `folder`, as they are on disk.
+    std::vector<std::string> Names_(const fs::path& folder) {
+        std::vector<std::string> names;
+        for (const auto& entry : fs::directory_iterator(folder)) names.push_back(entry.path().filename().string());
+        std::sort(names.begin(), names.end());
+        return names;
+    }
+
+    bool Has_(const std::vector<std::string>& names, const std::string& name) {
+        return std::find(names.begin(), names.end(), name) != names.end();
+    }
+
+    // How many of `names` are `upper` in any case (more than one only on a disk that keeps case apart).
+    size_t Count_Any_Case_(const std::vector<std::string>& names, const std::string& upper) {
+        return static_cast<size_t>(std::count_if(names.begin(), names.end(), [&](std::string name) {
+            for (char& character : name) character = static_cast<char>(std::toupper(static_cast<unsigned char>(character)));
+            return name == upper;
+        }));
+    }
 
     const gi::s_candidate* Find_(const std::vector<gi::s_candidate>& found, const std::string& path) {
         for (const auto& candidate : found) {
@@ -124,7 +151,7 @@ DOCTEST_TEST_SUITE("setup wizard (WP5.11)") {
         DOCTEST_CHECK_FALSE(gi::Check_Folder(tree.Path("nowhere")).exists);
     }
 
-    DOCTEST_TEST_CASE("the copy: every LBX, no half files, same-size files kept, cancel") {
+    DOCTEST_TEST_CASE("the copy: every LBX, no half files, identical files kept, cancel") {
         s_tree tree;
         tree.Game("moo2");
         tree.Write("target/fonts.lbx", "old"); // another case and size: replaced
@@ -150,6 +177,76 @@ DOCTEST_TEST_SUITE("setup wizard (WP5.11)") {
 
         gi::s_copy_progress same; // the folder itself: nothing to do
         DOCTEST_CHECK(gi::Copy_Files(check, tree.Path("moo2"), &same));
+    }
+
+    DOCTEST_TEST_CASE("importing another copy: its content wins, the earlier copy's own files go, nothing else") {
+        s_tree tree;
+        tree.Game("english");
+        tree.Game("french");
+        tree.Write("french/DIPLOMAT.LBX", "y");     // the size of English's, other content
+        tree.Write("french/diplomsf.lbx", "french"); // French only, in another case
+        tree.Write("french/language.ini", "2");
+        const gi::s_folder_check french = gi::Check_Folder(tree.Path("french"));
+        const gi::s_folder_check english = gi::Check_Folder(tree.Path("english"));
+        gi::s_copy_progress first;
+        DOCTEST_REQUIRE(gi::Copy_Files(french, tree.Path("game"), &first));
+        DOCTEST_CHECK(Read_(tree.root / "game/DIPLOMAT.LBX") == "y");
+        tree.Write("game/SAVE1.GAM", "a save");
+        tree.Write("game/README.TXT", "notes");
+        tree.Write("game/hd/FONTS.LBX", "a pack");
+
+        // Stopped before anything is copied: the earlier copy's files are all kept.
+        gi::s_copy_progress stopped;
+        stopped.cancel = true;
+        DOCTEST_CHECK_FALSE(gi::Copy_Files(english, tree.Path("game"), &stopped));
+        DOCTEST_CHECK(Read_(tree.root / "game/language.ini") == "2");
+        DOCTEST_CHECK(fs::exists(tree.root / "game/diplomsf.lbx"));
+
+        gi::s_copy_progress second;
+        DOCTEST_REQUIRE_MESSAGE(gi::Copy_Files(english, tree.Path("game"), &second), second.error);
+        DOCTEST_CHECK(second.bytes_done == english.bytes);
+        DOCTEST_CHECK(Read_(tree.root / "game/DIPLOMAT.LBX") == "x");
+        const std::vector<std::string> names = Names_(tree.root / "game");
+        DOCTEST_CHECK_FALSE(Has_(names, "language.ini"));
+        DOCTEST_CHECK_FALSE(Has_(names, "diplomsf.lbx"));
+        for (const char* kept : {"SAVE1.GAM", "README.TXT", "hd"}) DOCTEST_CHECK_MESSAGE(Has_(names, kept), kept);
+        DOCTEST_CHECK(Read_(tree.root / "game/hd/FONTS.LBX") == "a pack");
+        DOCTEST_CHECK(names.size() == english.to_copy.size() + 3);
+        for (const std::string& name : english.to_copy) DOCTEST_CHECK_MESSAGE(Read_(tree.root / "game" / name) == Read_(tree.root / "english" / name), name);
+
+        // A copy stopped part-way, then carried on from the same folder: the files there are kept,
+        // the missing and the damaged ones written.
+        fs::remove(tree.root / "game/FONTS.LBX");
+        tree.Write("game/PATCH13.LBX", "z");
+        gi::s_copy_progress resumed;
+        DOCTEST_REQUIRE_MESSAGE(gi::Copy_Files(english, tree.Path("game"), &resumed), resumed.error);
+        DOCTEST_CHECK(resumed.bytes_done == english.bytes);
+        DOCTEST_CHECK(Read_(tree.root / "game/FONTS.LBX") == "x");
+        DOCTEST_CHECK(Read_(tree.root / "game/PATCH13.LBX") == "x");
+        DOCTEST_CHECK(Names_(tree.root / "game") == names);
+
+        // French again over English: its LANGUAGE.INI and own files are back.
+        gi::s_copy_progress third;
+        DOCTEST_REQUIRE_MESSAGE(gi::Copy_Files(french, tree.Path("game"), &third), third.error);
+        DOCTEST_CHECK(Read_(tree.root / "game/language.ini") == "2");
+        DOCTEST_CHECK(Read_(tree.root / "game/DIPLOMAT.LBX") == "y");
+        DOCTEST_CHECK(Read_(tree.root / "game/diplomsf.lbx") == "french");
+        DOCTEST_CHECK(Names_(tree.root / "game").size() == french.to_copy.size() + 3);
+    }
+
+    DOCTEST_TEST_CASE("a translated copy's LANGUAGE.INI is copied with the LBX files, in its own case") {
+        s_tree tree;
+        tree.Game("french");
+        tree.Write("french/language.ini", "2");
+        const gi::s_folder_check french = gi::Check_Folder(tree.Path("french"));
+        DOCTEST_CHECK(french.ok());
+        DOCTEST_CHECK(std::count(french.to_copy.begin(), french.to_copy.end(), "language.ini") == 1);
+        DOCTEST_CHECK(french.to_copy.size() == 355);
+        DOCTEST_CHECK(french.bytes == 353 + 6 + 1);
+        gi::s_copy_progress progress;
+        DOCTEST_REQUIRE(gi::Copy_Files(french, tree.Path("target"), &progress));
+        std::ifstream language(tree.root / "target/language.ini", std::ios::binary);
+        DOCTEST_CHECK(std::string(std::istreambuf_iterator<char>(language), std::istreambuf_iterator<char>()) == "2");
     }
 
     DOCTEST_TEST_CASE("saves: found beside the game and in cloud_saves; taken slots kept or replaced") {
@@ -227,6 +324,8 @@ DOCTEST_TEST_SUITE("setup wizard (WP5.11)") {
             const std::string entry = "data/noarch/data/" + name, text = "lbx:" + name;
             DOCTEST_REQUIRE(mz_zip_writer_add_mem(&archive, entry.c_str(), text.data(), text.size(), MZ_BEST_SPEED));
         }
+        const std::string language = "3";
+        DOCTEST_REQUIRE(mz_zip_writer_add_mem(&archive, "data/noarch/data/LANGUAGE.INI", language.data(), language.size(), MZ_BEST_SPEED));
         const std::string other = "manual";
         DOCTEST_REQUIRE(mz_zip_writer_add_mem(&archive, "data/noarch/docs/MANUAL.PDF", other.data(), other.size(), MZ_BEST_SPEED));
         DOCTEST_REQUIRE(mz_zip_writer_add_mem(&archive, "scripts/config.lua", other.data(), other.size(), MZ_BEST_SPEED));
@@ -255,17 +354,34 @@ DOCTEST_TEST_SUITE("setup wizard (WP5.11)") {
         DOCTEST_CHECK(check.archive_offset == script.size());
         DOCTEST_CHECK(check.patched);
         DOCTEST_CHECK(check.found == 353);
-        DOCTEST_CHECK(check.to_copy.size() == 353); // the LBX files only: no manual, no scripts
+        DOCTEST_CHECK(check.to_copy.size() == 354); // the LBX files and LANGUAGE.INI: no manual, no scripts
 
+        // An earlier, different copy in game/: a same-size FONTS.LBX, a file only it had, its
+        // language.ini in another case; and a save, which isn't the setup's.
+        tree.Write("game/FONTS.LBX", "LBX:fonts.lbx");
+        tree.Write("game/DIPLOMSF.LBX", "french");
+        tree.Write("game/language.ini", "2");
+        tree.Write("game/SAVE1.GAM", "a save");
         gi::s_copy_progress stopped;
         stopped.cancel = true;
         DOCTEST_CHECK_FALSE(gi::Extract_Installer(check, tree.Path("game"), &stopped));
+        DOCTEST_CHECK(fs::exists(tree.root / "game/DIPLOMSF.LBX")); // nothing removed when stopped
         gi::s_copy_progress progress;
         DOCTEST_REQUIRE_MESSAGE(gi::Extract_Installer(check, tree.Path("game"), &progress), progress.error);
         DOCTEST_CHECK(progress.bytes_done == check.bytes);
+        const std::vector<std::string> names = Names_(tree.root / "game");
+        DOCTEST_CHECK_FALSE(Has_(names, "DIPLOMSF.LBX"));
+        DOCTEST_CHECK(Count_Any_Case_(names, "LANGUAGE.INI") == 1);
+        DOCTEST_CHECK(Read_(tree.root / "game/SAVE1.GAM") == "a save");
+        DOCTEST_CHECK(names.size() == check.to_copy.size() + 1);
+        gi::s_copy_progress again; // the same installer again: still whole
+        DOCTEST_REQUIRE_MESSAGE(gi::Extract_Installer(check, tree.Path("game"), &again), again.error);
+        DOCTEST_CHECK(Names_(tree.root / "game") == names);
         DOCTEST_CHECK(gi::Check_Folder(tree.Path("game")).ok());
         std::ifstream fonts(tree.root / "game/FONTS.LBX", std::ios::binary);
         DOCTEST_CHECK(std::string(std::istreambuf_iterator<char>(fonts), std::istreambuf_iterator<char>()) == "lbx:FONTS.LBX");
+        std::ifstream language_file(tree.root / "game/LANGUAGE.INI", std::ios::binary);
+        DOCTEST_CHECK(std::string(std::istreambuf_iterator<char>(language_file), std::istreambuf_iterator<char>()) == "3");
         size_t parts = 0;
         for (const auto& entry : fs::directory_iterator(tree.root / "game")) parts += entry.path().extension() == ".part";
         DOCTEST_CHECK(parts == 0);
@@ -298,6 +414,7 @@ DOCTEST_TEST_SUITE("setup wizard (WP5.11)") {
         add(".", "");
         add("./postinstall", "#!/bin/sh\n");
         for (const std::string& name : antares::game_files::Required_Files()) add("./payload/Contents/Resources/game/" + name, "lbx:" + name);
+        add("./payload/Contents/Resources/game/language.ini", "1");
         add("./payload/Contents/Resources/game/DOSBOX.CONF", "not an lbx");
         add("TRAILER!!!", "");
         // gzip: a 10-byte header, raw deflate, CRC-32 and size.
@@ -339,13 +456,25 @@ DOCTEST_TEST_SUITE("setup wizard (WP5.11)") {
         DOCTEST_CHECK(check.installer == gi::INSTALLER_MAC);
         DOCTEST_CHECK(check.found == 353);
         DOCTEST_CHECK(check.patched);
-        DOCTEST_CHECK(check.to_copy.size() == 353);
+        DOCTEST_CHECK(check.to_copy.size() == 354); // with language.ini
+        // An earlier, different copy in game/, as in the Linux installer's test.
+        tree.Write("game/FONTS.LBX", "LBX:fonts.lbx");
+        tree.Write("game/DIPLOMSF.LBX", "french");
+        tree.Write("game/LANGUAGE.INI", "2");
+        tree.Write("game/README.TXT", "notes");
         gi::s_copy_progress progress;
         DOCTEST_REQUIRE_MESSAGE(gi::Extract_Installer(check, tree.Path("game"), &progress), progress.error);
         DOCTEST_CHECK(gi::Check_Folder(tree.Path("game")).ok());
         std::ifstream fonts(tree.root / "game/FONTS.LBX", std::ios::binary);
         DOCTEST_CHECK(std::string(std::istreambuf_iterator<char>(fonts), std::istreambuf_iterator<char>()) == "lbx:FONTS.LBX");
+        std::ifstream language(tree.root / "game/language.ini", std::ios::binary);
+        DOCTEST_CHECK(std::string(std::istreambuf_iterator<char>(language), std::istreambuf_iterator<char>()) == "1");
         DOCTEST_CHECK_FALSE(fs::exists(tree.root / "game/DOSBOX.CONF"));
+        const std::vector<std::string> names = Names_(tree.root / "game");
+        DOCTEST_CHECK_FALSE(Has_(names, "DIPLOMSF.LBX"));
+        DOCTEST_CHECK(Count_Any_Case_(names, "LANGUAGE.INI") == 1);
+        DOCTEST_CHECK(Has_(names, "README.TXT"));
+        DOCTEST_CHECK(names.size() == check.to_copy.size() + 1);
 
         // A damaged payload: a clear failure, no half file left.
         std::string broken = xar;

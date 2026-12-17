@@ -175,7 +175,7 @@ namespace user_paths {
     }
 
     bool Redirect_Legacy_Path(const char* path, bool writing, char* output_path, size_t output_path_size) {
-        if ((!state.enabled && state.session_directory.empty()) || path == nullptr || path[0] == '\0' || output_path == nullptr ||
+        if (path == nullptr || path[0] == '\0' || output_path == nullptr ||
             output_path_size == 0 || Has_Directory_Component_(path)) {
             return false;
         }
@@ -188,7 +188,13 @@ namespace user_paths {
         if (!state.session_directory.empty() && file->kind != LEGACY_FILE_INSTALL) {
             redirected = state.session_directory + path;
         } else if (!state.enabled) {
-            return false;
+            // Antares: portable, the setup wizard copies the original LANGUAGE.INI into game/ with
+            // the LBX files. One in the working folder (the game's folder, where the game's options
+            // write it) comes first.
+            if (file->kind != LEGACY_FILE_USER_WITH_INSTALL_FALLBACK || writing || Find_Existing_File_("", path, &redirected) ||
+                !Find_Existing_File_(antares::user_folder::GAME_FILES_FOLDER, path, &redirected)) {
+                return false;
+            }
         } else if (file->kind == LEGACY_FILE_INSTALL) {
             if (writing || !Find_Install_File_(path, &redirected)) {
                 return false;
