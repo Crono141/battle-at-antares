@@ -2881,9 +2881,10 @@ func _draw_joint(at: Vector2, through_vertical: bool, stem: Vector2) -> void:
 	var m: PackedInt32Array = frame_style.get("margins")
 	var c: float = tee.bar_center
 	# The bar's cross-section: the frame's left side, across its width, along a stretch of it.
-	var src := Rect2(0.0, float(m[1]), 2.0 * c / scale, float(tex.get_height() - m[1] - m[3]))
 	var sleeve := Vector2(2.0 * c * 1.4, 2.0 * c * 1.5) # across the bar, along it
 	var collar := Vector2(2.0 * c * 1.22, c * 0.7)
+	var stretch := minf(sleeve.y / scale, float(tex.get_height() - m[1] - m[3])) # as long as drawn: nothing squeezed
+	var src := Rect2(0.0, float(m[1]), 2.0 * c / scale, stretch)
 	# The collar on the arriving bar, just off the sleeve; then the sleeve over the crossing.
 	var stem_turn := 0.0 if absf(stem.y) > 0.5 else PI / 2.0
 	_frame_overlay.draw_set_transform(at + stem * (sleeve.x * 0.5 + collar.y * 0.5), stem_turn)
