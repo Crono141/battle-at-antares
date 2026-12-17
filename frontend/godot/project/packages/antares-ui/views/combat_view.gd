@@ -365,8 +365,8 @@ func on_request(id: int, request: Dictionary) -> void:
 	if acting != _last_acting:
 		_last_acting = acting
 		var ship := _ship(acting)
-		if not ship.is_empty() and not _on_screen(_center(ship)):
-			_cam_goal = _center(ship)
+		if not ship.is_empty() and _camera_follow and not _on_screen(_center(ship)):
+			_cam_goal = _center(ship) # not with the camera follow off (owner, 2026-12-17: it still jumped to a new ship)
 	_refresh_hud()
 	_marks.queue_redraw()
 	_under.queue_redraw()
@@ -1966,7 +1966,7 @@ func _order_pressed(item: String) -> void:
 				_show_toast("Click Self-Destruct again to destroy the ship")
 				return
 			_destruct_armed = false
-			b.text = "Destruct" if _bridge() else String(ORDER_TEXT.self_destruct)
+			b.text = String(ORDER_TEXT.self_destruct)
 			_act({"action": "self_destruct"})
 		_:
 			_act({"action": item})
@@ -2542,13 +2542,6 @@ func _build_hud() -> void:
 		_order_buttons[item] = order
 	for b: Button in [_wait_button, _done_button, _end_button, _auto_button] + _order_list():
 		b.custom_minimum_size = Vector2(96, 0)
-	# Bridge: the same buttons two by two over the minimap (owner 2026-11-24).
-	_actions_grid = GridContainer.new()
-	_actions_grid.columns = 2
-	_actions_grid.add_theme_constant_override("h_separation", 6)
-	_actions_grid.add_theme_constant_override("v_separation", 6)
-	_actions_grid.hide()
-	actions_pad.add_child(_actions_grid)
 
 	# The weapons pocket on the bottom edge; its weapons scroll when they don't fit (_layout).
 	_strip = _panel(&"BottomPocket")
@@ -2970,17 +2963,26 @@ var _options_anim := 0.0 # 0: tucked under the Options tab, 1: out
 ## The flyout slides down out from under the Options tab (as the galaxy's panes fly out).
 func _open_options() -> void:
 	_options_panel.show()
-	# Over everything else in the battle (owner, 2026-12-15: it slid in behind the interface, and
-	# its options could land behind panels); kept there while open (_on_child_added).
-	_options_panel.move_to_front()
+	_raise_options()
 	var tween := create_tween()
 	tween.tween_property(self, "_options_anim", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## Three layers while the flyout is open (owner, 2026-12-17), top to bottom: the Options tab with
+## the initiative bar it hangs from and the frame's joints, then the flyout, then every other panel
+## (owner, 2026-12-15: it slid in behind the interface and its options landed behind panels; but on
+## top of everything it covered its own tab).
+func _raise_options() -> void:
+	_options_panel.move_to_front()
+	for c: Control in [_options_tab, _timeline, _frame_overlay]:
+		if c != null:
+			c.move_to_front()
 
 
 ## A panel added while the Options flyout is open goes under it.
 func _on_child_added(node: Node) -> void:
 	if node != _options_panel and _options_panel != null and _options_panel.visible and node.get_parent() == self:
-		_options_panel.move_to_front.call_deferred()
+		_raise_options.call_deferred()
 
 
 func _close_options() -> void:
@@ -3202,7 +3204,7 @@ func _refresh_hud() -> void:
 		b.tooltip_text = reason if reason != "" else String(ORDER_TIPS[item])
 	if not my_turn and _destruct_armed:
 		_destruct_armed = false
-		(_order_buttons.self_destruct as Button).text = "Destruct" if _bridge() else String(ORDER_TEXT.self_destruct)
+		(_order_buttons.self_destruct as Button).text = String(ORDER_TEXT.self_destruct)
 	_auto_button.disabled = false # always reachable (owner 2026-11-22), whoever's turn it is
 	_update_warning()
 	if _auto_pending_on and _my_turn() and not _auto_mine():
@@ -5270,7 +5272,7 @@ func _apply_battle_layout() -> void:
 	_bottom.visible = not console and not bridge
 	if not console:
 		_log_panel.hide()
-	_arrange_actions(_bridge_grid if bridge else (_console_buttons if console else _actions))
+	_arrange_actions(_battle_layout)
 	var card_home: Control = _console_hover if console else _card
 	if _card_box.get_parent() != card_home:
 		_card_box.get_parent().remove_child(_card_box)
@@ -5323,6 +5325,8 @@ func _build_bridge() -> void:
 	_bridge_picture.add_child(_bridge_arcs)
 	_bridge_bars = _bars_control(Vector2(BRIDGE_WIDTH, 10))
 	v.add_child(_bridge_bars)
+	_bridge_destruct_slot = VBoxContainer.new() # Self-Destruct, big, under the ship's health (owner 2026-12-17)
+	v.add_child(_bridge_destruct_slot)
 	_bridge_values = _label("", 12)
 	v.add_child(_bridge_values)
 	var weapons_head := _label("WEAPONS")
@@ -5349,12 +5353,10 @@ func _build_bridge() -> void:
 	var map_col := VBoxContainer.new()
 	map_col.add_theme_constant_override("separation", 8)
 	_minimap_pad.add_child(map_col)
-	# The buttons two by two over the map, in the same pocket (owner 2026-11-24: docked, not floating).
-	_bridge_grid = GridContainer.new()
-	_bridge_grid.columns = 2
-	_bridge_grid.add_theme_constant_override("h_separation", 6)
-	_bridge_grid.add_theme_constant_override("v_separation", 6)
-	map_col.add_child(_bridge_grid)
+	# The buttons in two rows over the map, in the same pocket (owner 2026-11-24: docked, not floating).
+	_bridge_rows = VBoxContainer.new()
+	_bridge_rows.add_theme_constant_override("separation", 6)
+	map_col.add_child(_bridge_rows)
 	_minimap_draw = Control.new()
 	_minimap_draw.custom_minimum_size = Vector2(BRIDGE_WIDTH, 170)
 	_minimap_draw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -5366,39 +5368,115 @@ func _build_bridge() -> void:
 
 const BRIDGE_WIDTH := 290.0
 var _bridge_box: VBoxContainer
-var _actions_grid: GridContainer
-var _bridge_grid: GridContainer
+var _bridge_rows: VBoxContainer
+var _bridge_destruct_slot: VBoxContainer # Bridge: under the ship's bars
 var _bridge_pad: MarginContainer
 var _minimap_pad: MarginContainer
 var _fleets_pad: MarginContainer
 
 
 ## The action buttons in a row (Clear Field), two by two (Bridge) or a column (Command Console).
-func _arrange_actions(into: Container) -> void:
-	if _wait_button.get_parent() == into:
+## Where each layout puts the buttons (owner, 2026-12-17): rows of names, Self-Destruct's own place,
+## and Auto's share of its row (2: twice a button's width; the Console's Auto spans both columns).
+const ACTION_ROWS := {
+	"clear": [["board", "auto", "scan", "wait"], ["self_destruct", "retreat", "end_turn", "done"]],
+	"bridge": [["board", "auto", "scan"], ["retreat", "end_turn", "done", "wait"]],
+	"console": [["auto"], ["wait", "scan"], ["done", "board"], ["end_turn", "retreat"]],
+}
+var _arranged := ""
+
+
+func _action_button(name: String) -> Button:
+	match name:
+		"auto": return _auto_button
+		"wait": return _wait_button
+		"done": return _done_button
+		"end_turn": return _end_button
+	return _order_buttons[name]
+
+
+const BUTTON_STATES := ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]
+
+
+## The theme's button with less padding at its sides: the Bridge's and Console's narrow buttons
+## clipped "End turn" and "Retreat" inside the frame's own padding.
+func _tight_button(b: Button) -> void:
+	for state: String in BUTTON_STATES:
+		var box := b.get_theme_stylebox(state)
+		if box == null:
+			continue
+		var copy: StyleBox = box.duplicate()
+		# A theme's scripted stylebox (Chrome's metal.gd) keeps its art in script variables, which
+		# duplicate() leaves at their defaults: copied by hand (the frames drew empty).
+		for prop: Dictionary in box.get_property_list():
+			if int(prop.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				copy.set(prop.name, box.get(prop.name))
+		box = copy
+		box.content_margin_left = minf(box.get_content_margin(SIDE_LEFT), 4.0)
+		box.content_margin_right = minf(box.get_content_margin(SIDE_RIGHT), 4.0)
+		b.add_theme_stylebox_override(state, box)
+
+
+func _arrange_actions(layout: String) -> void:
+	if _arranged == layout:
 		return
-	var console := into == _console_buttons
-	for b: Button in [_auto_button, _wait_button, _done_button, _end_button] + _order_list():
+	_arranged = layout
+	var home: VBoxContainer = {"clear": _actions_rows, "bridge": _bridge_rows, "console": _console_buttons}[layout]
+	var buttons: Array = [_auto_button, _wait_button, _done_button, _end_button] + _order_list()
+	for b: Button in buttons:
 		b.get_parent().remove_child(b)
-		var home: Container = into
-		if into == _actions and _order_list().has(b):
-			home = _orders_row # Clear Field: the orders' own row
-		elif console and b == _order_buttons.self_destruct:
-			home = _destruct_slot # under the ship's shield and health
-		home.add_child(b)
-		b.size_flags_horizontal = Control.SIZE_FILL if into == _actions else Control.SIZE_EXPAND_FILL
-		# The Console's column holds seven: smaller and closer (owner, 2026-12-15).
-		if console:
-			b.add_theme_font_size_override("font_size", 11)
-			b.custom_minimum_size = Vector2(0, 17)
-		else:
-			b.remove_theme_font_size_override("font_size")
-			b.custom_minimum_size = Vector2(96, 0) if into == _actions else Vector2.ZERO
-	# The Bridge's grid four wide (half the width each); "Self-Destruct" won't fit there.
-	_bridge_grid.columns = 4
-	(_order_buttons.self_destruct as Button).text = "Destruct" if into == _bridge_grid else String(ORDER_TEXT.self_destruct)
+		b.remove_theme_font_size_override("font_size")
+		b.custom_minimum_size = Vector2.ZERO
+		b.clip_text = false
+		b.size_flags_stretch_ratio = 1.0
+		b.size_flags_horizontal = Control.SIZE_FILL
+		b.size_flags_vertical = Control.SIZE_FILL
+		for state in BUTTON_STATES:
+			b.remove_theme_stylebox_override(state)
+	var rows: Array = ACTION_ROWS[layout]
+	# One HBox per row in the layout's box (Clear Field keeps its two, _actions and _orders_row).
+	while home.get_child_count() < rows.size():
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 6 if layout != "console" else 4)
+		home.add_child(r)
+	for i in home.get_child_count():
+		var row: HBoxContainer = home.get_child(i)
+		row.visible = i < rows.size()
+		row.size_flags_vertical = Control.SIZE_EXPAND_FILL if layout == "console" else Control.SIZE_FILL
+		if i >= rows.size():
+			continue
+		for name: String in rows[i]:
+			var b := _action_button(name)
+			row.add_child(b)
+			match layout:
+				"clear":
+					pass # sized below: every button as wide as the widest
+				"bridge": # the map's width (owner: the frame lined up with the card's again)
+					b.clip_text = true
+					b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					b.size_flags_stretch_ratio = 2.0 if name == "auto" else 1.0
+					b.add_theme_font_size_override("font_size", 13)
+					_tight_button(b)
+				"console":
+					b.clip_text = true
+					b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+					b.add_theme_font_size_override("font_size", 12)
+					_tight_button(b)
+	var destruct: Button = _order_buttons.self_destruct
+	if destruct.get_parent() == null:
+		# Bridge and Console: a big Self-Destruct under the ship's shield and health.
+		(_bridge_destruct_slot if layout == "bridge" else _destruct_slot).add_child(destruct)
+		destruct.custom_minimum_size = Vector2(0, 26)
+	if layout == "clear":
+		var widest := 96.0
+		for b: Button in buttons:
+			widest = maxf(widest, b.get_combined_minimum_size().x)
+		for b: Button in buttons:
+			b.custom_minimum_size = Vector2(widest, 0)
+	destruct.text = String(ORDER_TEXT.self_destruct)
 	_destruct_armed = false
-	_actions_rows.visible = into == _actions
+	_actions_rows.visible = layout == "clear"
 
 
 ## The left column's inner width (the card's contents and the minimap).
@@ -5764,10 +5842,10 @@ func _build_console() -> void:
 	row.add_child(VSeparator.new())
 	# The buttons beside the ship and its weapons: every clickable action together (owner
 	# 2026-11-24, CommandConsolMarkup.png).
+	# Two columns of taller buttons (owner, 2026-12-17: one column left them short and wide).
 	_console_buttons = VBoxContainer.new()
-	_console_buttons.add_theme_constant_override("separation", 3)
-	_console_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	_console_buttons.custom_minimum_size = Vector2(110, 0)
+	_console_buttons.add_theme_constant_override("separation", 4)
+	_console_buttons.custom_minimum_size = Vector2(146, 0)
 	row.add_child(_console_buttons)
 	row.add_child(VSeparator.new())
 	# The weapon table: name (with its modification tags, as select combat shows them), arc, status.
@@ -5776,7 +5854,7 @@ func _build_console() -> void:
 	table.add_theme_constant_override("separation", 2)
 	# At least the width it had with its MODS column (all of it the names' now), and a share of the
 	# spare width.
-	table.custom_minimum_size.x = 438
+	table.custom_minimum_size.x = 402 # 36 px went to the buttons' two columns (owner, 2026-12-17)
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(table)
 	var head := HBoxContainer.new()

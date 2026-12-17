@@ -5,6 +5,9 @@ extends PanelContainer
 ## game's own windows (its "popup" field names it): a leader's card when it has one, its text and
 ## its own buttons, answered with the button's index. The game thread waits until answered.
 
+const Globe := preload("../galaxy/globe.gd")
+const Themes := preload("../themes.gd")
+
 signal answered(id: int, value: int, text: String)
 
 var request_id := 0
@@ -615,6 +618,30 @@ func _fit_bombing_planet() -> void:
 	var side := planet_size * (PLANET_BOX / HUGE_PLANET_PX) # screen px per original pixel, for every planet
 	if _bombing_planet.custom_minimum_size != side:
 		_bombing_planet.custom_minimum_size = side
+	_fit_bombing_globe()
+
+
+## The planet as the rendered globe (owner, 2026-12-17: the window still showed the old picture),
+## as in the battle, when the galaxy look is Rendered. The picture stays for its size, unseen.
+func _fit_bombing_globe() -> void:
+	var globe: Node2D = _bombing_planet.get_node_or_null("Globe")
+	if not bool(Themes.saved_value("galaxy", "rendered", true)):
+		if globe != null:
+			globe.queue_free()
+			_bombing_planet.self_modulate.a = 1.0
+		return
+	if globe == null:
+		var ramp := Globe.colour_ramp(_bombing_planet.texture)
+		if ramp.is_empty():
+			return # asked again when its art comes
+		var entry := int(_bombing_picture.get("entry", 0))
+		globe = Globe.make("Globe", clampi(entry / 6, 0, 9), ramp, Vector3(-0.6, -0.45, 0.65), 0.37, 0.0, TAU / 60.0, 0.25)
+		_bombing_planet.add_child(globe)
+		_bombing_planet.move_child(globe, 0) # under the bombs' blasts
+	var box := _bombing_planet.custom_minimum_size
+	globe.position = box / 2.0
+	globe.scale = Vector2.ONE * box.x * 0.5 * Globe.EXTENT
+	_bombing_planet.self_modulate.a = 0.0
 
 
 func _draw_blasts() -> void:
@@ -679,7 +706,8 @@ signal fleet_row_hovered(owner: int)
 var _fleet_rows := {}
 
 
-## A fleet of the zoomed system hovered on the map: its side's row lit (-1: none).
+## A fleet of the zoomed system hovered on the map: its side's row lit (-1: none); a side whose
+## target is its colony (select combat lists the colony, not its ships) lights the colony's row.
 func hover_fleet_owner(owner: int) -> void:
 	var lit := get_theme_color("font_pressed_color", "ListItem")
 	for id: int in _fleet_rows:
@@ -692,6 +720,37 @@ func hover_fleet_owner(owner: int) -> void:
 			row.add_theme_color_override("font_color", row.get_meta("color"))
 		else:
 			row.remove_theme_color_override("font_color")
+	if _fleet_rows.has(owner):
+		return
+	for id: int in _planet_rows:
+		var row: Button = _planet_rows[id]
+		if is_instance_valid(row) and _colony_owner(id) >= 0:
+			if owner >= 0 and _colony_owner(id) == owner:
+				row.add_theme_color_override("font_color", lit)
+			else:
+				row.remove_theme_color_override("font_color")
+
+
+func _colony_owner(planet_id: int) -> int:
+	return int((_planets.get(planet_id, {}) as Dictionary).get("colony", {}).get("owner", -1))
+
+
+## The target a map click on a side's fleet picks (owner, 2026-12-17: select combat's fleets and
+## planets clickable on the map), as this popup's answer, or -1: the side's own row, else its
+## colony's.
+func answer_for_fleet_owner(owner: int) -> int:
+	if owner < 0:
+		return -1
+	for i in options.size():
+		var item: Dictionary = options[i]
+		if int(item.get("fleet_owner", -1)) == owner and bool(item.get("enabled", true)):
+			return OPTION_ANSWER + i
+	for i in options.size():
+		var item: Dictionary = options[i]
+		var planet_id := int(item.get("planet", -1))
+		if planet_id >= 0 and _colony_owner(planet_id) == owner and bool(item.get("enabled", true)):
+			return OPTION_ANSWER + i
+	return -1
 
 
 func _light_row(planet_id: int) -> void:

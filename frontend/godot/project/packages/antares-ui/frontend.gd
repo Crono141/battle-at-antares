@@ -162,7 +162,9 @@ func _ready() -> void:
 	galaxy.planet_hovered.connect(_on_planet_hovered)
 	galaxy.fleet_owner_hovered.connect(func(owner: int):
 		if overlay.visible and _views.has("dialog") and _views.dialog.visible:
-			_views.dialog.hover_fleet_owner(owner))
+			_views.dialog.hover_fleet_owner(owner)
+			if _popup_zoom >= 0:
+				galaxy.lit_owner = owner) # its side's fleets marked on the map, as the row's hover does
 	galaxy.empty_clicked.connect(_on_empty_clicked)
 	galaxy.planet_right_clicked.connect(_on_planet_right_clicked)
 	galaxy.system_panned.connect(func(away: bool):
@@ -5425,6 +5427,18 @@ func _on_pane_planet(planet_id: int) -> void:
 func _on_map_fleet_clicked(ship_id: int) -> void:
 	var star: int = galaxy.last_click_star
 	galaxy.last_click_star = -1
+	# A popup zoomed on a system (select combat): a side's fleet picks that side's target, as its
+	# row does (owner, 2026-12-17); no fleet panel opens under the popup.
+	if overlay.visible and _popup_zoom >= 0 and _views.has("dialog") and _views.dialog.visible:
+		var owner := -1
+		for f: Dictionary in galaxy.fleets:
+			if int(f.ship) == ship_id:
+				owner = int(f.owner)
+		var value: int = _views.dialog.answer_for_fleet_owner(owner)
+		galaxy._log("fleet %d (owner %d) clicked under a zoomed popup: answer %d" % [ship_id, owner, value])
+		if value >= 0:
+			_views.dialog._answer(value)
+		return
 	if star >= 0:
 		var fleet_panel := _view("fleet_panel")
 		var sending: bool = fleet_panel.visible and not fleet_panel.selected_ships().is_empty()
@@ -6487,6 +6501,22 @@ func _smoke_native() -> void:
 			_views.dialog._fleet_rows.erase(1)
 			probe.free()
 			print("smoke: select combat links: a ships row frames its fleets %s, a fleet lights its row %s" % [map_lit, row_lit])
+			# The targets on the map (owner, 2026-12-17): a click on the enemy colony's planet or on
+			# its side's fleet picks that row.
+			var sc_planet := -1
+			var sc_owner := -1
+			for planet: Dictionary in galaxy.system.get("planets", []):
+				var colony: Dictionary = planet.get("colony", {})
+				if not colony.is_empty() and not colony.get("mine", false):
+					sc_planet = int(planet.planet)
+					sc_owner = int(colony.get("owner", -1))
+					break
+			var by_planet: int = _views.dialog.answer_for_planet(sc_planet)
+			var by_fleet: int = _views.dialog.answer_for_fleet_owner(sc_owner)
+			print("smoke: select combat map picks: planet %d -> %d, side %d's fleet -> %d" % [sc_planet, by_planet, sc_owner, by_fleet])
+			if by_planet < 0 or by_fleet < 0:
+				await host.smoke_fail("a click on the select-combat target's planet or fleet picks nothing")
+				return
 			# Panels locked while it waits (owner 2026-11-24): a side tab does nothing; Options opens
 			# over the window, MERGE RELOC. and DISTANCE greyed out.
 			_on_view_action("colonies")
@@ -12669,10 +12699,27 @@ func _smoke_combat(shots: String) -> bool:
 			# The battle's Options over every panel in this layout (owner, 2026-12-15: it slid in behind).
 			view._open_options()
 			await get_tree().create_timer(0.6).timeout
-			var on_top: bool = view.get_child(view.get_child_count() - 1) == view._options_panel
+			# Three layers (owner, 2026-12-17): the tab, the bar and the frame's joints over the flyout,
+			# the flyout over every other panel.
+			var top_four: Array = view.get_children().slice(view.get_child_count() - 4)
+			var on_top: bool = top_four == [view._options_panel, view._options_tab, view._timeline, view._frame_overlay]
 			print("smoke: layout %s: options on top %s" % [layout_name, on_top])
 			if not on_top:
-				print("smoke: FAILED: the battle's Options flyout is under another panel in the %s layout" % layout_name)
+				print("smoke: FAILED: the battle's Options flyout is not under its tab and over the other panels in the %s layout: %s" % [layout_name, top_four])
+			# The buttons as the owner laid them out (2026-12-17).
+			var rows_seen := []
+			var home: VBoxContainer = {"clear": view._actions_rows, "bridge": view._bridge_rows, "console": view._console_buttons}[layout_name]
+			for row: Node in home.get_children():
+				if (row as Control).visible:
+					rows_seen.append(row.get_children().map(func(b: Button) -> String: return b.text))
+			var destruct_home: Node = view._order_buttons.self_destruct.get_parent()
+			print("smoke: layout %s: buttons %s, Self-Destruct in %s" % [layout_name, rows_seen, destruct_home.get_parent().name if destruct_home else "nothing"])
+			if layout_name == "bridge":
+				var map_w: float = view._minimap.size.x
+				var card_w: float = view._bridge_card.size.x
+				print("smoke: layout bridge: map %.0f wide, card %.0f" % [map_w, card_w])
+				if absf(map_w - card_w) > 1.0:
+					print("smoke: FAILED: the Bridge's map pocket (%.0f) is not the card's width (%.0f)" % [map_w, card_w])
 			if shots != "":
 				await host.shot(shots + "/combat-layout-%s-options.png" % layout_name)
 			view._close_options()
