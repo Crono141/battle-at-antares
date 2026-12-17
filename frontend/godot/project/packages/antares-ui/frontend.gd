@@ -592,7 +592,7 @@ func _on_native_screen(screen: int) -> void:
 	galaxy.visible = in_galaxy or keep_galaxy
 	# A question zoomed on a system takes map hovers and clicks on any screen (owner, 2026-12-17:
 	# select combat comes on the battle screen, and its planets and fleets did nothing).
-	galaxy.set_process_unhandled_input(screen == Screens.MAIN or ((_popup_zoom >= 0 or _popup_pick_star) and overlay.visible))
+	galaxy.set_process_unhandled_input(screen == Screens.MAIN or ((_popup_zoom >= 0 or _popup_pick_star) and overlay.visible and galaxy.visible))
 	var bar := _view("galaxy_bar")
 	bar.visible = screen == Screens.MAIN
 	var controls := _view("map_controls")
@@ -5445,8 +5445,8 @@ func _on_map_fleet_clicked(ship_id: int) -> void:
 		if value >= 0:
 			_views.dialog._answer(value)
 		return
-	if overlay.visible and _popup_zoom >= 0:
-		return # another zoomed question's fleets: nothing opens under it
+	if overlay.visible and (_popup_zoom >= 0 or _popup_pick_star):
+		return # another map question's fleets: nothing opens under it
 	if star >= 0:
 		var fleet_panel := _view("fleet_panel")
 		var sending: bool = fleet_panel.visible and not fleet_panel.selected_ships().is_empty()
