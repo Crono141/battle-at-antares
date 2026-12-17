@@ -65,7 +65,10 @@ func _draw() -> void:
 		if int(fleet.ship) != galaxy.selected_fleet or galaxy.fleet_alpha(fleet) <= 0.01:
 			continue
 		var rect: Rect2 = placed[i]
-		draw_rect(rect.grow(2.0 * px), SELECTED_FRAME, false, 1.5 * px)
+		# The open fleet: a glowing ellipse under its icon in its owner's colour, as the planets'
+		# marks (owner, 2026-12-16: it was a white frame).
+		var base := Vector2(rect.get_center().x, rect.end.y - rect.size.y * 0.12)
+		Marks.glow_ellipse(self, base, rect.size.x * 0.75, Orbits.ORBIT_FLATTEN, galaxy.player_color(int(fleet.color)), 2.4 * px, px)
 		var preview: Dictionary = galaxy.preview
 		if not preview.is_empty() and preview.get("line", "") != "":
 			draw_line(rect.get_center(), galaxy.star_position(int(preview.star)),

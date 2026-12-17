@@ -7201,6 +7201,20 @@ func _smoke_native() -> void:
 				galaxy.lit_owner = -1
 				galaxy.hide_system()
 			print("smoke: galaxy-art: lit fleet of owner %d at star %d" % [int(alien.get("owner", -1)), int(alien.get("star", -1))])
+			# The open fleet's mark: an ellipse under its icon in its owner's colour (owner, 2026-12-16).
+			var own := {}
+			for f: Dictionary in galaxy.fleets:
+				if int(f.owner) == int(galaxy.data.get("player", -1)):
+					own = f
+					break
+			if not own.is_empty():
+				galaxy.focus_point(galaxy.star_position(int(own.get("star", 0))) if int(own.get("star", -1)) >= 0 else Vector2(float(own.get("x", 0)), float(own.get("y", 0))))
+				galaxy.selected_fleet = int(own.ship)
+				galaxy.get_node("Fleets").queue_redraw()
+				await get_tree().create_timer(0.6).timeout
+				if shots != "":
+					await host.shot(shots + "/galaxy-art-fleet-selected.png")
+				galaxy.selected_fleet = -1
 			print("smoke: galaxy-art: black hole %d, systems %s" % [hole, picks])
 			game.request_game_quit()
 			return
