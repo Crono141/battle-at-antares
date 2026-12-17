@@ -91,7 +91,9 @@ static func set_rendered(on: bool) -> void:
 
 ## The climate a planet picture shows (0-9, 10 a gas giant), or -1 for any other picture:
 ## BUFFER0's system-box planets (0x5C + climate * sizes + size, the gas giant after), the battle's
-## CMBTPLNT (size + climate * 6) and the Planets screen's PLNTSUM (26 + climate * sizes + size).
+## CMBTPLNT (size + climate * 6), the Planets screen's PLNTSUM (26 + climate * sizes + size) and
+## the system pane's COLSYSDI (11 + climate * sizes + size, the gas giant 0x3E; owner, 2026-12-17:
+## its old pictures looked bad beside the map's globes).
 static func climate_of(lbx: String, entry: int) -> int:
 	match lbx.to_upper():
 		"BUFFER0.LBX":
@@ -107,6 +109,12 @@ static func climate_of(lbx: String, entry: int) -> int:
 			var e := entry - 26
 			if e >= 0 and e < CLIMATES * PLANET_SIZES:
 				return e / PLANET_SIZES
+		"COLSYSDI.LBX": # the system pane's and the planet card's (11 + climate * sizes + size)
+			var e := entry - 11
+			if e >= 0 and e < CLIMATES * PLANET_SIZES:
+				return e / PLANET_SIZES
+			if entry == 0x3E:
+				return 10
 	return -1
 
 

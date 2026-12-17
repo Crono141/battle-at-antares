@@ -590,7 +590,9 @@ func _on_native_screen(screen: int) -> void:
 	elif not want_legacy:
 		legacy.visible = false
 	galaxy.visible = in_galaxy or keep_galaxy
-	galaxy.set_process_unhandled_input(screen == Screens.MAIN)
+	# A question zoomed on a system takes map hovers and clicks on any screen (owner, 2026-12-17:
+	# select combat comes on the battle screen, and its planets and fleets did nothing).
+	galaxy.set_process_unhandled_input(screen == Screens.MAIN or ((_popup_zoom >= 0 or _popup_pick_star) and overlay.visible))
 	var bar := _view("galaxy_bar")
 	bar.visible = screen == Screens.MAIN
 	var controls := _view("map_controls")
@@ -4512,6 +4514,7 @@ func _start_popup_map(dialog: Control, request: Dictionary) -> void:
 		_popup_zoom = -1
 		_popup_pick_star = false
 		return
+	galaxy.set_process_unhandled_input(true) # the map answers it, on the battle screen too
 	if _popup_zoom >= 0:
 		# The system in the middle of the map, the window just left of it (owner, 2026-11-20: it
 		# sat at the screen's far left); the select-combat window's fleet on its right. A system
@@ -4542,6 +4545,7 @@ func _start_popup_map(dialog: Control, request: Dictionary) -> void:
 
 
 func _end_popup_map() -> void:
+	galaxy.set_process_unhandled_input(native_screen == Screens.MAIN)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.color.a = 0.45
 	if _popup_zoom >= 0 and _panel_star != _popup_zoom:
@@ -5441,6 +5445,8 @@ func _on_map_fleet_clicked(ship_id: int) -> void:
 		if value >= 0:
 			_views.dialog._answer(value)
 		return
+	if overlay.visible and _popup_zoom >= 0:
+		return # another zoomed question's fleets: nothing opens under it
 	if star >= 0:
 		var fleet_panel := _view("fleet_panel")
 		var sending: bool = fleet_panel.visible and not fleet_panel.selected_ships().is_empty()
@@ -6471,6 +6477,9 @@ func _smoke_native() -> void:
 						JSON.stringify(cf.ships[0]).left(700), JSON.stringify(cf.enemies), cf.scanner])
 					break
 			var sc_box := {}
+			# The real window comes on the battle screen, where the map takes no input (owner,
+			# 2026-12-17: its planets and fleets did nothing there): the window must turn it on.
+			galaxy.set_process_unhandled_input(false)
 			_send({"verb": "preview_popup", "popup": "attack_target", "star": sc_star}, func(r: Dictionary): sc_box["r"] = r)
 			for i in 40:
 				await get_tree().create_timer(0.1).timeout
@@ -7203,6 +7212,17 @@ func _smoke_native() -> void:
 						await host.smoke_fail("galaxy-art %s: star %d has %d globes for %d planets" % [tag, star_id, bodies, globes])
 						return
 					print("smoke: galaxy-art %s: star %d, %d planets, %d rendered" % [tag, star_id, galaxy.system.get("planets", []).size(), bodies])
+					# The system pane's planet pictures as globes too (owner, 2026-12-17), asteroids not.
+					var pane_globes := 0
+					var pane_planets := 0
+					for pl: Dictionary in galaxy.system.get("planets", []):
+						pane_planets += 1 if String(pl.get("type", "")) != "asteroids" else 0
+					for icon: Node in _view("system_pane").planets_box.find_children("*", "TextureRect", true, false):
+						pane_globes += 1 if icon.get_node_or_null("Globe") != null and icon.is_visible_in_tree() else 0
+					print("smoke: galaxy-art %s: star %d, system pane globes %d for %d planets" % [tag, star_id, pane_globes, pane_planets])
+					if pane_globes != (pane_planets if look else 0):
+						await host.smoke_fail("galaxy-art %s: star %d's system pane shows %d globes for %d planets" % [tag, star_id, pane_globes, pane_planets])
+						return
 					if shots != "":
 						await host.shot(shots + "/galaxy-art-system%d-%s.png" % [star_id, tag])
 					# The planet mark shows on hover only (owner, 2026-12-15), from the map or from the
