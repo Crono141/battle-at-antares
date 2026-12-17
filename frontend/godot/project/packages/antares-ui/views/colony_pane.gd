@@ -235,7 +235,7 @@ func show_colony(result: Dictionary) -> void:
 	if int(result.growth) != 0:
 		population.text += "  (%+d.%03d)" % [int(result.growth) / 1000, absi(int(result.growth)) % 1000]
 	_output_rows = {}
-	_output_rows.bc = _icon_row(result.rows.bc.icons, WIDTH - 40.0)
+	_output_rows.bc = _output_block(result.rows.bc.icons, WIDTH - 40.0)
 	_fill($Scroll/Box/Money, _output_rows.bc)
 	_fill($Scroll/Box/Build, _build_box(result.build))
 	_show_jobs()
@@ -297,6 +297,55 @@ static func breakdown_text(breakdown: Dictionary) -> String:
 		var value := String(r.get("value", ""))
 		lines.append(("%6s   %s" % [value, String(r.label)]) if value != "" else String(r.label))
 	return "\n".join(lines).strip_edges()
+
+
+## The widest a row of icons gets before it takes two lines (owner, 2026-12-17: as the defences
+## wrap): a full row of defences.
+const WRAP_WIDTH := 3 * DEFENCE_CELL + 2 * 8.0
+
+
+## A row's runs as one line, or as two split at the screen's gap (what the colony makes on the
+## first, what it trades or lacks on the second) when one line would be wider than WRAP_WIDTH.
+static func output_lines(runs: Array) -> Array:
+	var total := 0
+	for r: Dictionary in runs:
+		total += int(r.get("count", 1)) if r.kind != "gap" else 1
+	var at := runs.find_custom(func(r: Dictionary) -> bool: return r.kind == "gap")
+	if total * (ICON.x + 2.0) - 2.0 <= WRAP_WIDTH or at < 0:
+		return [runs]
+	var first := runs.slice(0, at)
+	var second := runs.slice(at).filter(func(r: Dictionary) -> bool: return r.kind != "gap")
+	if first.is_empty() or second.is_empty():
+		return [runs]
+	return [first, second]
+
+
+## An output row (the `colony` query's `icons`), on one line or two (output_lines).
+func _output_block(runs: Array, width: float) -> Control:
+	var lines := output_lines(runs)
+	if lines.size() == 1:
+		return _icon_row(runs, width)
+	var block := VBoxContainer.new()
+	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	block.add_theme_constant_override("separation", 2)
+	for line: Array in lines:
+		block.add_child(_icon_row(line, width))
+	return block
+
+
+## Where a job's colonists break onto a second line (0: one line): when one line would be wider
+## than WRAP_WIDTH, at the change of race nearest the middle that leaves both lines within it, else
+## in the middle.
+static func colonist_break(sprites: Array, step: float) -> int:
+	var n := sprites.size()
+	if n * step <= WRAP_WIDTH:
+		return 0
+	var best := -1
+	for i in range(1, n):
+		var fits := maxi(i, n - i) * step <= WRAP_WIDTH # a lopsided race change would leave a line too long
+		if sprites[i] != sprites[i - 1] and fits and (best < 0 or absi(i * 2 - n) < absi(best * 2 - n)):
+			best = i
+	return best if best > 0 else (n + 1) / 2
 
 
 func _icon_row(runs: Array, width: float) -> Control:
@@ -469,16 +518,29 @@ func _show_jobs() -> void:
 		rows.add_theme_constant_override("separation", 2)
 		rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.add_child(rows)
-		var people := HBoxContainer.new()
-		people.mouse_filter = Control.MOUSE_FILTER_PASS
 		var colonists: Array = job_info.colonists
 		var step := 26.0
 		var avail := WIDTH - 50.0
-		if colonists.size() > 1 and colonists.size() * step > avail:
-			step = maxf((avail - 22.0) / float(colonists.size() - 1), 4.0)
+		# Two lines past a full row of defences (owner, 2026-12-17), split by race.
+		var split := colonist_break(colonists.map(func(c: Dictionary) -> int: return int(c.sprite)), step)
+		var line_most := maxi(split, colonists.size() - split) if split > 0 else colonists.size()
+		if line_most > 1 and line_most * step > avail:
+			step = maxf((avail - 22.0) / float(line_most - 1), 4.0)
+		var people_lines := VBoxContainer.new()
+		people_lines.mouse_filter = Control.MOUSE_FILTER_PASS
+		people_lines.add_theme_constant_override("separation", 2)
+		var people := HBoxContainer.new()
+		people.mouse_filter = Control.MOUSE_FILTER_PASS
 		people.add_theme_constant_override("separation", int(step - 22.0))
+		people_lines.add_child(people)
 		var carried: Array = _carry.get("pops", []) if int(_carry.get("job", -1)) == job else []
-		for c: Dictionary in colonists:
+		for ci in colonists.size():
+			var c: Dictionary = colonists[ci]
+			if split > 0 and ci == split:
+				people = HBoxContainer.new()
+				people.mouse_filter = Control.MOUSE_FILTER_PASS
+				people.add_theme_constant_override("separation", int(step - 22.0))
+				people_lines.add_child(people)
 			var icon := _sprite("RACEICON.LBX", int(c.sprite), Vector2(22, 30), "")
 			icon.mouse_filter = Control.MOUSE_FILTER_STOP
 			if carried.has(int(c.pop)):
@@ -500,10 +562,10 @@ func _show_jobs() -> void:
 			empty.text = "No farming here" if job == 0 and int(colony.max_farms) == 0 else JOB_NAMES[job]
 			empty.custom_minimum_size.y = 30
 			people.add_child(empty)
-		rows.add_child(people)
+		rows.add_child(people_lines)
 		# The output below, also with no farming: food brought in (dimmed) or missing (outlined in
 		# red: starving), as the legacy box shows it.
-		var output := _icon_row(colony.rows[JOB_ROWS[job]].icons, WIDTH - 40.0)
+		var output := _output_block(colony.rows[JOB_ROWS[job]].icons, WIDTH - 40.0)
 		_output_rows[JOB_ROWS[job]] = output
 		rows.add_child(output)
 		jobs_box.add_child(panel)
