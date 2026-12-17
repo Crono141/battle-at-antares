@@ -419,6 +419,7 @@ var _bombing_summary: Label
 var _bombing_buttons: VBoxContainer
 var _bombing_planet: TextureRect
 var _bombing_picture := {}
+var _bombing_rendered := true
 var _blast_layer: Control
 const PLANET_BOX := 220.0
 const HUGE_PLANET_PX := 150.0 # CMBTPLNT's huge planets
@@ -441,6 +442,7 @@ func _bombing_body(request: Dictionary) -> Control:
 	left.custom_minimum_size.x = 320
 	body.add_child(left)
 	_bombing_picture = request.get("picture", {})
+	_bombing_rendered = bool(Themes.saved_value("galaxy", "rendered", true)) # once: the globe is fitted every frame
 	_bombing_planet = preload("sprite_rect.gd").new()
 	_bombing_planet.custom_minimum_size = Vector2(PLANET_BOX, PLANET_BOX)
 	_bombing_planet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -625,7 +627,7 @@ func _fit_bombing_planet() -> void:
 ## as in the battle, when the galaxy look is Rendered. The picture stays for its size, unseen.
 func _fit_bombing_globe() -> void:
 	var globe: Node2D = _bombing_planet.get_node_or_null("Globe")
-	if not bool(Themes.saved_value("galaxy", "rendered", true)):
+	if not _bombing_rendered:
 		if globe != null:
 			globe.queue_free()
 			_bombing_planet.self_modulate.a = 1.0
@@ -720,15 +722,21 @@ func hover_fleet_owner(owner: int) -> void:
 			row.add_theme_color_override("font_color", row.get_meta("color"))
 		else:
 			row.remove_theme_color_override("font_color")
-	if _fleet_rows.has(owner):
+	if not picks_fleets():
 		return
 	for id: int in _planet_rows:
 		var row: Button = _planet_rows[id]
 		if is_instance_valid(row) and _colony_owner(id) >= 0:
-			if owner >= 0 and _colony_owner(id) == owner:
+			if owner >= 0 and not _fleet_rows.has(owner) and _colony_owner(id) == owner:
 				row.add_theme_color_override("font_color", lit)
 			else:
 				row.remove_theme_color_override("font_color")
+
+
+## A popup whose targets are sides (select combat): a fleet on the map stands for its side. Not the
+## planet pickers (colonise, outposts), whose own fleet is in the system too.
+func picks_fleets() -> bool:
+	return popup_name == "attack_target" or options.any(func(o: Dictionary) -> bool: return o.has("fleet_owner"))
 
 
 func _colony_owner(planet_id: int) -> int:
@@ -739,7 +747,7 @@ func _colony_owner(planet_id: int) -> int:
 ## planets clickable on the map), as this popup's answer, or -1: the side's own row, else its
 ## colony's.
 func answer_for_fleet_owner(owner: int) -> int:
-	if owner < 0:
+	if owner < 0 or not picks_fleets():
 		return -1
 	for i in options.size():
 		var item: Dictionary = options[i]

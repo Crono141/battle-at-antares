@@ -902,6 +902,11 @@ func _set_alt_held(held: bool) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_set_alt_held(false)
+	elif what == NOTIFICATION_THEME_CHANGED and _arranged != "":
+		# The narrow buttons' trimmed styleboxes and Clear Field's equal widths came from the old
+		# theme: arranged again from the new one.
+		_arranged = ""
+		_arrange_actions.call_deferred(_battle_layout)
 
 
 ## Play-test item 71 (owner, 2026-12-05; also on Reddit): a battle with a space amoeba stopped on
@@ -2981,7 +2986,7 @@ func _raise_options() -> void:
 
 ## A panel added while the Options flyout is open goes under it.
 func _on_child_added(node: Node) -> void:
-	if node != _options_panel and _options_panel != null and _options_panel.visible and node.get_parent() == self:
+	if node != _options_panel and node != _handover and _options_panel != null and _options_panel.visible and node.get_parent() == self:
 		_raise_options.call_deferred()
 
 
@@ -2990,7 +2995,17 @@ func _close_options() -> void:
 	tween.tween_property(self, "_options_anim", 0.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func():
 		if _options_anim <= 0.0:
-			_options_panel.hide())
+			_options_panel.hide()
+			_lower_options())
+
+
+## The flyout closed: the tab, the bar and the frame's joints back in their build order (the flyout
+## under the tab, the frame over the hover card and toast), not over the scan panel and the rest.
+func _lower_options() -> void:
+	move_child(_options_panel, _top_left.get_index() + 1)
+	move_child(_options_tab, _options_panel.get_index() + 1)
+	move_child(_timeline, _options_tab.get_index() + 1)
+	move_child(_frame_overlay, _toast.get_index() + 1)
 
 
 func _build_options() -> void:

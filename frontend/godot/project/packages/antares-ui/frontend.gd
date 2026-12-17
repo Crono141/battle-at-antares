@@ -163,7 +163,7 @@ func _ready() -> void:
 	galaxy.fleet_owner_hovered.connect(func(owner: int):
 		if overlay.visible and _views.has("dialog") and _views.dialog.visible:
 			_views.dialog.hover_fleet_owner(owner)
-			if _popup_zoom >= 0:
+			if _popup_zoom >= 0 and _views.dialog.picks_fleets():
 				galaxy.lit_owner = owner) # its side's fleets marked on the map, as the row's hover does
 	galaxy.empty_clicked.connect(_on_empty_clicked)
 	galaxy.planet_right_clicked.connect(_on_planet_right_clicked)
@@ -5429,7 +5429,7 @@ func _on_map_fleet_clicked(ship_id: int) -> void:
 	galaxy.last_click_star = -1
 	# A popup zoomed on a system (select combat): a side's fleet picks that side's target, as its
 	# row does (owner, 2026-12-17); no fleet panel opens under the popup.
-	if overlay.visible and _popup_zoom >= 0 and _views.has("dialog") and _views.dialog.visible:
+	if overlay.visible and _popup_zoom >= 0 and _views.has("dialog") and _views.dialog.visible and _views.dialog.picks_fleets():
 		var owner := -1
 		for f: Dictionary in galaxy.fleets:
 			if int(f.ship) == ship_id:
