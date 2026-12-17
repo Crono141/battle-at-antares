@@ -2826,7 +2826,7 @@ func _draw_frame() -> void:
 		var sides := [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]
 		for i in 2:
 			if absf(float(sides[i]) - float(strip_x[i])) <= c:
-				_draw_tee(Vector2(strip_x[i], bar_y), false, PI / 2.0 if i == 0 else -PI / 2.0)
+				_draw_joint(Vector2(strip_x[i], bar_y), true, Vector2.RIGHT if i == 0 else Vector2.LEFT)
 			else:
 				_draw_tee(Vector2(sides[i], bar_y), false)
 	elif _bottom.visible and _bottom.theme_type_variation == &"BottomPocket":
@@ -2864,6 +2864,33 @@ func _draw_bar(a: Vector2, b: Vector2) -> void:
 	var c: float = tee.bar_center
 	var src := Rect2(0.0, float(m[1]), 2.0 * c / scale, float(tex.get_height() - m[1] - m[3]))
 	_frame_overlay.draw_texture_rect_region(tex, Rect2(a.x - c, a.y, 2.0 * c, b.y - a.y), src)
+
+
+## A joint drawn from the frame's own bar (owner, 2026-12-17: the theme's joint art, a crop of the
+## frame, is not symmetric about its meeting point, so turned it sat off the bars): a sleeve round
+## the through bar, centred on the crossing, and a collar on the bar arriving from `stem` (a unit
+## direction from the crossing). Built on the bars' centre lines, it lines up at any size and turn.
+## Themes whose frame has no bar art keep their joint picture.
+func _draw_joint(at: Vector2, through_vertical: bool, stem: Vector2) -> void:
+	if frame_style == null or not ("texture" in frame_style) or frame_style.get("texture") == null:
+		var turn := 0.0 if not through_vertical else (PI / 2.0 if stem.x > 0.0 else -PI / 2.0)
+		_draw_tee(at, stem.y > 0.0, turn)
+		return
+	var tex: Texture2D = frame_style.get("texture")
+	var scale: float = frame_style.get("scale")
+	var m: PackedInt32Array = frame_style.get("margins")
+	var c: float = tee.bar_center
+	# The bar's cross-section: the frame's left side, across its width, along a stretch of it.
+	var src := Rect2(0.0, float(m[1]), 2.0 * c / scale, float(tex.get_height() - m[1] - m[3]))
+	var sleeve := Vector2(2.0 * c * 1.4, 2.0 * c * 1.5) # across the bar, along it
+	var collar := Vector2(2.0 * c * 1.22, c * 0.7)
+	# The collar on the arriving bar, just off the sleeve; then the sleeve over the crossing.
+	var stem_turn := 0.0 if absf(stem.y) > 0.5 else PI / 2.0
+	_frame_overlay.draw_set_transform(at + stem * (sleeve.x * 0.5 + collar.y * 0.5), stem_turn)
+	_frame_overlay.draw_texture_rect_region(tex, Rect2(-collar * 0.5, collar), src)
+	_frame_overlay.draw_set_transform(at, 0.0 if through_vertical else PI / 2.0)
+	_frame_overlay.draw_texture_rect_region(tex, Rect2(-sleeve * 0.5, sleeve), src)
+	_frame_overlay.draw_set_transform(Vector2.ZERO)
 
 
 ## The theme's joint (its art is a bar arriving from above onto a horizontal bar), its meeting
