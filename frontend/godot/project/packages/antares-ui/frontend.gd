@@ -1329,6 +1329,8 @@ func _view(scene_name: String) -> Control:
 				galaxy.rendered = rendered
 				if _combat != null:
 					_combat.rendered_look = rendered
+				preload("galaxy/globe.gd").set_rendered(rendered)
+				preload("galaxy/globe.gd").redress_all(get_tree()) # the interface's planet pictures
 				Themes.save_value("galaxy", "rendered", rendered))
 		if view.has_signal("flight_changed"):
 			view.flight_changed.connect(func(seconds: float):
@@ -6511,6 +6513,27 @@ func _smoke_native() -> void:
 					sc_planet = int(planet.planet)
 					sc_owner = int(colony.get("owner", -1))
 					break
+			# A real pointer over the target's planet (owner, 2026-12-17: hovering the map lit nothing):
+			# its selector ellipse on the map and its row lit.
+			var t_fade := Time.get_ticks_msec()
+			while galaxy.get_node("Orbits").modulate.a < 0.99 and Time.get_ticks_msec() - t_fade < 4000:
+				await get_tree().process_frame
+			print("smoke: select combat orbits alpha %.2f after %d ms more (flight %.2f s)" % [galaxy.get_node("Orbits").modulate.a, Time.get_ticks_msec() - t_fade, galaxy.flight_time])
+			var world: Vector2 = galaxy.get_node("Orbits").center_of(sc_planet)
+			var screen_at: Vector2 = (galaxy.get_global_transform_with_canvas() * world) * get_window().content_scale_factor
+			var hover_motion := InputEventMouseMotion.new()
+			hover_motion.position = screen_at
+			Input.parse_input_event(hover_motion)
+			await get_tree().create_timer(0.3).timeout
+			var planet_row: Button = _views.dialog._planet_rows.get(sc_planet)
+			var row_lit_by_map: bool = planet_row != null and planet_row.has_theme_color_override("font_color")
+			print("smoke: select combat pointer over planet %d at %s: map marks %d, row lit %s; under the pointer %s, orbits alpha %.2f, system view %s" % [sc_planet, screen_at,
+				galaxy.hovered_planet, row_lit_by_map, get_viewport().gui_get_hovered_control(), galaxy.get_node("Orbits").modulate.a, galaxy.system.get("view", "?")])
+			if shots != "":
+				await host.shot(shots + "/select-combat-map-hover.png")
+			if galaxy.hovered_planet != sc_planet or not row_lit_by_map:
+				await host.smoke_fail("hovering the select-combat target's planet on the map didn't mark it and light its row")
+				return
 			var by_planet: int = _views.dialog.answer_for_planet(sc_planet)
 			var by_fleet: int = _views.dialog.answer_for_fleet_owner(sc_owner)
 			print("smoke: select combat map picks: planet %d -> %d, side %d's fleet -> %d" % [sc_planet, by_planet, sc_owner, by_fleet])
@@ -12727,6 +12750,21 @@ func _smoke_combat(shots: String) -> bool:
 			view._hover_ship = -1
 			view._place_card()
 			if layout_name == "console":
+				# One frame height whatever ship acts (owner, 2026-12-17: it jumped between hulls).
+				var acting_before: int = int(view.state.get("ship", -1))
+				var heights := {}
+				for i in view._ships_list().size():
+					if view._alive(view._ship(i)) and view._mine(view._ship(i)):
+						view.state["ship"] = i
+						view._refresh_console()
+						await get_tree().process_frame
+						await get_tree().process_frame
+						heights[roundi(view._console.size.y)] = true
+				view.state["ship"] = acting_before
+				view._refresh_console()
+				print("smoke: layout console: frame heights over the player's ships %s" % [heights.keys()])
+				if heights.size() > 1:
+					bad.append("the console's height changes with the acting ship")
 				# The console's hover area holds the last ship pointed at (owner 2026-11-24).
 				var held: bool = view._card_box.visible and view._card_box.get_parent() == view._console_hover and view._card_title.text != ""
 				print("smoke: layout console: hover area %s (%s)" % ["holds the last ship" if held else "EMPTY", view._card_title.text])
@@ -12736,6 +12774,15 @@ func _smoke_combat(shots: String) -> bool:
 				print("smoke: FAILED: the %s layout's panels collide" % layout_name)
 			if "--keep-layout" not in OS.get_cmdline_user_args():
 				view._set_battle_layout(before) # the saved setting as it was
+	# A planet's initiative chip as its globe (owner, 2026-12-17: it still showed the old picture).
+	var chip_globes := 0
+	for rect: Node in view._timeline_row.find_children("*", "TextureRect", true, false):
+		if rect.get_node_or_null("Globe") != null:
+			chip_globes += 1
+	var planets_in_battle: int = view._ships_list().filter(func(sh: Dictionary) -> bool: return bool(sh.get("planet", false))).size()
+	print("smoke: combat initiative chips as globes %d (planets in the battle %d)" % [chip_globes, planets_in_battle])
+	if planets_in_battle > 0 and chip_globes == 0 and preload("galaxy/globe.gd").rendered_look():
+		print("smoke: FAILED: the planet's initiative chip shows its old picture")
 	# The planet under the pointer: its defences still standing and its people (owner 2026-11-23).
 	var planet_scan: Dictionary = view._ship(0).get("scan", {})
 	if planet_scan.has("colony"):

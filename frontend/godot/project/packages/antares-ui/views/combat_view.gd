@@ -2695,7 +2695,14 @@ func _layout() -> void:
 	# acting (the opponent's turn) the pocket had nothing in it, shrank to a sliver with its two joints
 	# mid-bar, and the tab stood on nothing; then the pocket hides and the tab stands on the bottom bar.
 	_strip.visible = not _bridge() and not _console_mode() and _strip_row.visible
-	# The buttons' tab steps up from it (drawn under it), or from the bottom bar.
+	# The buttons' tab steps up from it (drawn under it), or from the bottom bar; as wide as the
+	# ship's pocket (owner, 2026-12-17), never so narrow the buttons' names don't fit.
+	var bottom_chrome := _bottom.get_combined_minimum_size().x - _actions_rows.get_combined_minimum_size().x
+	var rows_width := CLEAR_BUTTONS_MIN
+	if _strip.visible:
+		rows_width = maxf(_strip.size.x - bottom_chrome, CLEAR_BUTTONS_MIN)
+	if not is_equal_approx(_actions_rows.custom_minimum_size.x, rows_width):
+		_actions_rows.custom_minimum_size.x = rows_width
 	_bottom.reset_size()
 	var tab_y := _strip.position.y - _grow(_strip, 1) - _bottom.size.y + 4.0 if _strip.visible else size.y - edge - _bottom.size.y
 	_bottom.position = Vector2(roundf((size.x - _bottom.size.x) / 2.0), tab_y)
@@ -3554,6 +3561,7 @@ func _fill_waiting_chips() -> void:
 		if tex == null:
 			return true
 		(w[0] as TextureRect).texture = tex
+		Globe.dress(w[0], String(w[1]), int(w[2]))
 		return false)
 
 
@@ -3572,6 +3580,7 @@ func _chip(index: int, acting: bool) -> Control:
 	rect.custom_minimum_size = Vector2(40, 30)
 	var sprite_info: Dictionary = ship.get("sprite", {})
 	rect.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
+	Globe.dress(rect, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1))) # a planet's chip as its globe
 	if rect.texture == null:
 		# Its art still on the way: filled in when it arrives (the bar is rebuilt only when the
 		# order changes; owner 2026-11-22: chips came up empty).
@@ -4015,6 +4024,7 @@ func _show_scan(index: int) -> void:
 	_scan_sub.text = "   ·   ".join(sub)
 	var sprite_info: Dictionary = ship.get("sprite", {})
 	_scan_picture.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
+	Globe.dress(_scan_picture, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)))
 	_set_bars(_scan_bars, ship)
 	for child in _scan_picture.get_children():
 		(child as CanvasItem).queue_redraw()
@@ -5393,6 +5403,8 @@ var _fleets_pad: MarginContainer
 ## The action buttons in a row (Clear Field), two by two (Bridge) or a column (Command Console).
 ## Where each layout puts the buttons (owner, 2026-12-17): rows of names, Self-Destruct's own place,
 ## and Auto's share of its row (2: twice a button's width; the Console's Auto spans both columns).
+## Clear Field's button rows at their narrowest: four buttons with "Self-Destruct" whole.
+const CLEAR_BUTTONS_MIN := 4 * 92.0 + 3 * 6.0
 const ACTION_ROWS := {
 	"clear": [["board", "auto", "scan", "wait"], ["self_destruct", "retreat", "end_turn", "done"]],
 	"bridge": [["board", "auto", "scan"], ["retreat", "end_turn", "done", "wait"]],
@@ -5464,8 +5476,10 @@ func _arrange_actions(layout: String) -> void:
 			var b := _action_button(name)
 			row.add_child(b)
 			match layout:
-				"clear":
-					pass # sized below: every button as wide as the widest
+				"clear": # one width each, the rows as wide as the ship's pocket under them (_layout)
+					b.clip_text = true
+					b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					_tight_button(b)
 				"bridge": # the map's width (owner: the frame lined up with the card's again)
 					b.clip_text = true
 					b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5483,12 +5497,6 @@ func _arrange_actions(layout: String) -> void:
 		# Bridge and Console: a big Self-Destruct under the ship's shield and health.
 		(_bridge_destruct_slot if layout == "bridge" else _destruct_slot).add_child(destruct)
 		destruct.custom_minimum_size = Vector2(0, 26)
-	if layout == "clear":
-		var widest := 96.0
-		for b: Button in buttons:
-			widest = maxf(widest, b.get_combined_minimum_size().x)
-		for b: Button in buttons:
-			b.custom_minimum_size = Vector2(widest, 0)
 	destruct.text = String(ORDER_TEXT.self_destruct)
 	_destruct_armed = false
 	_actions_rows.visible = layout == "clear"
@@ -5552,6 +5560,7 @@ func _refresh_bridge() -> void:
 	_bridge_sub.text = "   ·   ".join(sub)
 	var sprite_info: Dictionary = acting.get("sprite", {})
 	_bridge_picture.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
+	Globe.dress(_bridge_picture, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)))
 	_bridge_arcs.queue_redraw()
 	_set_bars(_bridge_bars, _view_ship(acting))
 	var armor: Dictionary = acting.get("armor", {})
@@ -5869,7 +5878,7 @@ func _build_console() -> void:
 	table.add_theme_constant_override("separation", 2)
 	# At least the width it had with its MODS column (all of it the names' now), and a share of the
 	# spare width.
-	table.custom_minimum_size.x = 402 # 36 px went to the buttons' two columns (owner, 2026-12-17)
+	table.custom_minimum_size.x = 370 # fits a 4:3 screen in Glass too, with the buttons' two columns
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(table)
 	var head := HBoxContainer.new()
@@ -5901,11 +5910,17 @@ func _build_console() -> void:
 	_console_systems.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# A small share of the spare width: the weapon table and the log take most of it, and at 1280 px
 	# the row still fits the window.
-	_console_systems.custom_minimum_size = Vector2(100, 0)
+	_console_systems.custom_minimum_size = Vector2(82, 0) # with the scroll's bar, the 100 it had
 	_console_systems.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_console_systems.size_flags_stretch_ratio = 0.5
 	_console_systems.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	row.add_child(_console_systems)
+	# In a scroll of the row's height (owner, 2026-12-17: a ship with more specials wrapped to more
+	# lines and the console's frame grew; it keeps one height for every ship).
+	var systems_scroll := ScrollContainer.new()
+	systems_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	systems_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	systems_scroll.size_flags_stretch_ratio = 0.5
+	systems_scroll.add_child(_console_systems)
+	row.add_child(systems_scroll)
 	# A thick partition, the screen frame's bar (drawn by _draw_frame), between the ship's side and
 	# the battle's: the hover area and the log (owner 2026-11-24).
 	_console_rule = Control.new()
@@ -5991,6 +6006,7 @@ func _refresh_console() -> void:
 	_console_sub.text = "   ·   ".join(sub)
 	var sprite_info: Dictionary = acting.get("sprite", {})
 	_console_picture.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
+	Globe.dress(_console_picture, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)))
 	_console_arcs.queue_redraw()
 	_set_bars(_console_bars, _view_ship(acting))
 	for child in _console_weapons.get_children():
