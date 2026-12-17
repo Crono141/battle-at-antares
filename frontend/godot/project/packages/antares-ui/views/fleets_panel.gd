@@ -277,6 +277,11 @@ func _fill_grid(keep: Array) -> void:
 		tile.custom_minimum_size = TILE
 		tile.disabled = not ship.get("orderable", false)
 		tile.tooltip_text = "%s (%s)" % [ship.name, ship.type]
+		if ship.has("officer_level"):
+			var star := preload("leader_star.gd")
+			var eta := int(ship.get("officer_eta", 0))
+			tile.tooltip_text += "\nLeader: " + star.describe(String(ship.get("officer_name", "")), int(ship.officer_level), eta)
+			star.add_to(tile, 20.0, 4.0, int(ship.officer_level), eta > 0)
 		tile.set_pressed_no_signal(int(ship.id) in keep)
 		# As the fleet box's ships (owner, 2026-11-15): clear, blue when picked, no button face.
 		for state in ["normal", "disabled", "focus"]:

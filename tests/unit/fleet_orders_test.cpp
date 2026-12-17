@@ -229,6 +229,31 @@ DOCTEST_TEST_CASE("the fleet query lists the stack and asks the button rules for
     Tear_Down_();
 }
 
+DOCTEST_TEST_CASE("the fleet query sends an officer's level, name and arrival for the player's own ships only") {
+    Set_Up_();
+    snprintf(g_leaders_[6].name, sizeof(g_leaders_[6].name), "Hawk");
+    g_leaders_[6].type = LEADER_TYPE_SHIP;
+    g_leaders_[6].player_index = 0;
+    g_leaders_[6].location = 3;
+    g_leaders_[6].eta = 2;
+    g_ships_[3].officer_index = 6;
+    snprintf(g_leaders_[7].name, sizeof(g_leaders_[7].name), "Raven");
+    g_leaders_[7].type = LEADER_TYPE_SHIP;
+    g_leaders_[7].player_index = 1;
+    g_leaders_[7].location = 4;
+    g_ships_[4].officer_index = 7;
+    const std::string mine = Run_(R"({"verb":"query","what":"fleet","ship":3})");
+    DOCTEST_CHECK(Contains_(mine, R"("officer":6,"officer_level":0,"officer_name":"Hawk","officer_eta":2)"));
+    const std::string theirs = Run_(R"({"verb":"query","what":"fleet","ship":4})");
+    DOCTEST_CHECK(Contains_(theirs, R"("ships":[{"id":4)"));
+    DOCTEST_CHECK(Contains_(theirs, R"("officer":-1)"));
+    DOCTEST_CHECK_FALSE(Contains_(theirs, "officer_level"));
+    DOCTEST_CHECK_FALSE(Contains_(theirs, "officer_name"));
+    DOCTEST_CHECK_FALSE(Contains_(theirs, "officer_eta"));
+    DOCTEST_CHECK_FALSE(Contains_(theirs, "Raven"));
+    Tear_Down_();
+}
+
 DOCTEST_TEST_CASE("colonize uses the fleet's first colony ship and returns its officer to the pool") {
     Set_Up_();
     DOCTEST_CHECK(Contains_(Run_(R"({"verb":"colonize","fleet":0,"planet":0})"), "refused")); // no button

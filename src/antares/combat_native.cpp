@@ -164,6 +164,11 @@ namespace antares::combat {
             item.Int("moves", ship.movement_left);
             item.Int("speed", ship.current_speed);
             item.Int("flags", ship.combat_status_flags);
+            // The level of the player's own officer only: the original shows no leader's level in
+            // battle, so other empires' stay hidden.
+            if (commands::internal::Player_Officer(ship.owner, ship.officer_idx)) {
+                item.Int("officer_level", commands::internal::Leader_Level(ship.officer_idx));
+            }
             // The centre in combat pixels (square * 20 + Ship_Center_Offsets), as the legacy screen draws it.
             int16_t off_x = 0;
             int16_t off_y = 0;

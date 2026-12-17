@@ -139,6 +139,7 @@ func _ready() -> void:
 	add_child(chat_poll)
 	chat_poll.start()
 	galaxy.art = art
+	galaxy.theme_from = native_layer
 	# Art that arrives later (a fleet's first icon) is drawn at once, not at the next zoom (owner,
 	# 2026-11-13: a flag-coloured square until then).
 	art.loaded.connect(func(_key: String): galaxy.redraw())
@@ -1276,6 +1277,7 @@ func apply_theme(id: String, remember := true) -> void:
 		_combat.tee = built.get("tee", {})
 	_frame = built.get("frame")
 	_frame_view.queue_redraw()
+	galaxy.redraw() # the map's marks take colours from the theme
 	if remember and id != "":
 		Themes.save_choice(id)
 	if _views.has("options_menu"):
