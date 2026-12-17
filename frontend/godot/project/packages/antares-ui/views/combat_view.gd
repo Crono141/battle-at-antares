@@ -1971,7 +1971,7 @@ func _order_pressed(item: String) -> void:
 				_show_toast("Click Self-Destruct again to destroy the ship")
 				return
 			_destruct_armed = false
-			b.text = String(ORDER_TEXT.self_destruct)
+			b.text = _destruct_text()
 			_act({"action": "self_destruct"})
 		_:
 			_act({"action": item})
@@ -2818,8 +2818,17 @@ func _draw_frame() -> void:
 	if _bottom.visible and _strip.visible:
 		var r := _bottom.get_rect()
 		var bar_y := _strip.get_rect().position.y - _grow(_strip, 1) + c
-		for x in [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]:
-			_draw_tee(Vector2(x, bar_y), false)
+		# Its sides on the readout's (item 88: as wide as it): one side bar down both, the readout's
+		# top bar arriving at it from inside (owner, 2026-12-17: the joints were turned the wrong
+		# way); a narrower pocket stands on that top bar.
+		var sr := _strip.get_rect()
+		var strip_x := [sr.position.x - _grow(_strip, 0) + c, sr.end.x + _grow(_strip, 2) - c]
+		var sides := [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]
+		for i in 2:
+			if absf(float(sides[i]) - float(strip_x[i])) <= c:
+				_draw_tee(Vector2(strip_x[i], bar_y), false, PI / 2.0 if i == 0 else -PI / 2.0)
+			else:
+				_draw_tee(Vector2(sides[i], bar_y), false)
 	elif _bottom.visible and _bottom.theme_type_variation == &"BottomPocket":
 		# The tab on the bottom bar (item 49): its joints where its sides meet the bar.
 		var r := _bottom.get_rect()
@@ -3226,7 +3235,7 @@ func _refresh_hud() -> void:
 		b.tooltip_text = reason if reason != "" else String(ORDER_TIPS[item])
 	if not my_turn and _destruct_armed:
 		_destruct_armed = false
-		(_order_buttons.self_destruct as Button).text = String(ORDER_TEXT.self_destruct)
+		(_order_buttons.self_destruct as Button).text = _destruct_text()
 	_auto_button.disabled = false # always reachable (owner 2026-11-22), whoever's turn it is
 	_update_warning()
 	if _auto_pending_on and _my_turn() and not _auto_mine():
@@ -5403,7 +5412,7 @@ var _fleets_pad: MarginContainer
 ## The action buttons in a row (Clear Field), two by two (Bridge) or a column (Command Console).
 ## Where each layout puts the buttons (owner, 2026-12-17): rows of names, Self-Destruct's own place,
 ## and Auto's share of its row (2: twice a button's width; the Console's Auto spans both columns).
-## Clear Field's button rows at their narrowest: four buttons with "Self-Destruct" whole.
+## Clear Field's button rows at their narrowest: four buttons with "End turn" whole.
 const CLEAR_BUTTONS_MIN := 4 * 92.0 + 3 * 6.0
 const ACTION_ROWS := {
 	"clear": [["board", "auto", "scan", "wait"], ["self_destruct", "retreat", "end_turn", "done"]],
@@ -5497,9 +5506,15 @@ func _arrange_actions(layout: String) -> void:
 		# Bridge and Console: a big Self-Destruct under the ship's shield and health.
 		(_bridge_destruct_slot if layout == "bridge" else _destruct_slot).add_child(destruct)
 		destruct.custom_minimum_size = Vector2(0, 26)
-	destruct.text = String(ORDER_TEXT.self_destruct)
+	destruct.text = _destruct_text()
 	_destruct_armed = false
 	_actions_rows.visible = layout == "clear"
+
+
+## Self-Destruct's label: "Destruct" in Clear Field's rows, where the whole name was cut off (owner,
+## 2026-12-17); the big button elsewhere has room for it.
+func _destruct_text() -> String:
+	return "Destruct" if _arranged == "clear" else String(ORDER_TEXT.self_destruct)
 
 
 ## The left column's inner width (the card's contents and the minimap).
