@@ -646,8 +646,35 @@ func _fit_bombing_globe() -> void:
 	_bombing_planet.self_modulate.a = 0.0
 
 
+const BLAST_SHADER := preload("../galaxy/blast.gdshader")
+const BLAST_LIFE := 1.2 # seconds, the rendered blast
+const BLAST_SIZE := 22.0 # the rendered blast's half width in original pixels (the sprite is 30 across)
+
+
+## The rendered look's blasts: a fireball shader per bomb (owner, 2026-12-17), placed where the
+## picture's explosion would be centred, its clock set every frame.
+func _place_shader_blasts() -> void:
+	var k := PLANET_BOX / HUGE_PLANET_PX
+	var centre := _blast_layer.size * 0.5
+	var now := Time.get_ticks_msec() / 1000.0
+	for b: Dictionary in _blasts:
+		var node: Node2D = b.get("node")
+		if node == null:
+			node = Node2D.new()
+			var m := ShaderMaterial.new()
+			m.shader = BLAST_SHADER
+			m.set_shader_parameter("seed", randf())
+			node.material = m
+			node.draw.connect(func(): node.draw_rect(Rect2(-1, -1, 2, 2), Color.WHITE))
+			_blast_layer.add_child(node)
+			b["node"] = node
+		node.position = centre + Vector2(float(b.dx), float(b.dy)) * k
+		node.scale = Vector2.ONE * BLAST_SIZE * k
+		(node.material as ShaderMaterial).set_shader_parameter("t", clampf((now - float(b.born)) / BLAST_LIFE, 0.0, 1.0))
+
+
 func _draw_blasts() -> void:
-	if art == null or _bombing_planet == null:
+	if art == null or _bombing_planet == null or _bombing_rendered:
 		return
 	var planet: Dictionary = art.sprite(String(_bombing_picture.get("lbx", "")), int(_bombing_picture.get("entry", -1)))
 	if planet.is_empty():
@@ -673,6 +700,14 @@ func _process(_delta: float) -> void:
 	if _blasts.is_empty() or not is_instance_valid(_blast_layer):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
+	if _bombing_rendered:
+		_blasts = _blasts.filter(func(b: Dictionary) -> bool:
+			var alive := now - float(b.born) < BLAST_LIFE
+			if not alive and b.get("node") != null:
+				(b.node as Node).queue_free()
+			return alive)
+		_place_shader_blasts()
+		return
 	_blasts = _blasts.filter(func(b: Dictionary) -> bool:
 		var s: Dictionary = art.sprite(String(b.lbx), int(b.entry)) if art else {}
 		return s.is_empty() or (now - float(b.born)) * BLAST_FPS < (s.frames as Array).size())
