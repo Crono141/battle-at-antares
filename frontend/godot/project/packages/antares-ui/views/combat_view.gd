@@ -790,11 +790,16 @@ func _sync_ships() -> void:
 ## ones if we can here"), when the galaxy's look is Rendered (Options' GALAXY LOOK): a child of its
 ## sprite, as wide as the picture (CMBTPLNT's planets fill their frame), the picture hidden. Its
 ## climate is the picture's (entry = size + climate * 6); lit from the upper left, turning slowly.
+## The galaxy's look (Options' GALAXY LOOK), read once and then set by the frontend when it
+## changes: `_apply_globe` runs every animation tick, too often to read the settings file.
+var rendered_look := bool(Themes.saved_value("galaxy", "rendered", true))
+
+
 func _apply_globe(e: Dictionary, s: Dictionary, picture: Texture2D) -> void:
 	var sprite: Sprite2D = e.sprite
 	var globe: Node2D = e.get("globe")
 	# The look can change during the battle (Options' GALAXY LOOK): the globe follows it.
-	if not bool(Themes.saved_value("galaxy", "rendered", true)):
+	if not rendered_look:
 		if globe != null:
 			globe.queue_free()
 			e.erase("globe")
@@ -1007,7 +1012,10 @@ func _process(delta: float) -> void:
 		e.sprite.self_modulate = look
 		var globe: Node2D = e.get("globe")
 		if globe != null:
-			globe.modulate = look # the planet's fades and effects, on the globe that shows it
+			# The planet's fades and effects on the globe that shows it, and a shield hit's flash
+			# (the picture's `brighten`) as a brightening.
+			var flash := 1.0 + 0.6 * float(_shield_glow.get(index, 0.0))
+			globe.modulate = Color(look.r * flash, look.g * flash, look.b * flash, look.a)
 			e.sprite.self_modulate.a = 0.0 # its picture stays for size and picking, unseen
 		var mat := e.sprite.material as ShaderMaterial
 		if mat != null:

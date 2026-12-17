@@ -1325,6 +1325,8 @@ func _view(scene_name: String) -> Control:
 		if view.has_signal("galaxy_look_changed"):
 			view.galaxy_look_changed.connect(func(rendered: bool):
 				galaxy.rendered = rendered
+				if _combat != null:
+					_combat.rendered_look = rendered
 				Themes.save_value("galaxy", "rendered", rendered))
 		if view.has_signal("flight_changed"):
 			view.flight_changed.connect(func(seconds: float):
