@@ -509,17 +509,29 @@ func _show_jobs() -> void:
 		jobs_box.add_child(panel)
 
 
-## The built defences, centred in balanced rows (owner, 2026-12-17: one row stretched the colony
-## column to half the screen and pushed the build pane off it): up to 3 in a row, 4 as 2 + 2,
-## 5 as 3 + 2, 6 as 3 + 3, 7 as 4 + 3; never more than 4 across. Each cell a fixed width, its
-## name wrapped under the picture.
-const DEFENCE_CELL := 68.0
+const DEFENCE_CELL := 76.0 # a defence's picture and its wrapped name
 
 
+## How many defences go in each row (owner, 2026-12-17): up to 3 in one row, 4 as 2 + 2, 5 as
+## 3 + 2, 6 as 3 + 3, 7 as 4 + 3; never more than 4 across.
+static func defence_rows(count: int) -> Array:
+	if count <= 0:
+		return []
+	var rows := 1 if count <= 3 else maxi(2, ceili(count / 4.0))
+	var per_row := ceili(count / float(rows))
+	var out := []
+	var left := count
+	while left > 0:
+		out.append(mini(per_row, left))
+		left -= per_row
+	return out
+
+
+## The built defences, centred in balanced rows (defence_rows) of fixed-width cells, each name
+## wrapped under its picture, so the pane keeps its width.
 func _defences_row() -> Control:
 	var built: Array = colony.defences.filter(func(d: Dictionary) -> bool: return d.built)
-	var rows := 1 if built.size() <= 3 else maxi(2, ceili(built.size() / 4.0))
-	var per_row := ceili(built.size() / float(rows))
+	var per_row: int = defence_rows(built.size())[0] if not built.is_empty() else 1
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	var row: HBoxContainer = null
