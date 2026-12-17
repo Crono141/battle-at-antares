@@ -95,7 +95,7 @@ func draw_layer(canvas: CanvasItem, back: bool) -> void:
 ## The planet under a world point, or -1.
 func pick(world: Vector2) -> int:
 	var system: Dictionary = galaxy.system
-	if system.is_empty() or modulate.a < 0.5 or system.get("view", "full") != "full":
+	if system.is_empty() or modulate.a < 0.2 or system.get("view", "full") != "full": # hoverable early in its fade-in
 		return -1
 	var k: float = galaxy.system_scale
 	var origin: Vector2 = galaxy.star_position(galaxy.system_star) - BOX_CENTER * k

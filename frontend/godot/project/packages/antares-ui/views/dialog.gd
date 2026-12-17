@@ -442,7 +442,7 @@ func _bombing_body(request: Dictionary) -> Control:
 	left.custom_minimum_size.x = 320
 	body.add_child(left)
 	_bombing_picture = request.get("picture", {})
-	_bombing_rendered = bool(Themes.saved_value("galaxy", "rendered", true)) # once: the globe is fitted every frame
+	_bombing_rendered = Globe.rendered_look() # the planet a globe (sprite_rect), the blasts shaders
 	_bombing_planet = preload("sprite_rect.gd").new()
 	_bombing_planet.custom_minimum_size = Vector2(PLANET_BOX, PLANET_BOX)
 	_bombing_planet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -620,30 +620,6 @@ func _fit_bombing_planet() -> void:
 	var side := planet_size * (PLANET_BOX / HUGE_PLANET_PX) # screen px per original pixel, for every planet
 	if _bombing_planet.custom_minimum_size != side:
 		_bombing_planet.custom_minimum_size = side
-	_fit_bombing_globe()
-
-
-## The planet as the rendered globe (owner, 2026-12-17: the window still showed the old picture),
-## as in the battle, when the galaxy look is Rendered. The picture stays for its size, unseen.
-func _fit_bombing_globe() -> void:
-	var globe: Node2D = _bombing_planet.get_node_or_null("Globe")
-	if not _bombing_rendered:
-		if globe != null:
-			globe.queue_free()
-			_bombing_planet.self_modulate.a = 1.0
-		return
-	if globe == null:
-		var ramp := Globe.colour_ramp(_bombing_planet.texture)
-		if ramp.is_empty():
-			return # asked again when its art comes
-		var entry := int(_bombing_picture.get("entry", 0))
-		globe = Globe.make("Globe", clampi(entry / 6, 0, 9), ramp, Vector3(-0.6, -0.45, 0.65), 0.37, 0.0, TAU / 60.0, 0.25)
-		_bombing_planet.add_child(globe)
-		_bombing_planet.move_child(globe, 0) # under the bombs' blasts
-	var box := _bombing_planet.custom_minimum_size
-	globe.position = box / 2.0
-	globe.scale = Vector2.ONE * box.x * 0.5 * Globe.EXTENT
-	_bombing_planet.self_modulate.a = 0.0
 
 
 const BLAST_SHADER := preload("../galaxy/blast.gdshader")
@@ -751,6 +727,7 @@ func hover_fleet_owner(owner: int) -> void:
 		var row: Button = _fleet_rows[id]
 		if not is_instance_valid(row):
 			continue
+		_brighten(row, id == owner)
 		if id == owner:
 			row.add_theme_color_override("font_color", lit)
 		elif row.has_meta("color"):
@@ -762,10 +739,12 @@ func hover_fleet_owner(owner: int) -> void:
 	for id: int in _planet_rows:
 		var row: Button = _planet_rows[id]
 		if is_instance_valid(row) and _colony_owner(id) >= 0:
-			if owner >= 0 and not _fleet_rows.has(owner) and _colony_owner(id) == owner:
+			var on := owner >= 0 and not _fleet_rows.has(owner) and _colony_owner(id) == owner
+			if on:
 				row.add_theme_color_override("font_color", lit)
 			else:
 				row.remove_theme_color_override("font_color")
+			_brighten(row, on)
 
 
 ## A popup whose targets are sides (select combat): a fleet on the map stands for its side. Not the
@@ -806,6 +785,14 @@ func _light_row(planet_id: int) -> void:
 			row.add_theme_color_override("font_color", lit)
 		else:
 			row.remove_theme_color_override("font_color")
+		_brighten(row, id == planet_id)
+
+
+## A row lit from the map, brighter than the theme's colour change alone (owner, 2026-12-17: the
+## lit row hardly showed), as the system pane lights its rows.
+static func _brighten(row: Control, on: bool) -> void:
+	var refused := row is BaseButton and (row as BaseButton).disabled # a refused target stays greyed
+	row.modulate = Color(1.45, 1.45, 1.35) if on and not refused else Color.WHITE
 
 
 ## The right click's card for a planet this popup knows (a row, or the planet on the map); false
