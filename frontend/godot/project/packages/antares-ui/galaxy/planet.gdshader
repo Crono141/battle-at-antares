@@ -23,6 +23,8 @@ uniform float tilt = 0.3; // radians
 // The quad's half-size over the globe's radius (room for the atmosphere's rim).
 uniform float extent = 1.12;
 
+// The hash and value noise below follow the widely used pattern from Inigo Quilez's value-noise
+// articles and Shadertoy examples (MIT), written out here for this shader.
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
 	p *= 17.0;

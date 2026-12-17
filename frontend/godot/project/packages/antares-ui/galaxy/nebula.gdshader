@@ -15,6 +15,8 @@ void vertex() {
 	fade = COLOR.a;
 }
 
+// The hash and value noise below follow the widely used pattern from Inigo Quilez's value-noise
+// articles and Shadertoy examples (MIT), written out here for this shader.
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
 	p *= 17.0;

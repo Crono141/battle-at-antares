@@ -2,7 +2,8 @@ extends Node2D
 ## The open system's planets on the map (WP3.3f): the legacy system box's orbit rings and rotating
 ## planets (BUFFER0.LBX), laid out as the box lays them out, centred on the star at the galaxy's
 ## `system_scale` world units per box pixel. The galaxy fades this layer in when a system opens.
-## The player's colonies get their owner's ring, the selected planet a white one.
+## The hovered or selected planet gets a glowing ellipse round its base (its owner's colour for a
+## colony, white otherwise; `Marks`).
 ## Rendered look (owner, 2026-12-15, `galaxy.rendered`): each planet is a lit, turning globe
 ## (planet.gdshader) in its own child node, under the star (OrbitsBack) on the far half of its
 ## orbit and over it on the near half, coloured from its own picture.

@@ -11,9 +11,11 @@ uniform vec3 star_color : source_color = vec3(1.0, 0.9, 0.6);
 // The disc's radius as a fraction of the quad's half-size.
 uniform float core = 0.24;
 uniform float seed = 0.0;
-// 0..1: how much of the glow is drawn (the map's far zoom keeps it small).
+// 0..1: how much of the glow is drawn (always 1 for now: nothing sets it).
 uniform float glow = 1.0;
 
+// The hash and value noise below follow the widely used pattern from Inigo Quilez's value-noise
+// articles and Shadertoy examples (MIT), written out here for this shader.
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
 	p *= 17.0;

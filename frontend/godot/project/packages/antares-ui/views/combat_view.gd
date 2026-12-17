@@ -791,22 +791,28 @@ func _sync_ships() -> void:
 ## sprite, as wide as the picture (CMBTPLNT's planets fill their frame), the picture hidden. Its
 ## climate is the picture's (entry = size + climate * 6); lit from the upper left, turning slowly.
 func _apply_globe(e: Dictionary, s: Dictionary, picture: Texture2D) -> void:
-	if e.has("globe"):
-		return
-	if not bool(Themes.saved_value("galaxy", "rendered", true)):
-		e["globe"] = null
-		return
-	var ramp := Globe.colour_ramp(picture)
-	if ramp.is_empty():
-		return # asked again with the next frame's texture
 	var sprite: Sprite2D = e.sprite
-	var globe := Globe.make("Globe", clampi(int(e.entry) / 6, 0, 9), ramp, Vector3(-0.6, -0.45, 0.65), 0.37, 0.0,
-		TAU / 60.0, 0.25)
+	var globe: Node2D = e.get("globe")
+	# The look can change during the battle (Options' GALAXY LOOK): the globe follows it.
+	if not bool(Themes.saved_value("galaxy", "rendered", true)):
+		if globe != null:
+			globe.queue_free()
+			e.erase("globe")
+			sprite.self_modulate.a = 1.0
+		return
+	if globe == null:
+		var ramp := Globe.colour_ramp(picture)
+		if ramp.is_empty():
+			return # asked again with the next frame's texture
+		globe = Globe.make("Globe", clampi(int(e.entry) / 6, 0, 9), ramp, Vector3(-0.6, -0.45, 0.65), 0.37, 0.0,
+			TAU / 60.0, 0.25)
+		sprite.add_child(globe)
+		e["globe"] = globe
+	# Sized on every call: the 1x picture stands in while HD art decodes, then the HD one (another
+	# scale) replaces it, and the sprite's own scale changes with it.
 	var box: Vector2 = s.size
 	globe.scale = Vector2.ONE * box.x * 0.5 * float(s.scale) * Globe.EXTENT
-	sprite.add_child(globe)
 	sprite.self_modulate.a = 0.0 # the picture stays for its size and picking, unseen
-	e["globe"] = globe
 
 
 func _facing_angle(ship: Dictionary) -> float:
@@ -999,6 +1005,10 @@ func _process(delta: float) -> void:
 		if status == 4: # phased out: own ships faint, others unseen
 			look.a *= 0.25 if _mine(ship_now) else 0.0
 		e.sprite.self_modulate = look
+		var globe: Node2D = e.get("globe")
+		if globe != null:
+			globe.modulate = look # the planet's fades and effects, on the globe that shows it
+			e.sprite.self_modulate.a = 0.0 # its picture stays for size and picking, unseen
 		var mat := e.sprite.material as ShaderMaterial
 		if mat != null:
 			mat.set_shader_parameter("darkness", 0.0 if dark.is_empty() else float(dark[0]))
