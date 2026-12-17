@@ -25,6 +25,8 @@ const STAR_SHADER := preload("../galaxy/star.gdshader")
 ## star and the planets as the galaxy's shaders, rebuilt when the system or the view's size changes.
 var _bodies: Node2D
 var _built_key := ""
+var _system_key := "" # the system's part of the key, worked out once per system
+var _retry_at := 0.0 # waiting for pictures: the next try (not every frame)
 
 
 func _ready() -> void:
@@ -42,6 +44,7 @@ func _ready() -> void:
 func show_system(result: Dictionary, star_entry: Dictionary) -> void:
 	system = result
 	star = star_entry
+	_system_key = "%s|%s" % [JSON.stringify(system.get("planets", [])).hash(), str(star.get("sprite", -1))]
 	_hovered = -1
 	_card.text = ""
 	queue_redraw()
@@ -61,9 +64,11 @@ func _rendered() -> bool:
 ## The shader nodes for this system at this size; built again when either changes, and until every
 ## planet's colours have arrived.
 func _build_bodies() -> void:
-	var key := "%s|%s|%s|%s" % [str(size), JSON.stringify(system.get("planets", [])).hash(), str(star.get("sprite", -1)), _rendered()]
+	var key := "%s|%s|%s" % [str(size), _system_key, _rendered()]
 	if key == _built_key:
 		return
+	if _built_key == "" and _time < _retry_at:
+		return # still waiting for pictures: a try every quarter second
 	if _bodies != null:
 		_bodies.queue_free()
 		_bodies = null
@@ -103,7 +108,9 @@ func _build_bodies() -> void:
 		var pad := Vector2.ONE * 10.0 * k
 		ring.draw.connect(func(): ring.draw_rect(Rect2(-radii - pad, (radii + pad) * 2.0), Color.WHITE))
 		_bodies.add_child(ring)
+	var waiting := false
 	if not star.is_empty():
+		waiting = art.texture("BUFFER0.LBX", int(star.sprite)) == null or art.sprite("BUFFER0.LBX", int(star.sprite)).is_empty()
 		var color := _star_color(int(star.sprite))
 		var body := Node2D.new()
 		var sm := ShaderMaterial.new()
@@ -118,12 +125,11 @@ func _build_bodies() -> void:
 		body.scale = Vector2.ONE * half * k * 2.4 * 1.1 # the picture's size as _draw scales it, and its glow
 		body.draw.connect(func(): body.draw_rect(Rect2(-1, -1, 2, 2), Color.WHITE))
 		_bodies.add_child(body)
-	var waiting := false
 	for planet: Dictionary in system.get("planets", []):
 		if int(planet.sprite) < 0:
 			continue
 		var climate := Globe.climate_of("BUFFER0.LBX", int(planet.sprite))
-		var ramp := Globe.colour_ramp(art.texture("BUFFER0.LBX", int(planet.sprite)))
+		var ramp: Array = Globe.picture_looks("BUFFER0.LBX/%d" % int(planet.sprite), art.texture("BUFFER0.LBX", int(planet.sprite)))[0]
 		if ramp.is_empty():
 			waiting = true
 			continue
@@ -141,7 +147,8 @@ func _build_bodies() -> void:
 		globe.scale = Vector2.ONE * r * Globe.EXTENT
 		_bodies.add_child(globe)
 	if waiting:
-		_built_key = "" # again next frame, when the pictures have come
+		_built_key = "" # again soon, when the pictures have come
+		_retry_at = _time + 0.25
 
 
 ## The star picture's hue at full strength (as the galaxy's stars take it).

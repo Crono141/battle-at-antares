@@ -5799,6 +5799,7 @@ var _console_weapons: VBoxContainer
 var _console_scroll: ScrollContainer
 var _console_head_pad: Control # the header's room over the rows' scroll bar, so the columns line up
 var _console_systems: Label
+var systems_scroll: ScrollContainer # the systems text's scroll (one console height for every ship)
 var _console_buttons: VBoxContainer
 var _console_target: MarginContainer
 var _console_rule: Control
@@ -5915,7 +5916,7 @@ func _build_console() -> void:
 	_console_systems.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	# In a scroll of the row's height (owner, 2026-12-17: a ship with more specials wrapped to more
 	# lines and the console's frame grew; it keeps one height for every ship).
-	var systems_scroll := ScrollContainer.new()
+	systems_scroll = ScrollContainer.new()
 	systems_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	systems_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	systems_scroll.size_flags_stretch_ratio = 0.5
@@ -5991,11 +5992,13 @@ func _refresh_console() -> void:
 	var index := int(state.get("ship", -1))
 	var acting := _ship(index)
 	var mine := _alive(acting) and _mine(acting)
-	for c in [_console_name, _console_sub, _console_picture, _console_bars, _console_scroll, _console_systems]:
+	for c in [_console_name, _console_sub, _console_picture, _console_bars, _console_scroll, systems_scroll]:
 		(c as CanvasItem).modulate.a = 1.0 if mine else 0.0
 	_refresh_fleets()
 	if not mine:
 		return
+	if _console_ship != index:
+		systems_scroll.scroll_vertical = 0 # a new ship's text from its top
 	_console_ship = index
 	var scan: Dictionary = acting.get("scan", {})
 	_console_name.text = String(acting.get("name", ""))

@@ -791,7 +791,8 @@ func _light_row(planet_id: int) -> void:
 ## A row lit from the map, brighter than the theme's colour change alone (owner, 2026-12-17: the
 ## lit row hardly showed), as the system pane lights its rows.
 static func _brighten(row: Control, on: bool) -> void:
-	row.modulate = Color(1.45, 1.45, 1.35) if on else Color.WHITE
+	var refused := row is BaseButton and (row as BaseButton).disabled # a refused target stays greyed
+	row.modulate = Color(1.45, 1.45, 1.35) if on and not refused else Color.WHITE
 
 
 ## The right click's card for a planet this popup knows (a row, or the planet on the map); false

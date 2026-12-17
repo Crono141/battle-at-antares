@@ -135,6 +135,10 @@ static func dress(rect: TextureRect, lbx: String, entry: int) -> void:
 		rect.set_meta("globe_src", [lbx, entry])
 		if not rect.is_in_group(GROUP):
 			rect.add_to_group(GROUP)
+	elif rect.is_in_group(GROUP):
+		# Not a planet any more: the look switch must not dress it from its old picture.
+		rect.remove_meta("globe_src")
+		rect.remove_from_group(GROUP)
 	if globe != null and (climate < 0 or not rendered_look() or String(globe.get_meta("key", "")) != key):
 		rect.remove_child(globe)
 		globe.queue_free()
@@ -142,21 +146,39 @@ static func dress(rect: TextureRect, lbx: String, entry: int) -> void:
 	if climate < 0 or not rendered_look() or rect.texture == null:
 		rect.self_modulate.a = 1.0
 		return
-	if globe == null:
-		var ramp := colour_ramp(rect.texture)
-		if ramp.is_empty():
+	var looks := picture_looks(key, rect.texture)
+	if (looks[0] as Array).is_empty():
+		if globe == null:
 			rect.self_modulate.a = 1.0
 			return # dressed again when its art comes
-		globe = make("Globe", climate, ramp, UI_LIGHT, fmod(float(entry) * 0.7548777, 1.0), 0.0, TAU / 60.0, 0.25)
+	if globe == null:
+		globe = make("Globe", climate, looks[0], UI_LIGHT, fmod(float(entry) * 0.7548777, 1.0), 0.0, TAU / 60.0, 0.25)
 		globe.set_meta("key", key)
-		globe.set_meta("disc", disc_of(rect.texture))
 		rect.add_child(globe)
 		rect.move_child(globe, 0)
 		if not rect.has_meta("globe_follows"):
 			rect.set_meta("globe_follows", true)
 			rect.resized.connect(func(): place(rect))
+	globe.set_meta("disc", looks[1]) # the current picture's (HD art may frame it differently)
 	place(rect)
 	rect.self_modulate.a = 0.0
+
+
+## A picture's colour ramp and disc, decoded once per texture (a list of planets rebuilt asks for
+## the same few pictures again and again).
+static var _looks := {}
+
+
+static func picture_looks(key: String, tex: Texture2D) -> Array:
+	var rid := tex.get_rid() if tex != null else RID()
+	var cached: Array = _looks.get(key, [])
+	if not cached.is_empty() and cached[2] == rid:
+		return cached
+	var ramp := colour_ramp(tex)
+	var looks := [ramp, disc_of(tex), rid]
+	if not ramp.is_empty():
+		_looks[key] = looks
+	return looks
 
 
 ## The globe over where the rect draws its picture's disc (KEEP_ASPECT_CENTERED, or stretched).
@@ -167,12 +189,13 @@ static func place(rect: TextureRect) -> void:
 	var tex_size := rect.texture.get_size()
 	var k := minf(rect.size.x / tex_size.x, rect.size.y / tex_size.y)
 	var offset := (rect.size - tex_size * k) * 0.5
+	var ks := Vector2(k, k)
 	if rect.stretch_mode == TextureRect.STRETCH_SCALE:
-		k = rect.size.x / tex_size.x
+		ks = rect.size / tex_size
 		offset = Vector2.ZERO
 	var disc: Rect2 = globe.get_meta("disc", Rect2(0, 0, 1, 1))
-	globe.position = offset + (disc.position + disc.size * 0.5) * tex_size * k
-	globe.scale = Vector2.ONE * disc.size.x * tex_size.x * k * 0.5 * EXTENT
+	globe.position = offset + (disc.position + disc.size * 0.5) * tex_size * ks
+	globe.scale = Vector2.ONE * disc.size.x * tex_size.x * minf(ks.x, ks.y) * 0.5 * EXTENT
 
 
 ## Every dressed rect again (the look switched).

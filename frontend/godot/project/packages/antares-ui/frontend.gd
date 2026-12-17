@@ -6526,7 +6526,7 @@ func _smoke_native() -> void:
 			Input.parse_input_event(hover_motion)
 			await get_tree().create_timer(0.3).timeout
 			var planet_row: Button = _views.dialog._planet_rows.get(sc_planet)
-			var row_lit_by_map: bool = planet_row != null and planet_row.has_theme_color_override("font_color")
+			var row_lit_by_map: bool = planet_row != null and planet_row.modulate != Color.WHITE # brightened (a preselected row has a colour already)
 			print("smoke: select combat pointer over planet %d at %s: map marks %d, row lit %s; under the pointer %s, orbits alpha %.2f, system view %s" % [sc_planet, screen_at,
 				galaxy.hovered_planet, row_lit_by_map, get_viewport().gui_get_hovered_control(), galaxy.get_node("Orbits").modulate.a, galaxy.system.get("view", "?")])
 			if shots != "":
