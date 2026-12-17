@@ -334,14 +334,16 @@ func _output_block(runs: Array, width: float) -> Control:
 
 
 ## Where a job's colonists break onto a second line (0: one line): when one line would be wider
-## than WRAP_WIDTH, at the change of race nearest the middle, or the middle with one race.
+## than WRAP_WIDTH, at the change of race nearest the middle that leaves both lines within it, else
+## in the middle.
 static func colonist_break(sprites: Array, step: float) -> int:
 	var n := sprites.size()
 	if n * step <= WRAP_WIDTH:
 		return 0
 	var best := -1
 	for i in range(1, n):
-		if sprites[i] != sprites[i - 1] and (best < 0 or absi(i * 2 - n) < absi(best * 2 - n)):
+		var fits := maxi(i, n - i) * step <= WRAP_WIDTH # a lopsided race change would leave a line too long
+		if sprites[i] != sprites[i - 1] and fits and (best < 0 or absi(i * 2 - n) < absi(best * 2 - n)):
 			best = i
 	return best if best > 0 else (n + 1) / 2
 

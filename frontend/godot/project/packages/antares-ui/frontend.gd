@@ -5942,7 +5942,7 @@ func _smoke_native() -> void:
 			var short_bc := [{"kind": "net", "sprite": 1, "count": 3}, {"kind": "gap"}, {"kind": "export", "sprite": 1, "count": 2}]
 			var lines_ok: bool = cp.output_lines(long_bc).size() == 2 and (cp.output_lines(long_bc)[1] as Array).size() == 1 \
 				and cp.output_lines(short_bc).size() == 1 and cp.output_lines([{"kind": "net", "sprite": 1, "count": 14}]).size() == 1
-			var breaks_ok: bool = cp.colonist_break([1, 1, 1, 1], 26.0) == 0 and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2], 26.0) == 10 \
+			var breaks_ok: bool = cp.colonist_break([1, 1, 1, 1], 26.0) == 0 and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2], 26.0) == 9 and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2], 26.0) == 6 \
 				and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 26.0) == 6 and cp.colonist_break([1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3], 26.0) == 5
 			print("smoke: colony columns: output rows split at the gap %s, colonists split by race %s" % [lines_ok, breaks_ok])
 			# The colony whose BC row is longest, as the pane shows it.
