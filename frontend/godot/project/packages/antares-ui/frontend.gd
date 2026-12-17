@@ -5935,6 +5935,39 @@ func _smoke_native() -> void:
 			if not split_ok or not on_screen or rows != wanted:
 				await host.smoke_fail("the colony columns don't fit (rows %s, wanted %s; colony pane %.0f wide)" % [rows, wanted, pane.size.x])
 				return
+			# Long rows on two lines (owner, 2026-12-17: BC as the defences wrap; population and the
+			# job outputs too): split at the screen's gap, or by race; short rows stay on one.
+			var cp := preload("views/colony_pane.gd")
+			var long_bc := [{"kind": "net", "sprite": 1, "count": 9}, {"kind": "gap"}, {"kind": "export", "sprite": 1, "count": 4}]
+			var short_bc := [{"kind": "net", "sprite": 1, "count": 3}, {"kind": "gap"}, {"kind": "export", "sprite": 1, "count": 2}]
+			var lines_ok: bool = cp.output_lines(long_bc).size() == 2 and (cp.output_lines(long_bc)[1] as Array).size() == 1 \
+				and cp.output_lines(short_bc).size() == 1 and cp.output_lines([{"kind": "net", "sprite": 1, "count": 14}]).size() == 1
+			var breaks_ok: bool = cp.colonist_break([1, 1, 1, 1], 26.0) == 0 and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2], 26.0) == 10 \
+				and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 26.0) == 6 and cp.colonist_break([1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3], 26.0) == 5
+			print("smoke: colony columns: output rows split at the gap %s, colonists split by race %s" % [lines_ok, breaks_ok])
+			# The colony whose BC row is longest, as the pane shows it.
+			var bc_source := {}
+			var bc_most := -1
+			for c in 250:
+				var data: Dictionary = await _query_args({"what": "colony", "colony": c})
+				if data.get("ok", false) and data.get("mine", true) and not data.get("outpost", false):
+					var n := 0
+					for r: Dictionary in data.rows.bc.icons:
+						n += int(r.get("count", 1)) if r.kind != "gap" else 1
+					if n > bc_most:
+						bc_most = n
+						bc_source = data
+			_open_colony_at(int(bc_source.star), int(bc_source.colony), false)
+			await get_tree().create_timer(1.2).timeout
+			var money: Control = pane.get_node("Scroll/Box/Money").get_child(0)
+			var money_lines := money.get_child_count() if money is VBoxContainer else 1
+			var want_lines: int = cp.output_lines(bc_source.rows.bc.icons).size()
+			print("smoke: colony columns: colony %d's BC row of %d icons on %d lines (wanted %d), pane %.0f wide" % [int(bc_source.colony), bc_most, money_lines, want_lines, pane.size.x])
+			if shots != "":
+				await host.shot(shots + "/colony-columns-bc.png")
+			if not lines_ok or not breaks_ok or money_lines != want_lines:
+				await host.smoke_fail("the colony pane's long rows don't wrap as wanted")
+				return
 			game.request_game_quit()
 			return
 		if arg == "--landscape":
