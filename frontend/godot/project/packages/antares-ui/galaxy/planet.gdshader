@@ -327,5 +327,7 @@ void fragment() {
 		rgb = mix(air, rgb, alpha);
 		alpha = max(alpha, halo);
 	}
-	COLOR = vec4(rgb, alpha * COLOR.a);
+	// COLOR is the node's modulate (no texture): its colour tints and brightens the globe (a battle
+	// planet's shield-hit flash, its effects), its alpha fades it.
+	COLOR = vec4(rgb * COLOR.rgb, alpha * COLOR.a);
 }
