@@ -1110,6 +1110,10 @@ const MIN_LOGICAL := Vector2(1280, 720) # the panes side by side over the galaxy
 const PANES_MARGIN := 110.0
 ## The build pane's narrowest layout (its two columns), across (interface pixels).
 const BUILD_PANE_MIN := 560.0
+## The system and colony panes across with their frames and scroll bars (interface pixels; fixed:
+## their contents have fixed widths, the colony's defences wrap).
+const SYSTEM_PANE_OUTER := 380.0
+const COLONY_PANE_OUTER := 440.0
 
 
 func _apply_saved_scale() -> void:
@@ -1165,7 +1169,9 @@ func max_ui_scale() -> float:
 	# A fixed width for the build pane, never its measured one: that changes with the layout the
 	# scale itself gives, and the two fed each other until the message queue overflowed (owner,
 	# 2026-11-14: a crash dragging the window wider with the build pane open).
-	need.x = maxf(need.x, 372.0 + 340.0 + BUILD_PANE_MIN + PANES_MARGIN)
+	# The panes' real outer widths (owner, 2026-12-17: the plan took the colony pane's content width,
+	# 340, for its outer 438, so a window the plan let through still pushed the build pane off).
+	need.x = maxf(need.x, SYSTEM_PANE_OUTER + COLONY_PANE_OUTER + BUILD_PANE_MIN + PANES_MARGIN)
 	if _views.has("side_tabs"):
 		var tabs: Control = _views.side_tabs
 		need.y = maxf(need.y, tabs.get_combined_minimum_size().y + tabs.offset_top - tabs.offset_bottom)
@@ -5873,6 +5879,53 @@ func _smoke_native() -> void:
 			print("smoke: pane after a tall frame mid-slide: %s (settled %s)" % [pane.get_rect(), settled])
 			if pane.size.y > limit or pane.position.y < 0.0:
 				await host.smoke_fail("the system pane stayed stretched after a tall frame")
+				return
+			game.request_game_quit()
+			return
+		if arg == "--colony-columns":
+			# Play-test item 81 (owner, 2026-12-17): in a small window the colony column took half the
+			# screen (its defences in one row) and the build pane ran off it. The colony with the most
+			# defences, its build pane open: the three columns on the screen, defences in balanced rows.
+			var wide := OS.get_environment("SMOKE_WINDOW").split("x")
+			get_window().size = Vector2i(int(wide[0]), int(wide[1])) if wide.size() == 2 else Vector2i(1280, 720)
+			await get_tree().create_timer(0.8).timeout
+			var source := {}
+			var most := -1
+			for c in 250:
+				var data: Dictionary = await _query_args({"what": "colony", "colony": c})
+				if data.get("ok", false) and data.get("mine", true) and not data.get("outpost", false):
+					var built := (data.get("defences", []) as Array).filter(func(d: Dictionary) -> bool: return d.built).size()
+					if built > most:
+						most = built
+						source = data
+			_open_colony_at(int(source.star), int(source.colony), false)
+			await get_tree().create_timer(1.0).timeout
+			_open_build_pane(int(source.colony), false)
+			await get_tree().create_timer(1.2).timeout
+			var pane := _view("colony_pane")
+			var build := _view("build_pane")
+			var view := get_viewport().get_visible_rect()
+			var rows: Array = []
+			var holder: Control = pane.get_node("Scroll/Box/Defences")
+			if holder.get_child_count() > 0:
+				for row: Node in holder.get_child(0).get_children():
+					rows.append(row.get_child_count())
+			var rects := [_view("system_pane").get_global_rect(), pane.get_global_rect(), build.get_global_rect()]
+			var on_screen: bool = rects.all(func(r: Rect2) -> bool: return view.grow(1.0).encloses(r))
+			print("smoke: colony columns at window %s (scale %.2f, view %s): colony %d with %d defences in rows %s; system %s, colony %s, build %s; all on screen %s" % [
+				get_window().size, get_window().content_scale_factor, view.size, int(source.colony), most, rows, rects[0], rects[1], rects[2], on_screen])
+			if shots != "":
+				await host.shot(shots + "/colony-columns.png")
+			var wanted: Array = [] if most <= 0 else ([most] if most <= 3 else [])
+			if most > 3:
+				var n_rows := maxi(2, ceili(most / 4.0))
+				var per := ceili(most / float(n_rows))
+				var left := most
+				while left > 0:
+					wanted.append(mini(per, left))
+					left -= per
+			if not on_screen or rows != wanted or pane.size.x > COLONY_PANE_OUTER:
+				await host.smoke_fail("the colony columns don't fit (rows %s, wanted %s; colony pane %.0f wide)" % [rows, wanted, pane.size.x])
 				return
 			game.request_game_quit()
 			return
