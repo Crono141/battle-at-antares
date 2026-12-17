@@ -41,6 +41,12 @@ namespace antares::game_install {
             return text;
         }
 
+        // The files setup copies, by upper-case name: the game's LBX files, and LANGUAGE.INI,
+        // which tells the game which language a translated copy's text files are in.
+        bool Copied_(const std::string& name) {
+            return (name.size() > 4 && name.compare(name.size() - 4, 4, ".LBX") == 0) || name == "LANGUAGE.INI";
+        }
+
         // The regular files in `folder` by upper-case name (the game opens them in any case).
         std::map<std::string, fs::directory_entry> Files_(const fs::path& folder) {
             std::map<std::string, fs::directory_entry> files;
@@ -291,7 +297,7 @@ namespace antares::game_install {
         }
         check.patched = files.count("PATCH13.LBX") != 0;
         for (const auto& [name, entry] : files) {
-            if (name.size() > 4 && name.compare(name.size() - 4, 4, ".LBX") == 0) {
+            if (Copied_(name)) {
                 std::error_code size_error;
                 check.to_copy.push_back(Text_(entry.path().filename()));
                 check.bytes += entry.file_size(size_error);
@@ -416,10 +422,55 @@ namespace antares::game_install {
             return true;
         }
 
-        uint64_t Size_Or_None_(const fs::path& path) {
-            std::error_code error;
-            const uint64_t size = fs::file_size(path, error);
-            return error ? UINT64_MAX : size;
+        // Whether two files hold the same bytes: the sizes first, then the content.
+        bool Same_Content_(const fs::path& one, const fs::path& other) {
+            std::error_code one_error, other_error;
+            if (fs::file_size(one, one_error) != fs::file_size(other, other_error) || one_error || other_error) return false;
+            std::ifstream first(one, std::ios::binary), second(other, std::ios::binary);
+            std::vector<char> first_buffer(1 << 16), second_buffer(1 << 16);
+            while (first && second) {
+                first.read(first_buffer.data(), static_cast<std::streamsize>(first_buffer.size()));
+                second.read(second_buffer.data(), static_cast<std::streamsize>(second_buffer.size()));
+                const std::streamsize got = first.gcount();
+                if (got != second.gcount() || std::memcmp(first_buffer.data(), second_buffer.data(), static_cast<size_t>(got)) != 0) return false;
+            }
+            return first.eof() && second.eof();
+        }
+
+        // After a complete import, removes the files setup manages (Copied_) that the import didn't
+        // write, so `target` holds one copy of the game and nothing of an earlier, different one: a
+        // language's own LBX files, a translated copy's LANGUAGE.INI. `written` are the names the
+        // import wrote. A file in another case than the one written goes too, unless it is that
+        // same file on a disk that ignores case. Every other file (saves, packs) is left alone.
+        bool Remove_Stale_(const fs::path& target, const std::vector<std::string>& written, std::string* error) {
+            std::map<std::string, std::string> by_upper; // upper-case name -> the name written
+            for (const std::string& name : written) by_upper[Upper_(name)] = name;
+            std::vector<fs::path> stale;
+            std::error_code code;
+            for (const fs::directory_entry& entry : fs::directory_iterator(target, code)) {
+                std::error_code type_error;
+                if (!entry.is_regular_file(type_error)) continue;
+                const std::string name = Text_(entry.path().filename());
+                if (!Copied_(Upper_(name))) continue;
+                const auto it = by_upper.find(Upper_(name));
+                if (it != by_upper.end()) {
+                    std::error_code same_error;
+                    if (it->second == name || fs::equivalent(entry.path(), target / Path_(it->second), same_error)) continue;
+                }
+                stale.push_back(entry.path());
+            }
+            if (code) {
+                *error = "Can't list " + Text_(target) + ": " + code.message();
+                return false;
+            }
+            for (const fs::path& path : stale) {
+                fs::remove(path, code);
+                if (code) {
+                    *error = "Can't remove " + Text_(path) + " (it's from an earlier copy): " + code.message();
+                    return false;
+                }
+            }
+            return true;
         }
     } // namespace
 
@@ -922,7 +973,7 @@ namespace antares::game_install {
             check.archive_offset = data_offset;
             std::map<std::string, uint64_t> found; // upper-case name -> size
             for (const s_inno_file& entry : inno) {
-                if (Upper_(entry.name).size() > 4 && Upper_(entry.name).compare(Upper_(entry.name).size() - 4, 4, ".LBX") == 0) found[Upper_(entry.name)] = entry.size;
+                if (Copied_(Upper_(entry.name))) found[Upper_(entry.name)] = entry.size;
             }
             check.missing.clear();
             for (const std::string& name : game_files::Required_Files()) {
@@ -986,7 +1037,7 @@ namespace antares::game_install {
             }
             check.patched = files.count("PATCH13.LBX") != 0;
             for (const auto& [name, entry] : files) {
-                if (name.size() > 4 && name.compare(name.size() - 4, 4, ".LBX") == 0) {
+                if (Copied_(name)) {
                     check.to_copy.push_back(entry.first);
                     check.bytes += entry.second;
                 }
@@ -1035,7 +1086,7 @@ namespace antares::game_install {
         }
         check.patched = files.count("PATCH13.LBX") != 0;
         for (const auto& [name, entry] : files) {
-            if (name.size() > 4 && name.compare(name.size() - 4, 4, ".LBX") == 0) {
+            if (Copied_(name)) {
                 check.to_copy.push_back(entry.first);
                 check.bytes += entry.second;
             }
@@ -1052,7 +1103,16 @@ namespace antares::game_install {
             progress->finished = true;
             return false;
         };
-        const char* stopped = "Stopped. The files extracted so far are kept: Try again carries on from there.";
+        // Entries are always extracted, even over a file already there: that file may be from a
+        // different copy, and checking it would mean unpacking the entry anyway.
+        const char* stopped = "Stopped. Try again to extract the files again.";
+        std::vector<std::string> written; // file names, for Remove_Stale_
+        const auto finished = [&](const fs::path& target) {
+            std::string stale_error;
+            if (!Remove_Stale_(target, written, &stale_error)) return fail(stale_error);
+            progress->finished = true;
+            return true;
+        };
         std::string error;
         if (check.installer == INSTALLER_WINDOWS) {
             const fs::path target = Path_(target_text);
@@ -1080,10 +1140,6 @@ namespace antares::game_install {
                     progress->current = entry.name;
                 }
                 const fs::path final_path = target / Path_(entry.name);
-                if (Size_Or_None_(final_path) == entry.size) { // already there from an earlier try
-                    progress->bytes_done += entry.size;
-                    continue;
-                }
                 const fs::path temporary = target / Path_(entry.name + ".part");
                 FILE* out = Open_Write_(temporary);
                 if (out == nullptr) {
@@ -1126,11 +1182,11 @@ namespace antares::game_install {
                     failure = "Can't finish " + entry.name + ": " + code.message();
                     break;
                 }
+                written.push_back(entry.name);
             }
             std::fclose(file);
             if (!failure.empty()) return fail(failure);
-            progress->finished = true;
-            return true;
+            return finished(target);
         }
         if (check.installer == INSTALLER_MAC) {
             const fs::path target = Path_(target_text);
@@ -1169,13 +1225,10 @@ namespace antares::game_install {
                     progress->current = file_name;
                 }
                 final_path = target / Path_(file_name);
-                if (Size_Or_None_(final_path) == size) { // already there from an earlier try
-                    progress->bytes_done += size;
-                    return true;
-                }
                 pending = target / Path_(file_name + ".part");
                 out = Open_Write_(pending);
                 if (out == nullptr) return false;
+                written.push_back(file_name);
                 progress->bytes_done += size; // counted as it starts; the bar moves per file
                 *sink = out;
                 return true; }, &error);
@@ -1190,8 +1243,7 @@ namespace antares::game_install {
                 fs::remove(pending, code);
                 return fail(error.empty() ? "Extracting failed (is the disk full, or the installer damaged?)." : error + ".");
             }
-            progress->finished = true;
-            return true;
+            return finished(target);
         }
         s_zip zip;
         uint64_t start = 0;
@@ -1211,10 +1263,6 @@ namespace antares::game_install {
             mz_zip_archive_file_stat stat{};
             if (index < 0 || !mz_zip_reader_file_stat(&zip.archive, static_cast<mz_uint>(index), &stat)) return fail("The installer is missing " + name + ".");
             const fs::path final_path = target / Path_(name);
-            if (Size_Or_None_(final_path) == stat.m_uncomp_size) { // already there from an earlier try
-                progress->bytes_done += stat.m_uncomp_size;
-                continue;
-            }
             const fs::path temporary = target / Path_(name + ".part");
             FILE* out = Open_Write_(temporary);
             if (out == nullptr) return fail("Can't write " + name + " to " + Text_(target) + ".");
@@ -1238,9 +1286,9 @@ namespace antares::game_install {
             }
             fs::rename(temporary, final_path, code);
             if (code) return fail("Can't finish " + name + ": " + code.message());
+            written.push_back(name);
         }
-        progress->finished = true;
-        return true;
+        return finished(target);
     }
 
     std::string Target_Folder(const std::string& game_dir) {
@@ -1289,15 +1337,16 @@ namespace antares::game_install {
             const fs::path from = source / Path_(name);
             const uint64_t size = fs::file_size(from, error);
             if (error) return fail("Can't read " + Text_(from) + ": " + error.message());
-            // A file already there in another case (fonts.lbx) is replaced under the new name.
+            // A file already there with the same name and content (a copy stopped part-way) is
+            // kept; one in another case (fonts.lbx) is replaced under the new name.
             const auto there = existing.find(Upper_(name));
             if (there != existing.end()) {
-                std::error_code size_error;
-                if (there->second.file_size(size_error) == size && Text_(there->second.path().filename()) == name) {
+                if (Text_(there->second.path().filename()) == name && Same_Content_(there->second.path(), from)) {
                     progress->bytes_done += size;
                     continue;
                 }
-                fs::remove(there->second.path(), size_error);
+                std::error_code remove_error;
+                fs::remove(there->second.path(), remove_error);
             }
             const fs::path temporary = target / Path_(name + ".part");
             {
@@ -1330,9 +1379,13 @@ namespace antares::game_install {
             std::lock_guard<std::mutex> lock(progress->mutex);
             progress->error = "Stopped. The files copied so far are kept: Try again carries on from there.";
             progress->failed = true;
+            progress->finished = true;
+            return false;
         }
+        std::string stale_error;
+        if (!Remove_Stale_(target, check.to_copy, &stale_error)) return fail(stale_error);
         progress->finished = true;
-        return !progress->failed;
+        return true;
     }
 
     std::vector<s_found_save> Find_Saves(const std::string& folder_text, const std::string& virtual_store, const std::string& saves_dir) {
