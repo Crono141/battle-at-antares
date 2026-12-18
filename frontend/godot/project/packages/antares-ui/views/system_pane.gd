@@ -12,6 +12,9 @@ signal command(dict: Dictionary)
 signal closed
 signal fleet_chosen(ship_id: int)
 signal planet_selected(planet_id: int)
+## The pointer moved onto a planet's row, or off it (-1): the map marks the planet (owner,
+## 2026-12-15: the selector ellipse under the planet while its row is hovered).
+signal planet_row_hovered(planet_id: int)
 ## One of the player's colonies was picked (WP3.4: the colony pane opens beside), or -1.
 signal colony_chosen(colony_id: int)
 ## The menu's RELOCATE NEW SHIPS: the frontend picks the target on the whole map.
@@ -603,6 +606,8 @@ func _planet_row(planet: Dictionary) -> Control:
 	panel.theme_type_variation = &"RowOpen" if id == selected_planet else &"Row"
 
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.mouse_entered.connect(func(): planet_row_hovered.emit(id))
+	panel.mouse_exited.connect(func(): planet_row_hovered.emit(-1))
 	panel.gui_input.connect(func(event: InputEvent):
 		var click := event as InputEventMouseButton
 		if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:

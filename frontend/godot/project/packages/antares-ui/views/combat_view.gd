@@ -32,7 +32,9 @@ const PAN_NOTCH_DELTA := 25.0
 const SHIELD_SHADER := preload("combat_shield.gdshader")
 const BeamDraw := preload("beam_draw.gd")
 const Themes := preload("../themes.gd")
+const Globe := preload("../galaxy/globe.gd")
 const BeamVolley := preload("beam_volley.gd")
+const Weld := preload("frame_weld.gd")
 const PLAYER_COLORS := [
 	Color(0.95, 0.20, 0.20), Color(1.0, 0.90, 0.20), Color(0.25, 0.85, 0.30), Color(0.78, 0.78, 0.82),
 	Color(0.30, 0.50, 1.0), Color(0.62, 0.42, 0.25), Color(0.70, 0.30, 0.90), Color(1.0, 0.55, 0.15)]
@@ -209,6 +211,19 @@ var tee := {}
 var _frame_overlay: Control
 var _wait_button: Button
 var _done_button: Button
+## The ring's other orders as buttons on the main display too (owner, 2026-12-15): order -> Button,
+## for the acting ship. Clear Field: a second row; Bridge: the grid four wide; Command Console:
+## the column, smaller, with Self-Destruct under the ship's bars.
+const ORDERS := ["retreat", "board", "scan", "self_destruct"]
+const ORDER_TEXT := {"retreat": "Retreat", "board": "Board", "scan": "Scan", "self_destruct": "Self-Destruct"}
+const ORDER_TIPS := {"retreat": "The acting ship heads for the field's edge to leave the battle (key: R)",
+	"board": "Board an enemy ship with the acting ship's marines: then click the target",
+	"scan": "Scan a ship: then click it (key: S)", "self_destruct": "Destroy the acting ship (click twice)"}
+var _order_buttons := {}
+var _orders_row: HBoxContainer # Clear Field's second row
+var _actions_rows: VBoxContainer # Clear Field: the main row and the orders' row
+var _destruct_slot: VBoxContainer # Command Console: under the ship's bars
+var _destruct_armed := false # Self-Destruct clicked once: the next click confirms
 var _end_button: Button
 var _card: PanelContainer
 var _card_title: Label
@@ -351,8 +366,8 @@ func on_request(id: int, request: Dictionary) -> void:
 	if acting != _last_acting:
 		_last_acting = acting
 		var ship := _ship(acting)
-		if not ship.is_empty() and not _on_screen(_center(ship)):
-			_cam_goal = _center(ship)
+		if not ship.is_empty() and _camera_follow and not _on_screen(_center(ship)):
+			_cam_goal = _center(ship) # not with the camera follow off (owner, 2026-12-17: it still jumped to a new ship)
 	_refresh_hud()
 	_marks.queue_redraw()
 	_under.queue_redraw()
@@ -772,6 +787,40 @@ func _sync_ships() -> void:
 			_ships.erase(index)
 
 
+## The colony's planet as the galaxy's rendered globe (owner, 2026-12-15: "we should use the new
+## ones if we can here"), when the galaxy's look is Rendered (Options' GALAXY LOOK): a child of its
+## sprite, as wide as the picture (CMBTPLNT's planets fill their frame), the picture hidden. Its
+## climate is the picture's (entry = size + climate * 6); lit from the upper left, turning slowly.
+## The galaxy's look (Options' GALAXY LOOK), read once and then set by the frontend when it
+## changes: `_apply_globe` runs every animation tick, too often to read the settings file.
+var rendered_look := bool(Themes.saved_value("galaxy", "rendered", true))
+
+
+func _apply_globe(e: Dictionary, s: Dictionary, picture: Texture2D) -> void:
+	var sprite: Sprite2D = e.sprite
+	var globe: Node2D = e.get("globe")
+	# The look can change during the battle (Options' GALAXY LOOK): the globe follows it.
+	if not rendered_look:
+		if globe != null:
+			globe.queue_free()
+			e.erase("globe")
+			sprite.self_modulate.a = 1.0
+		return
+	if globe == null:
+		var ramp := Globe.colour_ramp(picture)
+		if ramp.is_empty():
+			return # asked again with the next frame's texture
+		globe = Globe.make("Globe", clampi(int(e.entry) / 6, 0, 9), ramp, Vector3(-0.6, -0.45, 0.65), 0.37, 0.0,
+			TAU / 60.0, 0.25)
+		sprite.add_child(globe)
+		e["globe"] = globe
+	# Sized on every call: the 1x picture stands in while HD art decodes, then the HD one (another
+	# scale) replaces it, and the sprite's own scale changes with it.
+	var box: Vector2 = s.size
+	globe.scale = Vector2.ONE * box.x * 0.5 * float(s.scale) * Globe.EXTENT
+	sprite.self_modulate.a = 0.0 # the picture stays for its size and picking, unseen
+
+
 func _facing_angle(ship: Dictionary) -> float:
 	if bool(ship.get("planet", false)):
 		return 0.0
@@ -809,6 +858,8 @@ func _apply_texture(index: int) -> void:
 	e["pad"] = pad
 	e["size"] = box
 	e["art_scale"] = float(s.scale)
+	if e.planet:
+		_apply_globe(e, s, frames[0])
 	var material := sprite.material as ShaderMaterial
 	if material != null and not e.planet and frames.size() >= 4:
 		var hull: Texture2D = frames[0]
@@ -852,6 +903,11 @@ func _set_alt_held(held: bool) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_set_alt_held(false)
+	elif what == NOTIFICATION_THEME_CHANGED and _arranged != "":
+		# The narrow buttons' trimmed styleboxes and Clear Field's equal widths came from the old
+		# theme: arranged again from the new one.
+		_arranged = ""
+		_arrange_actions.call_deferred(_battle_layout)
 
 
 ## Play-test item 71 (owner, 2026-12-05; also on Reddit): a battle with a space amoeba stopped on
@@ -960,6 +1016,13 @@ func _process(delta: float) -> void:
 		if status == 4: # phased out: own ships faint, others unseen
 			look.a *= 0.25 if _mine(ship_now) else 0.0
 		e.sprite.self_modulate = look
+		var globe: Node2D = e.get("globe")
+		if globe != null:
+			# The planet's fades and effects on the globe that shows it, and a shield hit's flash
+			# (the picture's `brighten`) as a brightening.
+			var flash := 1.0 + 0.6 * float(_shield_glow.get(index, 0.0))
+			globe.modulate = Color(look.r * flash, look.g * flash, look.b * flash, look.a)
+			e.sprite.self_modulate.a = 0.0 # its picture stays for size and picking, unseen
 		var mat := e.sprite.material as ShaderMaterial
 		if mat != null:
 			mat.set_shader_parameter("darkness", 0.0 if dark.is_empty() else float(dark[0]))
@@ -1726,7 +1789,11 @@ func _fraction(pool: Dictionary) -> float:
 # ---- The order ring ----
 
 func _menu_reason(item: String) -> String:
-	var ship := _ship(_menu_ship)
+	return _order_reason(item, _ship(_menu_ship))
+
+
+## Why `ship` can't take an order now, or "" (the ring's and the buttons' rules).
+func _order_reason(item: String, ship: Dictionary) -> String:
 	match item:
 		"wait":
 			return "" if bool(state.get("can_wait", true)) else "Not in this wait stage"
@@ -1875,6 +1942,40 @@ func _menu_pick(i: int) -> void:
 		return
 	_close_menu()
 	_act({"action": item})
+
+
+## The order buttons (the ring's orders for the acting ship).
+func _order_list() -> Array:
+	var list := []
+	for item: String in ORDERS:
+		if _order_buttons.has(item):
+			list.append(_order_buttons[item])
+	return list
+
+
+func _order_pressed(item: String) -> void:
+	var reason := _order_reason(item, _ship(int(state.get("ship", -1))))
+	if reason != "":
+		_show_toast(reason)
+		return
+	match item:
+		"scan":
+			_arm_scan()
+		"board":
+			_board_mode = true
+			_show_toast("Click the enemy ship to board")
+		"self_destruct":
+			var b: Button = _order_buttons.self_destruct
+			if not _destruct_armed:
+				_destruct_armed = true # a second click confirms, as on the ring
+				b.text = "Confirm?"
+				_show_toast("Click Self-Destruct again to destroy the ship")
+				return
+			_destruct_armed = false
+			b.text = _destruct_text()
+			_act({"action": "self_destruct"})
+		_:
+			_act({"action": item})
 
 
 # ---- Hover and squares ----
@@ -2418,9 +2519,15 @@ func _build_hud() -> void:
 	actions_pad.add_theme_constant_override("margin_top", 2)
 	actions_pad.add_theme_constant_override("margin_bottom", 6)
 	_bottom.add_child(actions_pad)
+	_actions_rows = VBoxContainer.new()
+	_actions_rows.add_theme_constant_override("separation", 6)
+	actions_pad.add_child(_actions_rows)
 	_actions = HBoxContainer.new()
 	_actions.add_theme_constant_override("separation", 6)
-	actions_pad.add_child(_actions)
+	_actions_rows.add_child(_actions)
+	_orders_row = HBoxContainer.new()
+	_orders_row.add_theme_constant_override("separation", 6)
+	_actions_rows.add_child(_orders_row)
 	# Auto, Wait, Done, End turn (owner 2026-11-24), in every layout.
 	_auto_button = _flat_button("Auto", "A", _toggle_auto)
 	_auto_button.tooltip_text = "The computer fights the rest of this battle for you (key: A)"
@@ -2434,15 +2541,13 @@ func _build_hud() -> void:
 	_actions.add_child(_done_button)
 	_end_button = _flat_button("End turn", "T", func(): _act({"action": "end_turn"}), true)
 	_actions.add_child(_end_button)
-	for b: Button in [_wait_button, _done_button, _end_button, _auto_button]:
+	for item: String in ORDERS:
+		var order := _flat_button(String(ORDER_TEXT[item]), "", _order_pressed.bind(item))
+		order.tooltip_text = String(ORDER_TIPS[item])
+		_orders_row.add_child(order)
+		_order_buttons[item] = order
+	for b: Button in [_wait_button, _done_button, _end_button, _auto_button] + _order_list():
 		b.custom_minimum_size = Vector2(96, 0)
-	# Bridge: the same buttons two by two over the minimap (owner 2026-11-24).
-	_actions_grid = GridContainer.new()
-	_actions_grid.columns = 2
-	_actions_grid.add_theme_constant_override("h_separation", 6)
-	_actions_grid.add_theme_constant_override("v_separation", 6)
-	_actions_grid.hide()
-	actions_pad.add_child(_actions_grid)
 
 	# The weapons pocket on the bottom edge; its weapons scroll when they don't fit (_layout).
 	_strip = _panel(&"BottomPocket")
@@ -2591,7 +2696,14 @@ func _layout() -> void:
 	# acting (the opponent's turn) the pocket had nothing in it, shrank to a sliver with its two joints
 	# mid-bar, and the tab stood on nothing; then the pocket hides and the tab stands on the bottom bar.
 	_strip.visible = not _bridge() and not _console_mode() and _strip_row.visible
-	# The buttons' tab steps up from it (drawn under it), or from the bottom bar.
+	# The buttons' tab steps up from it (drawn under it), or from the bottom bar; as wide as the
+	# ship's pocket (owner, 2026-12-17), never so narrow the buttons' names don't fit.
+	var bottom_chrome := _bottom.get_combined_minimum_size().x - _actions_rows.get_combined_minimum_size().x
+	var rows_width := CLEAR_BUTTONS_MIN
+	if _strip.visible:
+		rows_width = maxf(_strip.size.x - bottom_chrome, CLEAR_BUTTONS_MIN)
+	if not is_equal_approx(_actions_rows.custom_minimum_size.x, rows_width):
+		_actions_rows.custom_minimum_size.x = rows_width
 	_bottom.reset_size()
 	var tab_y := _strip.position.y - _grow(_strip, 1) - _bottom.size.y + 4.0 if _strip.visible else size.y - edge - _bottom.size.y
 	_bottom.position = Vector2(roundf((size.x - _bottom.size.x) / 2.0), tab_y)
@@ -2666,54 +2778,66 @@ func _draw_frame() -> void:
 		if pocket == _top_left:
 			_corner_tees(pocket, _bridge() or (_battle_layout == "clear" and _round_on_right()), _battle_layout != "clear")
 			continue
-		for x in [r.position.x - _grow(pocket, 0) + c, r.end.x + _grow(pocket, 2) - c]:
+		var xs := [r.position.x - _grow(pocket, 0) + c, r.end.x + _grow(pocket, 2) - c]
+		for i in 2:
 			if top:
-				_draw_tee(Vector2(x, c), true)
+				_weld(Vector2(xs[i], c), Weld.Side.TOP, Vector2.DOWN, _side_of(i))
 			else:
-				_draw_tee(Vector2(x, _frame_overlay.size.y - c), false)
+				_weld(Vector2(xs[i], _frame_overlay.size.y - c), Weld.Side.BOTTOM, Vector2.UP, _side_of(i))
 	# The tabs meet their pockets (owner 2026-11-22, ClearFieldBattleMarkup.png): the Options tab
 	# hangs from the initiative bar's lower edge, the buttons' tab stands on the weapons pocket.
 	if _options_tab.visible:
 		var r := _options_tab.get_rect()
 		var bar_y := _timeline.get_rect().end.y + _grow(_timeline, 3) - c
-		for x in [r.position.x - _grow(_options_tab, 0) + c, r.end.x + _grow(_options_tab, 2) - c]:
-			_draw_tee(Vector2(x, bar_y), true)
+		var xs := [r.position.x - _grow(_options_tab, 0) + c, r.end.x + _grow(_options_tab, 2) - c]
+		for i in 2:
+			_weld(Vector2(xs[i], bar_y), Weld.Side.BOTTOM, Vector2.DOWN, _side_of(i))
 	if _bridge():
 		# The left column: the card from the top bar, the map on the bottom bar, one bar between
 		# them meeting the side bar and the column's inner side.
 		var card := _bridge_card.get_rect()
 		var inner_x := card.end.x + _grow(_bridge_card, 2) - c
-		_draw_tee(Vector2(inner_x, c), true)
-		_draw_tee(Vector2(inner_x, _frame_overlay.size.y - c), false)
+		_weld(Vector2(inner_x, c), Weld.Side.TOP, Vector2.DOWN, Weld.Side.RIGHT)
+		_weld(Vector2(inner_x, _frame_overlay.size.y - c), Weld.Side.BOTTOM, Vector2.UP, Weld.Side.RIGHT)
 		var join_y := _minimap.position.y - _grow(_minimap, 1) + c
-		_draw_tee(Vector2(c, join_y), false, PI / 2.0)
-		_draw_tee(Vector2(inner_x, join_y), false, -PI / 2.0)
+		_weld(Vector2(c, join_y), Weld.Side.LEFT, Vector2.RIGHT, Weld.Side.TOP)
+		_weld(Vector2(inner_x, join_y), Weld.Side.RIGHT, Vector2.LEFT, Weld.Side.TOP)
 	if _console_mode() and _console.visible:
 		# The console's top bar across the screen; Fleets standing on it; the partition between the
 		# ship's side and the battle's.
 		var top_y := _console.position.y - _grow(_console, 1) + c
-		_draw_tee(Vector2(c, top_y), false, PI / 2.0)
-		_draw_tee(Vector2(_frame_overlay.size.x - c, top_y), false, -PI / 2.0)
+		_weld(Vector2(c, top_y), Weld.Side.LEFT, Vector2.RIGHT, Weld.Side.TOP)
+		_weld(Vector2(_frame_overlay.size.x - c, top_y), Weld.Side.RIGHT, Vector2.LEFT, Weld.Side.TOP)
 		if _fleets_panel.visible:
 			var fx := _fleets_panel.position.x - _grow(_fleets_panel, 0) + c
-			_draw_tee(Vector2(fx, c), true)
-			_draw_tee(Vector2(fx, top_y), false)
+			_weld(Vector2(fx, c), Weld.Side.TOP, Vector2.DOWN, Weld.Side.LEFT)
+			_weld(Vector2(fx, top_y), Weld.Side.TOP, Vector2.UP, Weld.Side.LEFT)
 		if _console_rule.visible:
 			var rx := _console_rule.get_global_rect().get_center().x - _frame_overlay.get_global_rect().position.x
 			var bottom_y := _frame_overlay.size.y - c
 			_draw_bar(Vector2(rx, top_y), Vector2(rx, bottom_y))
-			_draw_tee(Vector2(rx, top_y), true)
-			_draw_tee(Vector2(rx, bottom_y), false)
+			_weld(Vector2(rx, top_y), Weld.Side.TOP, Vector2.DOWN, Weld.Side.LEFT) # _draw_bar's light
+			_weld(Vector2(rx, bottom_y), Weld.Side.BOTTOM, Vector2.UP, Weld.Side.LEFT)
 	if _bottom.visible and _strip.visible:
 		var r := _bottom.get_rect()
 		var bar_y := _strip.get_rect().position.y - _grow(_strip, 1) + c
-		for x in [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]:
-			_draw_tee(Vector2(x, bar_y), false)
+		# Its sides on the readout's (item 88: as wide as it): one side bar down both, the readout's
+		# top bar arriving at it from inside (owner, 2026-12-17: the joints were turned the wrong
+		# way); a narrower pocket stands on that top bar.
+		var sr := _strip.get_rect()
+		var strip_x := [sr.position.x - _grow(_strip, 0) + c, sr.end.x + _grow(_strip, 2) - c]
+		var sides := [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]
+		for i in 2:
+			if absf(float(sides[i]) - float(strip_x[i])) <= c:
+				_weld(Vector2(strip_x[i], bar_y), _side_of(i), Vector2.RIGHT if i == 0 else Vector2.LEFT, Weld.Side.TOP)
+			else:
+				_weld(Vector2(sides[i], bar_y), Weld.Side.TOP, Vector2.UP, _side_of(i))
 	elif _bottom.visible and _bottom.theme_type_variation == &"BottomPocket":
 		# The tab on the bottom bar (item 49): its joints where its sides meet the bar.
 		var r := _bottom.get_rect()
-		for x in [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]:
-			_draw_tee(Vector2(x, _frame_overlay.size.y - c), false)
+		var xs := [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]
+		for i in 2:
+			_weld(Vector2(xs[i], _frame_overlay.size.y - c), Weld.Side.BOTTOM, Vector2.UP, _side_of(i))
 
 
 ## A pocket in a corner of the screen frame: one joint on the top or bottom bar (its inner side), one
@@ -2722,11 +2846,16 @@ func _corner_tees(pocket: Control, right: bool, top: bool) -> void:
 	var c: float = tee.bar_center
 	var r := pocket.get_rect()
 	var inner_x: float = r.position.x - _grow(pocket, 0) + c if right else r.end.x + _grow(pocket, 2) - c
-	_draw_tee(Vector2(inner_x, c if top else _frame_overlay.size.y - c), top)
+	var inner_side := Weld.Side.LEFT if right else Weld.Side.RIGHT
+	if top:
+		_weld(Vector2(inner_x, c), Weld.Side.TOP, Vector2.DOWN, inner_side)
+	else:
+		_weld(Vector2(inner_x, _frame_overlay.size.y - c), Weld.Side.BOTTOM, Vector2.UP, inner_side)
 	var end_y: float = r.end.y + _grow(pocket, 3) - c if top else r.position.y - _grow(pocket, 1) + c
 	var side_x := _frame_overlay.size.x - c if right else c
-	var turn := -PI / 2.0 if right else PI / 2.0
-	_draw_tee(Vector2(side_x, end_y), false, turn) # the pocket meets the side bar from inside, top or bottom
+	# The pocket meets the side bar from inside, its bottom bar (top corners) or top bar.
+	_weld(Vector2(side_x, end_y), Weld.Side.RIGHT if right else Weld.Side.LEFT, Vector2.LEFT if right else Vector2.RIGHT,
+		Weld.Side.BOTTOM if top else Weld.Side.TOP)
 
 
 ## How far two pockets' outer edges overlap so that their bars lie on one line (the bar's width).
@@ -2744,6 +2873,26 @@ func _draw_bar(a: Vector2, b: Vector2) -> void:
 	var c: float = tee.bar_center
 	var src := Rect2(0.0, float(m[1]), 2.0 * c / scale, float(tex.get_height() - m[1] - m[3]))
 	_frame_overlay.draw_texture_rect_region(tex, Rect2(a.x - c, a.y, 2.0 * c, b.y - a.y), src)
+
+
+## A welded joint (frame_weld.gd, owner 2026-12-18) where a bar arriving from `stem` (a unit
+## direction from the meeting point `at`) meets a bar; each lit as the frame side it is drawn from
+## (a pocket's left side as the frame's left, and so on), so the joint carries on both bars' light.
+## Themes whose frame has no bar art keep their joint picture.
+func _weld(at: Vector2, through: int, stem: Vector2, stem_side: int) -> void:
+	if Weld.draw(_frame_overlay, frame_style, tee.bar_center, at, through, stem, stem_side):
+		return
+	if stem.y > 0.5:
+		_draw_tee(at, true)
+	elif stem.y < -0.5:
+		_draw_tee(at, false)
+	else:
+		_draw_tee(at, false, PI / 2.0 if stem.x > 0.0 else -PI / 2.0)
+
+
+## A pocket's left side (0) or right side (1), as the frame side whose light it has.
+static func _side_of(i: int) -> int:
+	return Weld.Side.LEFT if i == 0 else Weld.Side.RIGHT
 
 
 ## The theme's joint (its art is a bar arriving from above onto a horizontal bar), its meeting
@@ -2864,8 +3013,26 @@ var _options_anim := 0.0 # 0: tucked under the Options tab, 1: out
 ## The flyout slides down out from under the Options tab (as the galaxy's panes fly out).
 func _open_options() -> void:
 	_options_panel.show()
+	_raise_options()
 	var tween := create_tween()
 	tween.tween_property(self, "_options_anim", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## Three layers while the flyout is open (owner, 2026-12-17), top to bottom: the Options tab with
+## the initiative bar it hangs from and the frame's joints, then the flyout, then every other panel
+## (owner, 2026-12-15: it slid in behind the interface and its options landed behind panels; but on
+## top of everything it covered its own tab).
+func _raise_options() -> void:
+	_options_panel.move_to_front()
+	for c: Control in [_options_tab, _timeline, _frame_overlay]:
+		if c != null:
+			c.move_to_front()
+
+
+## A panel added while the Options flyout is open goes under it.
+func _on_child_added(node: Node) -> void:
+	if node != _options_panel and node != _handover and _options_panel != null and _options_panel.visible and node.get_parent() == self:
+		_raise_options.call_deferred()
 
 
 func _close_options() -> void:
@@ -2873,13 +3040,24 @@ func _close_options() -> void:
 	tween.tween_property(self, "_options_anim", 0.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func():
 		if _options_anim <= 0.0:
-			_options_panel.hide())
+			_options_panel.hide()
+			_lower_options())
+
+
+## The flyout closed: the tab, the bar and the frame's joints back in their build order (the flyout
+## under the tab, the frame over the hover card and toast), not over the scan panel and the rest.
+func _lower_options() -> void:
+	move_child(_options_panel, _top_left.get_index() + 1)
+	move_child(_options_tab, _options_panel.get_index() + 1)
+	move_child(_timeline, _options_tab.get_index() + 1)
+	move_child(_frame_overlay, _toast.get_index() + 1)
 
 
 func _build_options() -> void:
 	_options_panel = _panel()
 	_options_panel.hide()
 	add_child(_options_panel)
+	child_entered_tree.connect(_on_child_added)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	v.custom_minimum_size = Vector2(260, 0)
@@ -3076,6 +3254,17 @@ func _refresh_hud() -> void:
 	_wait_button.disabled = not my_turn or not bool(state.get("can_wait", true))
 	_done_button.disabled = not my_turn
 	_end_button.disabled = not my_turn
+	var acting := _ship(int(state.get("ship", -1)))
+	for item: String in ORDERS:
+		var b: Button = _order_buttons[item]
+		var reason := "" if my_turn else "Not your turn"
+		if reason == "":
+			reason = _order_reason(item, acting)
+		b.disabled = reason != ""
+		b.tooltip_text = reason if reason != "" else String(ORDER_TIPS[item])
+	if not my_turn and _destruct_armed:
+		_destruct_armed = false
+		(_order_buttons.self_destruct as Button).text = _destruct_text()
 	_auto_button.disabled = false # always reachable (owner 2026-11-22), whoever's turn it is
 	_update_warning()
 	if _auto_pending_on and _my_turn() and not _auto_mine():
@@ -3410,6 +3599,7 @@ func _fill_waiting_chips() -> void:
 		if tex == null:
 			return true
 		(w[0] as TextureRect).texture = tex
+		Globe.dress(w[0], String(w[1]), int(w[2]))
 		return false)
 
 
@@ -3428,6 +3618,7 @@ func _chip(index: int, acting: bool) -> Control:
 	rect.custom_minimum_size = Vector2(40, 30)
 	var sprite_info: Dictionary = ship.get("sprite", {})
 	rect.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
+	Globe.dress(rect, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1))) # a planet's chip as its globe
 	if rect.texture == null:
 		# Its art still on the way: filled in when it arrives (the bar is rebuilt only when the
 		# order changes; owner 2026-11-22: chips came up empty).
@@ -3871,6 +4062,7 @@ func _show_scan(index: int) -> void:
 	_scan_sub.text = "   ·   ".join(sub)
 	var sprite_info: Dictionary = ship.get("sprite", {})
 	_scan_picture.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
+	Globe.dress(_scan_picture, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)))
 	_set_bars(_scan_bars, ship)
 	for child in _scan_picture.get_children():
 		(child as CanvasItem).queue_redraw()
@@ -5143,7 +5335,7 @@ func _apply_battle_layout() -> void:
 	_bottom.visible = not console and not bridge
 	if not console:
 		_log_panel.hide()
-	_arrange_actions(_bridge_grid if bridge else (_console_buttons if console else _actions))
+	_arrange_actions(_battle_layout)
 	var card_home: Control = _console_hover if console else _card
 	if _card_box.get_parent() != card_home:
 		_card_box.get_parent().remove_child(_card_box)
@@ -5196,6 +5388,8 @@ func _build_bridge() -> void:
 	_bridge_picture.add_child(_bridge_arcs)
 	_bridge_bars = _bars_control(Vector2(BRIDGE_WIDTH, 10))
 	v.add_child(_bridge_bars)
+	_bridge_destruct_slot = VBoxContainer.new() # Self-Destruct, big, under the ship's health (owner 2026-12-17)
+	v.add_child(_bridge_destruct_slot)
 	_bridge_values = _label("", 12)
 	v.add_child(_bridge_values)
 	var weapons_head := _label("WEAPONS")
@@ -5222,12 +5416,10 @@ func _build_bridge() -> void:
 	var map_col := VBoxContainer.new()
 	map_col.add_theme_constant_override("separation", 8)
 	_minimap_pad.add_child(map_col)
-	# The buttons two by two over the map, in the same pocket (owner 2026-11-24: docked, not floating).
-	_bridge_grid = GridContainer.new()
-	_bridge_grid.columns = 2
-	_bridge_grid.add_theme_constant_override("h_separation", 6)
-	_bridge_grid.add_theme_constant_override("v_separation", 6)
-	map_col.add_child(_bridge_grid)
+	# The buttons in two rows over the map, in the same pocket (owner 2026-11-24: docked, not floating).
+	_bridge_rows = VBoxContainer.new()
+	_bridge_rows.add_theme_constant_override("separation", 6)
+	map_col.add_child(_bridge_rows)
 	_minimap_draw = Control.new()
 	_minimap_draw.custom_minimum_size = Vector2(BRIDGE_WIDTH, 170)
 	_minimap_draw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -5239,22 +5431,119 @@ func _build_bridge() -> void:
 
 const BRIDGE_WIDTH := 290.0
 var _bridge_box: VBoxContainer
-var _actions_grid: GridContainer
-var _bridge_grid: GridContainer
+var _bridge_rows: VBoxContainer
+var _bridge_destruct_slot: VBoxContainer # Bridge: under the ship's bars
 var _bridge_pad: MarginContainer
 var _minimap_pad: MarginContainer
 var _fleets_pad: MarginContainer
 
 
 ## The action buttons in a row (Clear Field), two by two (Bridge) or a column (Command Console).
-func _arrange_actions(into: Container) -> void:
-	if _wait_button.get_parent() == into:
+## Where each layout puts the buttons (owner, 2026-12-17): rows of names, Self-Destruct's own place,
+## and Auto's share of its row (2: twice a button's width; the Console's Auto spans both columns).
+## Clear Field's button rows at their narrowest: four buttons with "End turn" whole.
+const CLEAR_BUTTONS_MIN := 4 * 92.0 + 3 * 6.0
+const ACTION_ROWS := {
+	"clear": [["board", "auto", "scan", "wait"], ["self_destruct", "retreat", "end_turn", "done"]],
+	"bridge": [["board", "auto", "scan"], ["retreat", "end_turn", "done", "wait"]],
+	"console": [["auto"], ["wait", "scan"], ["done", "board"], ["end_turn", "retreat"]],
+}
+var _arranged := ""
+
+
+func _action_button(name: String) -> Button:
+	match name:
+		"auto": return _auto_button
+		"wait": return _wait_button
+		"done": return _done_button
+		"end_turn": return _end_button
+	return _order_buttons[name]
+
+
+const BUTTON_STATES := ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]
+
+
+## The theme's button with less padding at its sides: the Bridge's and Console's narrow buttons
+## clipped "End turn" and "Retreat" inside the frame's own padding.
+func _tight_button(b: Button) -> void:
+	for state: String in BUTTON_STATES:
+		var box := b.get_theme_stylebox(state)
+		if box == null:
+			continue
+		var copy: StyleBox = box.duplicate()
+		# A theme's scripted stylebox (Chrome's metal.gd) keeps its art in script variables, which
+		# duplicate() leaves at their defaults: copied by hand (the frames drew empty).
+		for prop: Dictionary in box.get_property_list():
+			if int(prop.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				copy.set(prop.name, box.get(prop.name))
+		box = copy
+		box.content_margin_left = minf(box.get_content_margin(SIDE_LEFT), 4.0)
+		box.content_margin_right = minf(box.get_content_margin(SIDE_RIGHT), 4.0)
+		b.add_theme_stylebox_override(state, box)
+
+
+func _arrange_actions(layout: String) -> void:
+	if _arranged == layout:
 		return
-	for b: Button in [_auto_button, _wait_button, _done_button, _end_button]:
+	_arranged = layout
+	var home: VBoxContainer = {"clear": _actions_rows, "bridge": _bridge_rows, "console": _console_buttons}[layout]
+	var buttons: Array = [_auto_button, _wait_button, _done_button, _end_button] + _order_list()
+	for b: Button in buttons:
 		b.get_parent().remove_child(b)
-		into.add_child(b)
-		b.size_flags_horizontal = Control.SIZE_FILL if into == _actions else Control.SIZE_EXPAND_FILL
-	_actions.visible = into == _actions
+		b.remove_theme_font_size_override("font_size")
+		b.custom_minimum_size = Vector2.ZERO
+		b.clip_text = false
+		b.size_flags_stretch_ratio = 1.0
+		b.size_flags_horizontal = Control.SIZE_FILL
+		b.size_flags_vertical = Control.SIZE_FILL
+		for state in BUTTON_STATES:
+			b.remove_theme_stylebox_override(state)
+	var rows: Array = ACTION_ROWS[layout]
+	# One HBox per row in the layout's box (Clear Field keeps its two, _actions and _orders_row).
+	while home.get_child_count() < rows.size():
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 6 if layout != "console" else 4)
+		home.add_child(r)
+	for i in home.get_child_count():
+		var row: HBoxContainer = home.get_child(i)
+		row.visible = i < rows.size()
+		row.size_flags_vertical = Control.SIZE_EXPAND_FILL if layout == "console" else Control.SIZE_FILL
+		if i >= rows.size():
+			continue
+		for name: String in rows[i]:
+			var b := _action_button(name)
+			row.add_child(b)
+			match layout:
+				"clear": # one width each, the rows as wide as the ship's pocket under them (_layout)
+					b.clip_text = true
+					b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					_tight_button(b)
+				"bridge": # the map's width (owner: the frame lined up with the card's again)
+					b.clip_text = true
+					b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					b.size_flags_stretch_ratio = 2.0 if name == "auto" else 1.0
+					b.add_theme_font_size_override("font_size", 13)
+					_tight_button(b)
+				"console":
+					b.clip_text = true
+					b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+					b.add_theme_font_size_override("font_size", 12)
+					_tight_button(b)
+	var destruct: Button = _order_buttons.self_destruct
+	if destruct.get_parent() == null:
+		# Bridge and Console: a big Self-Destruct under the ship's shield and health.
+		(_bridge_destruct_slot if layout == "bridge" else _destruct_slot).add_child(destruct)
+		destruct.custom_minimum_size = Vector2(0, 26)
+	destruct.text = _destruct_text()
+	_destruct_armed = false
+	_actions_rows.visible = layout == "clear"
+
+
+## Self-Destruct's label: "Destruct" in Clear Field's rows, where the whole name was cut off (owner,
+## 2026-12-17); the big button elsewhere has room for it.
+func _destruct_text() -> String:
+	return "Destruct" if _arranged == "clear" else String(ORDER_TEXT.self_destruct)
 
 
 ## The left column's inner width (the card's contents and the minimap).
@@ -5315,6 +5604,7 @@ func _refresh_bridge() -> void:
 	_bridge_sub.text = "   ·   ".join(sub)
 	var sprite_info: Dictionary = acting.get("sprite", {})
 	_bridge_picture.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
+	Globe.dress(_bridge_picture, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)))
 	_bridge_arcs.queue_redraw()
 	_set_bars(_bridge_bars, _view_ship(acting))
 	var armor: Dictionary = acting.get("armor", {})
@@ -5553,6 +5843,7 @@ var _console_weapons: VBoxContainer
 var _console_scroll: ScrollContainer
 var _console_head_pad: Control # the header's room over the rows' scroll bar, so the columns line up
 var _console_systems: Label
+var systems_scroll: ScrollContainer # the systems text's scroll (one console height for every ship)
 var _console_buttons: VBoxContainer
 var _console_target: MarginContainer
 var _console_rule: Control
@@ -5615,13 +5906,15 @@ func _build_console() -> void:
 	_console_picture.add_child(_console_arcs)
 	_console_bars = _bars_control(Vector2(170, 8))
 	who.add_child(_console_bars)
+	_destruct_slot = VBoxContainer.new()
+	who.add_child(_destruct_slot)
 	row.add_child(VSeparator.new())
 	# The buttons beside the ship and its weapons: every clickable action together (owner
 	# 2026-11-24, CommandConsolMarkup.png).
+	# Two columns of taller buttons (owner, 2026-12-17: one column left them short and wide).
 	_console_buttons = VBoxContainer.new()
-	_console_buttons.add_theme_constant_override("separation", 6)
-	_console_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	_console_buttons.custom_minimum_size = Vector2(110, 0)
+	_console_buttons.add_theme_constant_override("separation", 4)
+	_console_buttons.custom_minimum_size = Vector2(146, 0)
 	row.add_child(_console_buttons)
 	row.add_child(VSeparator.new())
 	# The weapon table: name (with its modification tags, as select combat shows them), arc, status.
@@ -5630,7 +5923,7 @@ func _build_console() -> void:
 	table.add_theme_constant_override("separation", 2)
 	# At least the width it had with its MODS column (all of it the names' now), and a share of the
 	# spare width.
-	table.custom_minimum_size.x = 438
+	table.custom_minimum_size.x = 370 # fits a 4:3 screen in Glass too, with the buttons' two columns
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(table)
 	var head := HBoxContainer.new()
@@ -5662,11 +5955,17 @@ func _build_console() -> void:
 	_console_systems.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# A small share of the spare width: the weapon table and the log take most of it, and at 1280 px
 	# the row still fits the window.
-	_console_systems.custom_minimum_size = Vector2(100, 0)
+	_console_systems.custom_minimum_size = Vector2(82, 0) # with the scroll's bar, the 100 it had
 	_console_systems.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_console_systems.size_flags_stretch_ratio = 0.5
 	_console_systems.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	row.add_child(_console_systems)
+	# In a scroll of the row's height (owner, 2026-12-17: a ship with more specials wrapped to more
+	# lines and the console's frame grew; it keeps one height for every ship).
+	systems_scroll = ScrollContainer.new()
+	systems_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	systems_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	systems_scroll.size_flags_stretch_ratio = 0.5
+	systems_scroll.add_child(_console_systems)
+	row.add_child(systems_scroll)
 	# A thick partition, the screen frame's bar (drawn by _draw_frame), between the ship's side and
 	# the battle's: the hover area and the log (owner 2026-11-24).
 	_console_rule = Control.new()
@@ -5737,11 +6036,13 @@ func _refresh_console() -> void:
 	var index := int(state.get("ship", -1))
 	var acting := _ship(index)
 	var mine := _alive(acting) and _mine(acting)
-	for c in [_console_name, _console_sub, _console_picture, _console_bars, _console_scroll, _console_systems]:
+	for c in [_console_name, _console_sub, _console_picture, _console_bars, _console_scroll, systems_scroll]:
 		(c as CanvasItem).modulate.a = 1.0 if mine else 0.0
 	_refresh_fleets()
 	if not mine:
 		return
+	if _console_ship != index:
+		systems_scroll.scroll_vertical = 0 # a new ship's text from its top
 	_console_ship = index
 	var scan: Dictionary = acting.get("scan", {})
 	_console_name.text = String(acting.get("name", ""))
@@ -5752,6 +6053,7 @@ func _refresh_console() -> void:
 	_console_sub.text = "   ·   ".join(sub)
 	var sprite_info: Dictionary = acting.get("sprite", {})
 	_console_picture.texture = art.texture(String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)), 0)
+	Globe.dress(_console_picture, String(sprite_info.get("lbx", "")), int(sprite_info.get("entry", -1)))
 	_console_arcs.queue_redraw()
 	_set_bars(_console_bars, _view_ship(acting))
 	for child in _console_weapons.get_children():

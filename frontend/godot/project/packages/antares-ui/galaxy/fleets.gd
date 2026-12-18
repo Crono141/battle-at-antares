@@ -17,8 +17,9 @@ const ICON_WIDTHS := {
 const ETA_LEGACY_PIXELS := 6.0
 const PREVIEW_OK := Color(0.35, 1.0, 0.35, 1.0)
 const PREVIEW_BLOCKED := Color(1.0, 0.25, 0.2, 1.0)
-const SELECTED_FRAME := Color(1.0, 1.0, 1.0, 0.9)
 const Links := preload("links.gd")
+const Marks := preload("marks.gd")
+const Orbits := preload("orbits.gd")
 
 @onready var galaxy: Node2D = get_parent()
 
@@ -48,18 +49,25 @@ func _draw() -> void:
 			var rect: Rect2 = placed[i]
 			Links.dashed_line(self, rect.get_center(), galaxy.star_position(int(fleet.destination)),
 				OWN_LINE if fleet.line == "own" else ENEMY_LINE, px, _time)
-	# An empire's fleets in the open system, its row hovered in the select-combat window.
+	# An empire's fleets in the open system, its row hovered in the select-combat window: a glowing
+	# ellipse in the owner's colour under each icon, as the planets' (owner, 2026-12-15; it was a
+	# white frame). Drawn before the icons, so they sit on it.
 	if galaxy.lit_owner >= 0:
 		for i in galaxy.fleets.size():
 			var lit: Dictionary = galaxy.fleets[i]
 			if int(lit.owner) == galaxy.lit_owner and int(lit.get("star", -1)) == galaxy.system_star and galaxy.fleet_alpha(lit) > 0.01:
-				draw_rect((placed[i] as Rect2).grow(3.0 * px), SELECTED_FRAME, false, 2.0 * px)
+				var icon: Rect2 = placed[i]
+				var base := Vector2(icon.get_center().x, icon.end.y - icon.size.y * 0.12)
+				Marks.glow_ellipse(self, base, icon.size.x * 0.72, Orbits.ORBIT_FLATTEN, galaxy.player_color(int(lit.color)), 2.0 * px, px)
 	for i in galaxy.fleets.size():
 		var fleet: Dictionary = galaxy.fleets[i]
 		if int(fleet.ship) != galaxy.selected_fleet or galaxy.fleet_alpha(fleet) <= 0.01:
 			continue
 		var rect: Rect2 = placed[i]
-		draw_rect(rect.grow(2.0 * px), SELECTED_FRAME, false, 1.5 * px)
+		# The open fleet: a glowing ellipse under its icon in its owner's colour, as the planets'
+		# marks (owner, 2026-12-16: it was a white frame).
+		var base := Vector2(rect.get_center().x, rect.end.y - rect.size.y * 0.12)
+		Marks.glow_ellipse(self, base, rect.size.x * 0.75, Orbits.ORBIT_FLATTEN, galaxy.player_color(int(fleet.color)), 2.4 * px, px)
 		var preview: Dictionary = galaxy.preview
 		if not preview.is_empty() and preview.get("line", "") != "":
 			draw_line(rect.get_center(), galaxy.star_position(int(preview.star)),

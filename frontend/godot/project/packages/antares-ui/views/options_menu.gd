@@ -15,6 +15,8 @@ signal scale_changed(percent: float, final: bool)
 signal scale_auto_changed(on: bool)
 ## The system flight's length chosen (seconds; 0 instant).
 signal flight_changed(seconds: float)
+## The galaxy's look chosen (owner, 2026-12-15): rendered (shaders) or the original art.
+signal galaxy_look_changed(rendered: bool)
 ## AUTO ADDRESS TO-DOS switched (owner, 2026-11-20).
 signal todo_auto_changed(on: bool)
 ## ANIMATED TITLE (DISPLAY): the title in 3D, or the still picture.
@@ -75,6 +77,7 @@ func _ready() -> void:
 		_quietly(scale_slider, v)
 		scale_changed.emit(v, true))
 	_add_flight_row()
+	_add_look_row()
 	_add_todo_row()
 	_add_display_rows()
 	# Sound first, above the map (owner 2026-11-24).
@@ -428,6 +431,36 @@ func _add_flight_row() -> void:
 	box.move_child(_flight_pick, $Fit/Box/ThemeTitle.get_index())
 
 
+## GALAXY LOOK (owner, 2026-12-15): the stars, black holes, planets, nebulae and orbits drawn by
+## shaders, or the game's own pictures. Under SYSTEM ZOOM.
+const LOOK_CHOICES := [["Rendered", true], ["Original art", false]]
+var _look_title: Label
+var _look_pick: OptionButton
+
+
+func _add_look_row() -> void:
+	var box: VBoxContainer = $Fit/Box
+	_look_title = Label.new()
+	_look_title.theme_type_variation = &"Section"
+	_look_title.text = "GALAXY LOOK"
+	box.add_child(_look_title)
+	box.move_child(_look_title, $Fit/Box/ThemeTitle.get_index())
+	_look_pick = OptionButton.new()
+	_look_pick.focus_mode = Control.FOCUS_NONE
+	_look_pick.custom_minimum_size = Vector2(0, 32)
+	_look_pick.tooltip_text = "Stars, black holes, planets, nebulae and orbits: rendered, or the original game art"
+	for choice: Array in LOOK_CHOICES:
+		_look_pick.add_item(String(choice[0]))
+	_look_pick.item_selected.connect(func(i: int): galaxy_look_changed.emit(bool(LOOK_CHOICES[i][1])))
+	box.add_child(_look_pick)
+	box.move_child(_look_pick, $Fit/Box/ThemeTitle.get_index())
+
+
+## The galaxy's look in use, shown armed.
+func show_galaxy_look(rendered: bool) -> void:
+	_look_pick.select(0 if rendered else 1)
+
+
 ## DISPLAY (owner, 2026-11-27; in game and on the title): the window mode, V-sync and a frame
 ## limit, applied at once and kept in the interface's settings (user://antares-ui.cfg, "display"),
 ## which the frontend applies at start. No resolution or refresh rate lists: the interface draws at
@@ -639,7 +672,7 @@ func set_title_mode(on: bool) -> void:
 	if not on:
 		scale = Vector2.ONE
 	var rows: Array[Control] = [$Fit/Box/MapTitle, $Fit/Box/Influence, $Fit/Box/Map, $Fit/Box/GameTitle, options_box,
-		_flight_title, _flight_pick, todo_auto_button.get_parent().get_parent() as Control]
+		_flight_title, _flight_pick, _look_title, _look_pick, todo_auto_button.get_parent().get_parent() as Control]
 	for row in rows:
 		row.visible = not on
 	_fit.call_deferred()
