@@ -387,7 +387,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif key.keycode == KEY_SPACE and _step == "galaxy" and not (get_viewport().gui_get_focus_owner() is LineEdit):
 		_go_next() # the legacy setup's Accept key
 		get_viewport().set_input_as_handled()
+	elif _step == "leader" and _banner_key(key.keycode) >= 0 and not (get_viewport().gui_get_focus_owner() is LineEdit):
+		# Number keys (keypad too) choose a banner, as on the legacy banner screen (Redone 2.0.3, 70120f16).
+		var c := _banner_key(key.keycode)
+		if not _color_taken(c):
+			_color = c
+			_rebuild()
+		get_viewport().set_input_as_handled()
 
+
+
+## The banner a number key picks (1-8, top row or keypad), or -1.
+func _banner_key(keycode: Key) -> int:
+	if keycode >= KEY_1 and keycode <= KEY_8:
+		return int(keycode - KEY_1)
+	if keycode >= KEY_KP_1 and keycode <= KEY_KP_8:
+		return int(keycode - KEY_KP_1)
+	return -1
 
 # ---- Galaxy (newgame.cpp) ----
 

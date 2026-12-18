@@ -1,0 +1,141 @@
+NOMATCH colony_queries.cpp:1668:        table->push_back({"colony", e_kind::query, ANY_SCREEN, 1, "colony: colony id (the player's)", Query_Colony});
+NOMATCH colony_queries.cpp:1669:        table->push_back({"colony_breakdowns", e_kind::query, ANY_SCREEN, 1, "colony: colony id (the player's)", Query_Colony_Breakdowns});
+NOMATCH colony_queries.cpp:1670:        table->push_back({"colonies", e_kind::query, ANY_SCREEN, 1, "", Query_Colonies});
+NOMATCH colony_queries.cpp:1671:        table->push_back({"help", e_kind::query, ANY_SCREEN, 1, "topic: a help record (HELP.LBX)", Query_Help});
+NOMATCH colony_queries.cpp:1672:        table->push_back({"move_colonist", e_kind::command, galaxy, 0, "colony, pop or pops (a cluster), job (0-2)", Move_Colonist});
+NOMATCH colony_queries.cpp:1673:        table->push_back({"send_colonists", e_kind::command, galaxy, 0, "from, pop, to, job (-1: any)", Send_Colonists});
+NOMATCH colony_queries.cpp:1674:        table->push_back({"transport_targets", e_kind::query, ANY_SCREEN, 1, "colony, pop", Query_Transport_Targets});
+NOMATCH colony_queries.cpp:1675:        table->push_back({"colony_landscape", e_kind::query, galaxy, 1, "colony", Query_Colony_Landscape});
+NOMATCH colony_queries.cpp:1676:        table->push_back({"sell_building", e_kind::command, galaxy, 0, "colony, building", Sell_Building});
+NOMATCH colony_queries.cpp:1677:        table->push_back({"buy", e_kind::command, galaxy, 0, "colony", Buy});
+NOMATCH colony_queries.cpp:1678:        table->push_back({"set_occupation", e_kind::command, galaxy, 0, "colony, annihilate", Set_Occupation});
+NOMATCH colony_queries.cpp:1679:        table->push_back({"build_options", e_kind::query, ANY_SCREEN, 1, "colony", Query_Build_Options});
+NOMATCH colony_queries.cpp:1680:        table->push_back({"build_turns", e_kind::query, ANY_SCREEN, 1, "colony, item", Query_Build_Turns});
+NOMATCH colony_queries.cpp:1681:        table->push_back({"build_commit", e_kind::command, galaxy, 0, "colony, edits [{add, repeat} / {delete} / {move} / {refit, design}], auto", Build_Commit});
+commands.cpp:567|end_turn|command|0||End_Turn
+commands.cpp:568|open|command|0|screen: SCREEN_* number|Open
+commands.cpp:569|close|command|0||Close
+commands.cpp:570|play_sound|command|0|sound: game sound number (default 0x28, the click)|Play_Sound
+commands.cpp:571|stop_sound|command|0|handle: from play_sound|Stop_Sound
+commands.cpp:572|leave_game|command|0|to: main_menu (new game) | title | desktop (asks first)|Leave_Game
+commands.cpp:573|scrap_ships|command|0|ships: [ship id] (one place)|Scrap_Ships
+commands.cpp:574|set_tax_rate|command|0|rate: 0..50 in tens|Set_Tax_Rate
+commands.cpp:575|empire|query|3||Query_Empire
+commands.cpp:576|command_points|query|1||Query_Command_Points
+commands.cpp:577|ships|query|1|star: star id (optional)|Query_Ships
+NOMATCH design_queries.cpp:916:        table->push_back({"design_open", e_kind::command, galaxy, 0, "slot: 0-5", Design_Open});
+NOMATCH design_queries.cpp:917:        table->push_back({"design", e_kind::query, ANY_SCREEN, 1, "", Query_Design});
+NOMATCH design_queries.cpp:918:        table->push_back({"design_edit", e_kind::command, galaxy, 0, "size 0-5, picture ±1, name", Design_Edit});
+NOMATCH design_queries.cpp:919:        table->push_back({"design_weapon", e_kind::command, galaxy, 0, "slot (-1 new), weapon (0 removes), arc 0-4, rack 0-4, mods", Design_Weapon});
+NOMATCH design_queries.cpp:920:        table->push_back({"design_weapon_count", e_kind::command, galaxy, 0, "slot, delta ±1", Design_Weapon_Count});
+NOMATCH design_queries.cpp:921:        table->push_back({"design_special", e_kind::command, galaxy, 0, "slot (-1 new), special (0 removes)", Design_Special});
+NOMATCH design_queries.cpp:922:        table->push_back({"design_system", e_kind::command, galaxy, 0, "shield or computer", Design_System});
+NOMATCH design_queries.cpp:923:        table->push_back({"design_clear", e_kind::command, galaxy, 0, "", Design_Clear});
+NOMATCH design_queries.cpp:924:        table->push_back({"design_build", e_kind::command, galaxy, 0, "", Design_Build});
+NOMATCH design_queries.cpp:925:        table->push_back({"design_cancel", e_kind::command, galaxy, 0, "", Design_Cancel});
+NOMATCH design_queries.cpp:926:        table->push_back({"design_auto", e_kind::command, galaxy, 0, "", Design_Auto});
+NOMATCH design_queries.cpp:927:        table->push_back({"auto_design", e_kind::command, galaxy, 0, "", Auto_Design});
+NOMATCH design_queries.cpp:928:        table->push_back({"design_weapons", e_kind::query, ANY_SCREEN, 1, "", Query_Design_Weapons});
+NOMATCH design_queries.cpp:929:        table->push_back({"design_weapon_preview", e_kind::query, ANY_SCREEN, 1, "weapon, arc, rack, mods", Query_Design_Weapon_Preview});
+NOMATCH design_queries.cpp:930:        table->push_back({"design_specials", e_kind::query, ANY_SCREEN, 1, "", Query_Design_Specials});
+NOMATCH design_queries.cpp:931:        table->push_back({"design_systems", e_kind::query, ANY_SCREEN, 1, "", Query_Design_Systems});
+NOMATCH empire_panel_queries.cpp:577:        table->push_back({"leaders", e_kind::query, ANY_SCREEN, 1, "type: colony or ship", Query_Leaders});
+NOMATCH empire_panel_queries.cpp:578:        table->push_back({"leader_pool", e_kind::command, galaxy, 0, "leader", Leader_Pool});
+NOMATCH empire_panel_queries.cpp:579:        table->push_back({"leader_dismiss", e_kind::command, galaxy, 0, "leader", Leader_Dismiss});
+NOMATCH empire_panel_queries.cpp:580:        table->push_back({"assign_officer", e_kind::command, galaxy, 0, "leader, ship", Assign_Officer});
+NOMATCH empire_panel_queries.cpp:581:        table->push_back({"races", e_kind::query, ANY_SCREEN, 2, "", Query_Races});
+NOMATCH empire_panel_queries.cpp:582:        table->push_back({"set_spies", e_kind::command, galaxy, 0, "player, count, mission (0-2)", Set_Spies});
+NOMATCH empire_panel_queries.cpp:583:        table->push_back({"move_spies", e_kind::command, galaxy, 0, "from, to (-1 home), count", Move_Spies});
+NOMATCH empire_panel_queries.cpp:584:        table->push_back({"toggle_ignore", e_kind::command, galaxy, 0, "player", Toggle_Ignore});
+NOMATCH empire_panel_queries.cpp:585:        table->push_back({"declare_war", e_kind::command, galaxy, 0, "player", Declare_War});
+NOMATCH empire_panel_queries.cpp:586:        table->push_back({"audience", e_kind::command, galaxy, 0, "player", Audience});
+NOMATCH fleet_orders.cpp:937:        table->push_back({"open_fleet", e_kind::command, galaxy, 0, "fleet: ship id", Open_Fleet});
+NOMATCH fleet_orders.cpp:938:        table->push_back({"close_fleet", e_kind::command, galaxy, 0, "", Close_Fleet});
+NOMATCH fleet_orders.cpp:939:        table->push_back({"move", e_kind::command, galaxy, 0, "ships: [ship id], star: star id", Move});
+NOMATCH fleet_orders.cpp:940:        table->push_back({"colonize", e_kind::command, galaxy, 0, "fleet: ship id, planet: planet id", Colonize});
+NOMATCH fleet_orders.cpp:941:        table->push_back({"outpost", e_kind::command, galaxy, 0, "fleet: ship id, planet: planet id", Outpost});
+NOMATCH fleet_orders.cpp:942:        table->push_back({"land_troops", e_kind::command, galaxy, 0, "ships: [ship id], planet: planet id", Land_Troops});
+NOMATCH fleet_orders.cpp:943:        table->push_back({"engage", e_kind::command, galaxy, 0, "fleet: ship id", Engage});
+NOMATCH fleet_orders.cpp:944:        table->push_back({"attack_antares", e_kind::command, galaxy, 0, "ships: [ship id]", Attack_Antares});
+NOMATCH fleet_orders.cpp:945:        table->push_back({"merge_relocations", e_kind::command, galaxy, 0, "star: star id (optional)", Merge_Relocations});
+NOMATCH fleet_orders.cpp:946:        table->push_back({"fleet", e_kind::query, ANY_SCREEN, 1, "ship: ship id", Query_Fleet});
+NOMATCH fleet_orders.cpp:947:        table->push_back({"move_preview", e_kind::query, ANY_SCREEN, 1, "ships: [ship id], star: star id", Query_Move_Preview});
+NOMATCH fleet_orders.cpp:948:        table->push_back({"next_fleet", e_kind::query, ANY_SCREEN, 1, "fleet: ship id, dir: 0 or 1", Query_Next_Fleet});
+NOMATCH fleet_panel_queries.cpp:446:        table->push_back({"ship_detail", e_kind::query, ANY_SCREEN, 1, "ship: one of the player's ships", Query_Ship_Detail});
+NOMATCH fleet_panel_queries.cpp:447:        table->push_back({"combat_fleet", e_kind::query, ANY_SCREEN, 1, "star", Query_Combat_Fleet});
+NOMATCH fleet_panel_queries.cpp:448:        table->push_back({"relocate_star", e_kind::command, galaxy, 0, "star: the from star, then the to star", Relocate_Star});
+NOMATCH fleet_panel_queries.cpp:449:        table->push_back({"relocate_reset", e_kind::command, galaxy, 0, "", Relocate_Reset});
+NOMATCH fleet_panel_queries.cpp:450:        table->push_back({"relocation_targets", e_kind::query, ANY_SCREEN, 1, "from: a star", Query_Relocation_Targets});
+NOMATCH fleet_panel_queries.cpp:451:        table->push_back({"relocation_set", e_kind::command, galaxy, 0, "from, to: stars", Relocation_Set});
+NOMATCH fleet_panel_queries.cpp:452:        table->push_back({"relocation_clear", e_kind::command, galaxy, 0, "from: a star", Relocation_Clear});
+NOMATCH galaxy_queries.cpp:1533:        table->push_back({"colony_leaders", e_kind::query, ANY_SCREEN, 1, "star (optional: turns to get there)", Query_Colony_Leaders});
+NOMATCH galaxy_queries.cpp:1534:        table->push_back({"assign_governor", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "leader, star", Assign_Governor});
+NOMATCH galaxy_queries.cpp:1535:        table->push_back({"hire_leader", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "leader, star (optional): hire one for hire", Hire_Leader});
+NOMATCH galaxy_queries.cpp:1536:        table->push_back({"release_governor", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "star", Release_Governor});
+NOMATCH galaxy_queries.cpp:1537:        table->push_back({"planet_info", e_kind::command, ANY_SCREEN, 0, "planet: planet id (its potential, the right click's)", Planet_Info});
+NOMATCH galaxy_queries.cpp:1539:        table->push_back({"select_star", e_kind::command, galaxy, 0, "star: star id", Select_Star});
+NOMATCH galaxy_queries.cpp:1540:        table->push_back({"open_colony", e_kind::command, galaxy, 0, "planet: planet id, landscape (only the landscape)", Open_Colony});
+NOMATCH galaxy_queries.cpp:1541:        table->push_back({"close_system", e_kind::command, galaxy, 0, "", Close_System});
+NOMATCH galaxy_queries.cpp:1542:        table->push_back({"cycle_colony_star", e_kind::command, galaxy, 0, "dir: 0 next, 1 previous; from: the selected star", Cycle_Colony_Star});
+NOMATCH galaxy_queries.cpp:1543:        table->push_back({"toggle_option", e_kind::command, galaxy, 0, "option: 0-7 (Alt+F1..F8), not 3", Toggle_Option});
+NOMATCH galaxy_queries.cpp:1544:        table->push_back({"galaxy", e_kind::query, ANY_SCREEN, 1, "", Query_Galaxy});
+NOMATCH galaxy_queries.cpp:1545:        table->push_back({"fleets", e_kind::query, ANY_SCREEN, 2, "", Query_Fleets});
+NOMATCH galaxy_queries.cpp:1546:        table->push_back({"system", e_kind::query, ANY_SCREEN, 5, "star: star id", Query_System});
+NOMATCH galaxy_queries.cpp:1547:        table->push_back({"designs", e_kind::query, ANY_SCREEN, 1, "", Query_Designs});
+NOMATCH galaxy_queries.cpp:1548:        table->push_back({"potential_colony", e_kind::query, ANY_SCREEN, 2, "planet: planet id", Query_Potential_Colony});
+NOMATCH galaxy_queries.cpp:1549:        table->push_back({"options", e_kind::query, ANY_SCREEN, 2, "", Query_Options});
+NOMATCH galaxy_queries.cpp:1550:        table->push_back({"set_volume", e_kind::command, ANY_SCREEN, 0, "music, sound: 0-100", Set_Volume});
+NOMATCH galaxy_queries.cpp:1551:        table->push_back({"research", e_kind::query, ANY_SCREEN, 2, "", Query_Research});
+NOMATCH galaxy_queries.cpp:1552:        table->push_back({"research_area", e_kind::query, ANY_SCREEN, 1, "group: a research area's group (1-8)", Query_Research_Area});
+NOMATCH galaxy_queries.cpp:1553:        table->push_back({"choose_research", e_kind::command, galaxy, 0, "field, app: a research choice", Choose_Research});
+NOMATCH galaxy_queries.cpp:1554:        table->push_back({"view", e_kind::query, ANY_SCREEN, 1, "", Query_View});
+NOMATCH hotseat.cpp:173:        table->push_back({"dev_hotseat", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
+NOMATCH hotseat.cpp:175:        table->push_back({"hotseat_players", e_kind::query, ANY_SCREEN, 1, "", Query_Hotseat_Players});
+NOMATCH hotseat.cpp:176:        table->push_back({"hotseat_select", e_kind::command, Screen_Bit(SCREEN_HOTSEAT_SELECT_PLAYER), 0,
+NOMATCH info_queries.cpp:527:        table->push_back({"info", e_kind::query, ANY_SCREEN, 1, "", Query_Info});
+NOMATCH info_queries.cpp:528:        table->push_back({"history", e_kind::query, ANY_SCREEN, 1, "", Query_History});
+NOMATCH info_queries.cpp:529:        table->push_back({"tech_review", e_kind::query, ANY_SCREEN, 1, "player (optional): another empire's", Query_Tech_Review});
+NOMATCH info_queries.cpp:530:        table->push_back({"race_report", e_kind::query, ANY_SCREEN, 1, "player: another empire", Query_Race_Report});
+NOMATCH info_queries.cpp:531:        table->push_back({"race_stats", e_kind::query, ANY_SCREEN, 1, "", Query_Race_Stats});
+NOMATCH info_queries.cpp:532:        table->push_back({"reference", e_kind::query, ANY_SCREEN, 1, "", Query_Reference});
+NOMATCH info_queries.cpp:533:        table->push_back({"reference_category", e_kind::query, ANY_SCREEN, 1, "category: 1-16", Query_Reference_Category});
+NOMATCH info_queries.cpp:534:        table->push_back({"info_set_tab", e_kind::command, galaxy, 0, "tab: 0-4", Info_Set_Tab});
+NOMATCH info_queries.cpp:535:        table->push_back({"info_set_graphs", e_kind::command, galaxy, 0, "pop, prod, fleet, tech: 0 or 1", Info_Set_Graphs});
+NOMATCH lobby.cpp:666:        table->push_back({"menu", e_kind::query, ANY_SCREEN, 1, "", Query_Menu});
+NOMATCH lobby.cpp:667:        table->push_back({"menu_choose", e_kind::command, Screen_Bit(SCREEN_MAIN_MENU), 0,
+NOMATCH lobby.cpp:669:        table->push_back({"credits", e_kind::query, ANY_SCREEN, 1, "", Query_Credits});
+NOMATCH lobby.cpp:670:        table->push_back({"hall_of_fame", e_kind::query, ANY_SCREEN, 1, "", Query_Hall_Of_Fame});
+NOMATCH lobby.cpp:671:        table->push_back({"close_hall_of_fame", e_kind::command, Screen_Bit(SCREEN_HALL_OF_FAME), 0, "", Close_Hall_Of_Fame});
+NOMATCH lobby.cpp:672:        table->push_back({"reset_hall_of_fame", e_kind::command, Screen_Bit(SCREEN_HALL_OF_FAME), 0, "", Reset_Hall_Of_Fame});
+NOMATCH lobby.cpp:673:        table->push_back({"new_game", e_kind::query, ANY_SCREEN, 1, "", Query_New_Game});
+NOMATCH lobby.cpp:674:        table->push_back({"create_game", e_kind::command, Screen_Bit(SCREEN_NEW_GAME), 0,
+NOMATCH lobby.cpp:678:        table->push_back({"cancel_new_game", e_kind::command, Screen_Bit(SCREEN_NEW_GAME), 0, "", Cancel_New_Game});
+NOMATCH multiplayer_lobby.cpp:333:        table->push_back({"net_chat", e_kind::command, ANY_SCREEN, 0,
+NOMATCH multiplayer_lobby.cpp:335:        table->push_back({"conv_start", e_kind::command, ANY_SCREEN, 0, "players: a bit per player: a new chat conversation (WP6.13)", Conv_Start});
+NOMATCH multiplayer_lobby.cpp:336:        table->push_back({"conv_invite", e_kind::command, ANY_SCREEN, 0, "conv, player: invite a human to a conversation (WP6.13)", Conv_Invite});
+NOMATCH multiplayer_lobby.cpp:337:        table->push_back({"conv_pair", e_kind::command, ANY_SCREEN, 0, "player: the conversation of this leader and that one (a meeting's; WP6.13)", Conv_Pair});
+NOMATCH multiplayer_lobby.cpp:338:        table->push_back({"chat_log", e_kind::query, ANY_SCREEN, 1, "", [](int16_t, const s_args&, s_out& out) {
+NOMATCH multiplayer_lobby.cpp:342:        table->push_back({"dev_audience_request", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
+NOMATCH multiplayer_lobby.cpp:350:        table->push_back({"net_leave", e_kind::command, Screen_Bit(SCREEN_NET_NEXT_TURN), 0,
+NOMATCH multiplayer_lobby.cpp:356:        table->push_back({"net_setup_start", e_kind::command, ANY_SCREEN, 0,
+NOMATCH multiplayer_lobby.cpp:361:        table->push_back({"net_setup_choose", e_kind::command, ANY_SCREEN, 0,
+NOMATCH multiplayer_lobby.cpp:374:        table->push_back({"dip_listen", e_kind::command, ANY_SCREEN, 0,
+NOMATCH multiplayer_lobby.cpp:378:        table->push_back({"dip_chat", e_kind::query, ANY_SCREEN, 1, "", [](int16_t, const s_args&, s_out& out) {
+NOMATCH multiplayer_lobby.cpp:381:        table->push_back({"mp_setup", e_kind::query, ANY_SCREEN, 1, "", Query_Mp_Setup});
+NOMATCH multiplayer_lobby.cpp:382:        table->push_back({"mp_choose", e_kind::command, Screen_Bit(SCREEN_MULTI_PLAYER), 0,
+NOMATCH multiplayer_lobby.cpp:384:        table->push_back({"mp_load", e_kind::command, Screen_Bit(SCREEN_MULTI_PLAYER), 0,
+NOMATCH planet_queries.cpp:309:        table->push_back({"planets", e_kind::query, ANY_SCREEN, 1, "", Query_Planets});
+NOMATCH planet_queries.cpp:310:        table->push_back({"planets_send", e_kind::command, galaxy, 0, "planet, kind: colony or outpost", Planets_Send});
+NOMATCH planet_queries.cpp:311:        table->push_back({"planets_recall", e_kind::command, galaxy, 0, "planet, kind: colony or outpost", Planets_Recall});
+NOMATCH popup_preview.cpp:302:        table->push_back({"preview_popup", e_kind::command, ANY_SCREEN, 0,
+NOMATCH save_queries.cpp:198:        table->push_back({"saves", e_kind::query, ANY_SCREEN, 1, "", Query_Saves});
+NOMATCH save_queries.cpp:199:        table->push_back({"save_game", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "slot: 0-9, description (optional)", Save_Game});
+NOMATCH save_queries.cpp:200:        table->push_back({"load_game", e_kind::command, Screen_Bit(SCREEN_MAIN) | Screen_Bit(SCREEN_MAIN_MENU), 0, "slot: 0-9", Load_Game});
+NOMATCH todo.cpp:666:        table->push_back({"todo", e_kind::query, ANY_SCREEN, 1, "", todo::Query_Todo});
+NOMATCH todo.cpp:667:        table->push_back({"turn_summary", e_kind::query, ANY_SCREEN, 1, "all: 1 lists the messages with the summary option off", todo::Query_Turn_Summary});
+NOMATCH todo.cpp:668:        table->push_back({"todo_read", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "item", todo::Todo_Read});
+NOMATCH todo.cpp:669:        table->push_back({"todo_level", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "item", todo::Todo_Level});
+NOMATCH todo.cpp:670:        table->push_back({"todo_system", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "item", todo::Todo_System});
+NOMATCH todo.cpp:671:        table->push_back({"todo_hire", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "", todo::Todo_Hire});
+NOMATCH todo.cpp:672:        table->push_back({"todo_audience", e_kind::command, Screen_Bit(SCREEN_MAIN), 0,
+NOMATCH todo.cpp:674:        table->push_back({"todo_colonize", e_kind::command, Screen_Bit(SCREEN_MAIN), 0, "star", todo::Todo_Colonize});

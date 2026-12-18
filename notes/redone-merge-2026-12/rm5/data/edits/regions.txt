@@ -1,0 +1,1391 @@
+######## README.md
+--- region @37  ours=4 base=1 theirs=20
+BASE| ### Development builds
+OURS| **Systems and colonies.** Click a star and the camera flies to it; its planets come out on their
+OURS| orbits and the system pane lists its fleets, governor and planets. Click a colony and its pane opens
+OURS| beside the planet: production, morale, the population at work, defences and buildings, with the
+OURS| build list (drag to reorder, refits included) next to it.
+SR| ### Verify a download
+SR| 
+SR| New releases and `main` builds include GitHub build provenance attestations for
+SR| the game ZIPs, documentation ZIP, and PDF. To check a release file before
+SR| extracting or opening it, sign in with the [GitHub CLI](https://cli.github.com/)
+SR| using `gh auth login`, then run this with the actual tag and filename:
+SR| 
+SR| ```sh
+SR| TAG=YOUR_RELEASE_TAG
+SR|    ...(8 more)...
+SR| replace platform code signing. Older releases may not have attestations.
+SR| 
+SR| ### Development builds
+######## cmake/tests/unit.cmake
+--- region @1824  ours=2 base=1 theirs=1
+BASE| )
+OURS| )
+OURS| target_compile_definitions(test_config_loader PRIVATE UPDATES_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+SR| )
+######## src/game/allocate.cpp
+--- region @184  ours=2 base=1 theirs=2
+BASE|         ((s_alloc_header*)block - 1)->current = 0;
+OURS|         ((s_alloc_header*)block - 1)->current = 0;
+OURS|         render::Forget_Images(block, (uint8_t*)block + ((s_alloc_header*)block - 1)->size);
+SR|         return Allocate_First_Block_Aligned(block, size, 1);
+SR|     }
+######## src/game/bill.cpp
+--- region @70  ours=5 base=3 theirs=8
+BASE|     void __cdecl Set_Their_Spy_Number(int16_t player_idx, int16_t target_player_idx, int16_t count) {
+BASE|         MOX::player[player_idx].spies[target_player_idx] &= 0xC0;
+BASE|         MOX::player[player_idx].spies[target_player_idx] |= (count & 0x3F);
+OURS|     void __cdecl Set_Their_Spy_Number(int16_t player_idx, int16_t target_player_idx, int16_t count) {
+OURS|         // Six bits (the top two are the mission): 63 at most, never wrapped round to a few.
+OURS|         const int16_t kept = count < 0 ? 0 : (count > 0x3F ? 0x3F : count);
+OURS|         MOX::player[player_idx].spies[target_player_idx] &= 0xC0;
+OURS|         MOX::player[player_idx].spies[target_player_idx] |= (uint8_t)kept;
+SR|     void __cdecl Set_Their_Spy_Number(game::id_player player, game::id_player target, int16_t count) {
+SR|         Set_Their_Spy_Number(game::current_state, player, target, count);
+SR|     }
+SR| 
+SR|     void Set_Their_Spy_Number(game::s_game_state& state, game::id_player player, game::id_player target, int16_t count) {
+SR|         if (player.id >= MAX_PLAYERS || target.id >= MAX_PLAYERS) return;
+SR|         auto& entry = state.players[player.id].spies[target.id];
+SR|         entry = (entry & SPY_MISSION_MASK) | (count & SPY_COUNT_MASK);
+######## src/game/colbldg.cpp
+--- region @1754  ours=3 base=2 theirs=3
+BASE|                         if (ERIC::Sint_Is_In_List(item, MOX::colony[COLONY::colony_handle].producing, 14) == 0) {
+BASE|                             if (MOX::ship[COLBLDG::Colony_Production_Ship_Index(item)].status == 4) {
+OURS|                         if (ERIC::Sint_Is_In_List(item, MOX::colony[COLONY::colony_handle].producing, 14) == 0) {
+OURS|                             const int16_t ship_idx = COLBLDG::Colony_Production_Ship_Index(item);
+OURS|                             if (MOX::ship[ship_idx].status == 4 && !Has_Refit_Original(ship_idx)) {
+SR|                         if ((std::ranges::find(game::current_state.colonies.at(COLONY::colony_handle).producing, item) != std::end(game::current_state
+SR|                             const auto* ship = game::Find_Queued_Ship(std::as_const(game::current_state), item);
+SR|                             if (ship && ship->status == 4) {
+--- region @2184  ours=5 base=2 theirs=2
+BASE|         int8_t owner = MOX::colony[COLONY::colony_handle].owner;
+BASE|         s_ship_design old_design = MOX::ship[ship_n].d;
+OURS|         if (!Has_Refit_Original(ship_n)) {
+OURS|             refit_originals_.push_back({ship_n, MOX::ship[ship_n]});
+OURS|         }
+OURS|         int8_t owner = MOX::colony[COLONY::colony_handle].owner;
+OURS|         s_ship_design old_design = MOX::ship[ship_n].d;
+SR|         const auto owner = game::current_state.colonies.at(COLONY::colony_handle).owner;
+SR|         s_ship_design old_design = ship->d;
+--- region @2427  ours=12 base=8 theirs=13
+BASE|         int16_t item = current_item[slot_idx];
+BASE| 
+BASE|         if (COLBLDG::Colony_Production_Is_Queued_Ship(item)) {
+BASE|             int16_t ship_idx = COLBLDG::Colony_Production_Ship_Index(item);
+BASE|             if (MOX::ship[ship_idx].status == 4) {
+BASE|                 if (GENDRAW::Do_Confirmation_Box(ESTRINGS::E_Strings(0x213 /* Cancel ship building? */)) == 0) {
+BASE|                     Do_Draw_Build_Queue();
+BASE|                     return;
+OURS|         int16_t item = current_item[slot_idx];
+OURS| 
+OURS|         if (COLBLDG::Colony_Production_Is_Queued_Ship(item)) {
+OURS|             int16_t ship_idx = COLBLDG::Colony_Production_Ship_Index(item);
+OURS|             if (Restore_Refit_Original(ship_idx)) {
+OURS|                 // Antares: a refit from this session goes back to the ship it was (no question, no scrapping)
+OURS|             } else {
+OURS|                 if (MOX::ship[ship_idx].status == 4) {
+OURS|                     if (GENDRAW::Do_Confirmation_Box(ESTRINGS::E_Strings(0x213 /* Cancel ship building? */)) == 0) {
+OURS|                         Do_Draw_Build_Queue();
+OURS|                         return;
+OURS|                     }
+SR|         auto& state = game::current_state;
+SR|         const auto colony_id = COLONY::colony_handle;
+SR|         const auto item = current_item[slot_idx];
+SR|         const auto cancel_ship = [&](int target_slot) {
+SR|             const auto product = current_item[target_slot];
+SR|             auto* ship = game::Find_Queued_Ship(state, product);
+SR|             const auto initial_colony = state.colonies.find(colony_id);
+SR|             if (initial_colony == state.colonies.end()) return false;
+SR|             if (ship && ship->status == 4 && game::Can_Complete_Queued_Hull(state, initial_colony->second, *ship)) {
+SR|                 const auto before = *ship;
+SR|                 if (GENDRAW::Do_Confirmation_Box(ESTRINGS::E_Strings(0x213 /* Cancel ship building? */)) == 0) {
+SR|                     Do_Draw_Build_Queue();
+SR|                     return false;
+--- region @2465  ours=0 base=1 theirs=5
+BASE|             }
+SR|                 if (COLONY::colony_handle != colony_id || current_item[slot_idx] != item ||
+SR|                     current_item[target_slot] != product) return false;
+SR|                 ship = game::Find_Queued_Ship(state, product);
+SR|                 if (ship && *ship != before) return false;
+SR|             }
+--- region @2476  ours=3 base=2 theirs=5
+BASE|             if (!ERIC::Sint_Is_In_List(item, (int16_t*)MOX::colony[COLONY::colony_handle].producing, 14)) {
+BASE|                 Delete_Ship(ship_idx);
+OURS|                 if (!ERIC::Sint_Is_In_List(item, (int16_t*)MOX::colony[COLONY::colony_handle].producing, 14)) {
+OURS|                     Delete_Ship(ship_idx);
+OURS|                 }
+SR|             const auto colony = state.colonies.find(colony_id);
+SR|             if (colony == state.colonies.end()) return false;
+SR|             if (ship && game::Can_Complete_Queued_Hull(state, colony->second, *ship) &&
+SR|                 std::ranges::find(colony->second.producing, product) == std::end(colony->second.producing)) {
+SR|                 Delete_Ship(state, *ship);
+--- region @2563  ours=30 base=27 theirs=7
+BASE|             int16_t prod;
+BASE|             if (flag == 0) {
+BASE|                 prod = current_item[i];
+BASE|                 if (COLBLDG::Colony_Production_Is_Queued_Ship(prod)) {
+BASE|                     if (First_Prod_Colony_Queue_Slot(COLONY::colony_handle, prod) == -1) {
+BASE|                         int16_t ship_idx = COLBLDG::Colony_Production_Ship_Index(prod);
+BASE|                         int16_t officer_idx = MOX::ship[ship_idx].officer_index;
+BASE|                         if (officer_idx != -1) {
+BASE|                             OFFICER::Move_Officer_To_Pool(officer_idx);
+BASE|    ...(15 more)...
+BASE|                         Delete_Ship(ship_idx);
+BASE|                     }
+BASE|                 }
+OURS|             int16_t prod;
+OURS|             if (flag == 0) {
+OURS|                 prod = current_item[i];
+OURS|                 if (COLBLDG::Colony_Production_Is_Queued_Ship(prod)) {
+OURS|                     if (First_Prod_Colony_Queue_Slot(COLONY::colony_handle, prod) == -1) {
+OURS|                         int16_t ship_idx = COLBLDG::Colony_Production_Ship_Index(prod);
+OURS|                         if (Restore_Refit_Original(ship_idx)) {
+OURS|                             continue; // Antares: Cancel puts a refitted ship back
+OURS|                         }
+OURS|    ...(18 more)...
+OURS|                         Delete_Ship(ship_idx);
+OURS|                     }
+OURS|                 }
+SR|             const auto prod = flag == 0 ? current_item[i] : record->second.producing[i];
+SR|             if (!Colony_Production_Is_Queued_Ship(prod)) continue;
+SR|             const auto keep_slot = flag == 0 ? First_Prod_Colony_Queue_Slot(state, colony, prod) : First_Prod_Queue_Slot(prod);
+SR|             if (keep_slot != -1) continue;
+SR|             if (auto* ship = game::Find_Queued_Ship(state, prod);
+SR|                 ship && game::Can_Complete_Queued_Hull(state, record->second, *ship)) {
+SR|                 Delete_Ship(state, *ship);
+######## src/game/colcalc.cpp
+--- region @3272  ours=5 base=2 theirs=2
+BASE|                         return MOX::player[owner].tech_applications[TECH_APP_SPY_NETWORK] ==
+BASE|                             TECH_RESEARCH_STATUS_RESEARCHED;
+OURS|                         if (MOX::player[owner].tech_applications[TECH_APP_SPY_NETWORK] != TECH_RESEARCH_STATUS_RESEARCHED) {
+OURS|                             return 0;
+OURS|                         }
+OURS|                         // Home holds 63 at most (a six-bit count): known, but none can be added now.
+OURS|                         return BILL::Get_Their_Spy_Number(owner, owner) >= 0x3F ? 2 : 1;
+SR|                         return world.players[owner].tech_applications[TECH_APP_SPY_NETWORK] ==
+SR|                             TECH_RESEARCH_STATUS_RESEARCHED;
+--- region @3747  ours=2 base=1 theirs=8
+BASE|             const int16_t current_product = Prepare_Production_Item(colony_idx, colony);
+OURS|             bool no_room_for_spy = false;
+OURS|             const int16_t current_product = Prepare_Production_Item(colony_idx, colony);
+SR|             const auto current_product = Prepare_Production_Item(colony_id, colony);
+SR|             const bool builds_ship = COLBLDG::Colony_Production_Is_Queued_Ship(current_product);
+SR|             auto* queued_ship = builds_ship ? game::Find_Queued_Ship(game::current_state, current_product) : nullptr;
+SR|             if (builds_ship && (!queued_ship || !game::Can_Complete_Queued_Hull(current_state, *colony, *queued_ship))) {
+SR|                 production::Cancel_Queue_Order(current_state, *colony, 0);
+SR|                 COLONY::Fix_Colony_Queue(colony_idx);
+SR|                 continue;
+SR|             }
+--- region @3901  ours=3 base=1 theirs=1
+BASE|                                 if (BILL::Add_Their_Spy(static_cast<int16_t>(owner_player_idx), static_cast<int16_t>(owner_player_idx)) == 0) {
+OURS|                                 if (BILL::Add_Their_Spy(static_cast<int16_t>(owner_player_idx), static_cast<int16_t>(owner_player_idx)) == 0) {
+OURS|                                     // No room at home: half the cost back, the spies (and their
+OURS|                                     // repeats) out of the queue, which then starts on what was next.
+SR|                                 if (BILL::Add_Their_Spy(colony->owner, colony->owner) == 0) {
+--- region @3911  ours=3 base=1 theirs=1
+BASE|                                     COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, COLONY_PRODUCTION_SPY);
+OURS|                                     COLBLDG::Delete_Prod_From_Colony_Queue(colony_idx, COLONY_PRODUCTION_SPY);
+OURS|                                     no_room_for_spy = true;
+OURS|                                     build_msg.u.colony.subtype = MSG_COLONY_SUBTYPE_NO_ROOM_FOR_SPY;
+SR|                                     COLBLDG::Delete_Prod_From_Colony_Queue(game::current_state, colony_id, COLONY_PRODUCTION_SPY);
+######## src/game/colony.cpp
+--- region @475  ours=3 base=1 theirs=1
+BASE|             s_animation_header* picture_seg = KEN::Get_Ship_Picture_Seg(previous_owner, picture_num);
+OURS|             render::Begin_Preload(); // drawn once into a bitmap: its HD art must be ready
+OURS|             s_animation_header* picture_seg = KEN::Get_Ship_Picture_Seg(previous_owner, picture_num);
+OURS|             render::End_Preload(2000);
+SR|             s_animation_header* picture_seg = KEN::Get_Ship_Picture_Seg(ship);
+--- region @1220  ours=3 base=1 theirs=1
+BASE|             s_animation_header* ship_seg = KEN::Get_Ship_Picture_Seg(MOX::PLAYER_NUM, ship_picture_num);
+OURS|             render::Begin_Preload(); // drawn once into a bitmap: its HD art must be ready
+OURS|             s_animation_header* ship_seg = KEN::Get_Ship_Picture_Seg(MOX::PLAYER_NUM, ship_picture_num);
+OURS|             render::End_Preload(2000);
+SR|             s_animation_header* ship_seg = KEN::Get_Ship_Picture_Seg(factions::From_Player(MOX::local_player), ship_picture_num);
+--- region @1884  ours=1 base=19 theirs=19
+BASE| 
+BASE|                     s_colony& col_ref = MOX::colony[colony_handle];
+BASE|                     if (!Can_Scrap_Building(col_ref, (uint16_t)MOX::stardate)) {
+BASE|                         GENDRAW::Help(ESTRINGS::E_Strings(0x243));
+BASE|                         Show_Colony_Screen();
+BASE|                         return;
+BASE|                     }
+BASE| 
+BASE|                     int32_t refund_val = TECHDATA::buildings[bldg_id].cost / 2;
+BASE|    ...(7 more)...
+BASE|                         MOX::player[MOX::PLAYER_NUM].bc += refund_val;
+BASE|                     }
+BASE| 
+OURS|                     Scrap_Building(colony_handle, (int16_t)bldg_id, true);
+SR| 
+SR|                     s_colony& col_ref = game::current_state.colonies.at(colony_handle);
+SR|                     if (!Can_Scrap_Building(col_ref, (uint16_t)game::current_state.stardate)) {
+SR|                         GENDRAW::Help(ESTRINGS::E_Strings(0x243));
+SR|                         Show_Colony_Screen();
+SR|                         return;
+SR|                     }
+SR| 
+SR|                     int32_t refund_val = TECHDATA::buildings[bldg_id].cost / 2;
+SR|    ...(7 more)...
+SR|                         game::current_state.players.at(MOX::local_player.id).bc += refund_val;
+SR|                     }
+SR| 
+######## src/game/colony.h
+--- region @451  ours=2 base=1 theirs=1
+BASE|     void __cdecl Tested_Colony_Buys_Outright(int16_t colony_idx);
+OURS|     void __cdecl Tested_Colony_Buys_Outright(int16_t colony_idx);
+OURS|     void __cdecl Buy_Or_Unbuy_Product(int16_t colony_idx, bool show_screen);
+SR|     void __cdecl Tested_Colony_Buys_Outright(game::id_colony colony_idx);
+######## src/game/colony_main.cpp
+--- region @380  ours=10 base=9 theirs=1
+BASE|         if (!valid_colony) {
+BASE|             MOX::current_screen = MOX::return_screen;
+BASE|             MOX::PLAYER_NUM = saved_player_num;
+BASE|             using_colony_screen_palette = 0;
+BASE|             game_random::Set_Random_Seed(saved_seed);
+BASE|             return;
+BASE|         }
+BASE| 
+BASE|         MOX::PLAYER_NUM = (int16_t)MOX::colony[colony_handle].owner;
+OURS|         if (!valid_colony) {
+OURS|             landscape_only = false;
+OURS|             MOX::current_screen = MOX::return_screen;
+OURS|             MOX::PLAYER_NUM = saved_player_num;
+OURS|             using_colony_screen_palette = 0;
+OURS|             game_random::Set_Random_Seed(saved_seed);
+OURS|             return;
+OURS|         }
+OURS| 
+OURS|         MOX::PLAYER_NUM = (int16_t)MOX::colony[colony_handle].owner;
+SR|         MOX::local_player = game::current_state.colonies.at(colony_handle).owner;
+--- region @856  ours=8 base=2 theirs=2
+BASE|     void __cdecl Tested_Colony_Buys_Outright(int16_t colony_idx) {
+BASE|         s_colony* col = &MOX::colony[colony_idx];
+OURS|     void __cdecl Tested_Colony_Buys_Outright(int16_t colony_idx) {
+OURS|         Buy_Or_Unbuy_Product(colony_idx, true);
+OURS|     }
+OURS| 
+OURS|     // Antares (D25, WP3.4): BUY with an argument form: `show_screen` redraws the colony screen
+OURS|     // after a refusal as the screen always did; the native colony pane passes false.
+OURS|     void __cdecl Buy_Or_Unbuy_Product(int16_t colony_idx, bool show_screen) {
+OURS|         s_colony* col = &MOX::colony[colony_idx];
+SR|     void __cdecl Tested_Colony_Buys_Outright(game::id_colony colony_idx) {
+SR|         s_colony* col = &game::current_state.colonies.at(colony_idx);
+######## src/game/combat.cpp
+--- region @2  ours=1 base=0 theirs=3
+OURS| #include "antares/native.h"
+SR| #include "combat_fleets.h"
+SR| 
+SR| using game::current_state;
+--- region @373  ours=2 base=1 theirs=1
+BASE|                     BOMB::Destroy_Colony(&MOX::colony[MOX::cmbt_colony_id], 1);
+OURS|                     antares::native::Note_Colony_Lost_In_Combat(MOX::cmbt_colony_id); // Antares: said after the combat
+OURS|                     BOMB::Destroy_Colony(&MOX::colony[MOX::cmbt_colony_id], 1);
+SR|                     BOMB::Destroy_Colony(game::current_state, MOX::cmbt_colony_id, 1);
+######## src/game/combat1.cpp
+--- region @264  ours=167 base=1 theirs=2
+BASE|     void __cdecl Do_Combat_Turn(int16_t active_player_id, int16_t time_warp_only) {
+OURS|     // D25 argument form (WP3.9a): the tactical actions a player gives one ship, from plain
+OURS|     // arguments. This is the network replay's switch, moved here unchanged so the native combat
+OURS|     // view applies actions through the same rules calls (antares/combat_native.cpp).
+OURS|     // `code` is a TACTICAL_NET_MSG_*; a1..a3 are the message's arguments.
+OURS|     void Apply_Tactical_Action(int16_t code, int16_t a1, int16_t a2, int16_t a3, int16_t active_player_id, int16_t* next_ship_flag_io) {
+OURS|         int16_t f8 = code;
+OURS|         int16_t f10 = a1;
+OURS|         int16_t f12 = a2;
+OURS|         int16_t f14 = a3;
+OURS|    ...(155 more)...
+OURS|     }
+OURS| 
+OURS|     void __cdecl Do_Combat_Turn(int16_t active_player_id, int16_t time_warp_only) {
+SR|     void __cdecl Do_Combat_Turn(game::owner_slot active_owner, int16_t time_warp_only) {
+SR|         const auto active_player_id = active_owner.code;
+--- region @1033  ours=1 base=153 theirs=153
+BASE|                                             switch (f8) {
+BASE|                                                 case TACTICAL_NET_MSG_SELF_DESTRUCT:
+BASE|                                                     MOX::combat_data[MOX::cur_ship].drive_current_hits = 0;
+BASE|                                                     {
+BASE|                                                         int8_t saved_ftl_type = MOX::combat_data[MOX::cur_ship].ftl_type;
+BASE|                                                         MOX::combat_data[MOX::cur_ship].ftl_type = 1;
+BASE|                                                         CMBTFIRE::Destroy_Ship(MOX::cur_ship, MOX::combat_data[MOX::cur_ship].x * 20, MOX::combat_data
+BASE|                                                         MOX::combat_data[MOX::cur_ship].ftl_type = saved_ftl_type;
+BASE|                                                     }
+BASE|    ...(141 more)...
+BASE|                                                     }
+BASE|                                                     break;
+BASE|                                             }
+OURS|                                             Apply_Tactical_Action(f8, f10, f12, f14, active_player_id, &next_ship_flag);
+SR|                                             switch (f8) {
+SR|                                                 case TACTICAL_NET_MSG_SELF_DESTRUCT:
+SR|                                                     MOX::combat_data[MOX::cur_ship].drive_current_hits = 0;
+SR|                                                     {
+SR|                                                         int8_t saved_ftl_type = MOX::combat_data[MOX::cur_ship].ftl_type;
+SR|                                                         MOX::combat_data[MOX::cur_ship].ftl_type = 1;
+SR|                                                         CMBTFIRE::Destroy_Ship(MOX::cur_ship, MOX::combat_data[MOX::cur_ship].x * 20, MOX::combat_data
+SR|                                                         MOX::combat_data[MOX::cur_ship].ftl_type = saved_ftl_type;
+SR|                                                     }
+SR|    ...(141 more)...
+SR|                                                     }
+SR|                                                     break;
+SR|                                             }
+--- region @1516  ours=1 base=4 theirs=4
+BASE| 
+BASE|             // Turning to the side's map edge is a rule (missile hits and defensive
+BASE|             // fire), so it happens in super-fast mode too.
+BASE|             const int16_t exit_facing = (MOX::combat_attacker_player == ship->owner) ? 8 : 0;
+OURS|             const int16_t exit_facing = (MOX::combat_attacker_player == ship->owner) ? 8 : 0;
+SR| 
+SR|             // Turning to the side's map edge is a rule (missile hits and defensive
+SR|             // fire), so it happens in super-fast mode too.
+SR|             const int16_t exit_facing = (MOX::attacking_faction == ship->owner) ? 8 : 0;
+######## src/game/combat1_boarding.cpp
+--- region @113  ours=4 base=4 theirs=4
+BASE|                 if (MOX::net_flag != 0 && (result == 1 || result == 2)) {
+BASE|                     int16_t msg_player = MOX::combat_attacker_player;
+BASE|                     if (MOX::combat_data[attacker_idx].owner == MOX::combat_attacker_player) {
+BASE|                         msg_player = MOX::combat_defender_player;
+OURS|             if (result == 1) { // Raid
+OURS|                 if (MOX::combat_data[MOX::cur_ship].special_status_flag == 1) {
+OURS|                     if (MOX::apply_damage_to_planet == 1 && MOX::super_fast_flag == 0) {
+OURS|                         CMBTSPEC::Draw_Cloak(MOX::cur_ship, 2);
+SR|                 if (MOX::net_flag != 0 && (result == 1 || result == 2)) {
+SR|                     auto msg_player = factions::Player(MOX::attacking_faction);
+SR|                     if (factions::Legacy_Code(MOX::combat_data[attacker_idx].owner) == MOX::attacking_faction.code) {
+SR|                         msg_player = factions::Player(MOX::defending_faction);
+--- region @130  ours=5 base=2 theirs=2
+BASE|                     if (MOX::PLAYER_NUM != msg_player) {
+BASE|                         COMBAT1::Send_Tactical_Combat_Message(msg_player, TACTICAL_NET_MSG_BOARDING_ACTION, defender_idx, marines_sent, result);
+OURS|                     MOX::combat_data[MOX::cur_ship].special_status_flag = 2;
+OURS|                     Recalculate_Combat_Ship(MOX::cur_ship);
+OURS|                 } else if (MOX::combat_data[MOX::cur_ship].special_status_flag == 4) {
+OURS|                     if (MOX::apply_damage_to_planet == 1 && MOX::super_fast_flag == 0) {
+OURS|                         CMBTSPEC::Draw_Cloak(MOX::cur_ship, 5);
+SR|                     if (MOX::local_player != msg_player) {
+SR|                         COMBAT1::Send_Tactical_Combat_Message(msg_player, TACTICAL_NET_MSG_BOARDING_ACTION, defender_idx, marines_sent, result);
+######## src/game/combat_lifecycle.cpp
+--- region @2  ours=1 base=0 theirs=3
+OURS| #include "antares/native.h"
+SR| #include "player_roster.h"
+SR| 
+SR| using game::current_state;
+--- region @681  ours=2 base=1 theirs=1
+BASE|                     BOMB::Destroy_Colony(col, 1);
+OURS|                     antares::native::Note_Colony_Lost_In_Combat(MOX::cmbt_colony_id); // Antares: said after the combat
+OURS|                     BOMB::Destroy_Colony(col, 1);
+SR|                     BOMB::Destroy_Colony(game::current_state, MOX::cmbt_colony_id, 1);
+######## src/game/combfind.cpp
+--- region @2  ours=2 base=0 theirs=7
+OURS| #include "antares/net_status.h"
+OURS| #include <optional>
+SR| #include "ship_location_queries.h"
+SR| #include "ship_ids.h"
+SR| #include "battle_results_serialization.h"
+SR| #include "combat_fleets.h"
+SR| #include "fleet_movement.h"
+SR| 
+SR| using game::current_state;
+--- region @945  ours=2 base=1 theirs=1
+BASE|     void __cdecl Get_Local_Human_Target(int16_t star_idx, int16_t player_idx, int16_t* target_player_idx_out, int16_t* target_colony_idx_out) {
+OURS|     void __cdecl Get_Local_Human_Target(int16_t star_idx, int16_t player_idx, int16_t* target_player_idx_out, int16_t* target_colony_idx_out) {
+OURS|         const antares::net_status::Scope status(antares::net_status::e_label::awaiting_combat); // item 64: select combat
+SR|     void Get_Local_Human_Target(game::s_star_destination destination, game::id_player player, game::owner_slot* target_owner, game::id_colony* target_
+--- region @1459  ours=22 base=17 theirs=5
+BASE|         for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+BASE|             s_ship_data* ship = &MOX::ship[i];
+BASE| 
+BASE|             if (ship->location == star_idx && ship->status == 0) {
+BASE|                 if (ship->owner == (int8_t)plr1_idx) {
+BASE|                     ships[*plr1_count] = i;
+BASE|                     *plr1_count = *plr1_count + 1;
+BASE|                 } else if (ship->owner == (int8_t)plr2_idx) {
+BASE|                     *plr2_offset = *plr2_offset - 1;
+BASE|    ...(5 more)...
+BASE|     }
+BASE| 
+BASE|     int16_t __cdecl Do_1_Combat(int16_t star_idx, int16_t plr2_idx, int16_t plr1_idx, int16_t planet_idx, s_battle_results* result, int8_t is_sneak_at
+OURS|         for (int16_t i = 0; i < MOX::NUM_SHIPS; ++i) {
+OURS|             s_ship_data* ship = &MOX::ship[i];
+OURS| 
+OURS|             if (ship->location == star_idx && ship->status == 0) {
+OURS|                 if (ship->owner == (int8_t)plr1_idx) {
+OURS|                     ships[*plr1_count] = i;
+OURS|                     *plr1_count = *plr1_count + 1;
+OURS|                 } else if (ship->owner == (int8_t)plr2_idx) {
+OURS|                     *plr2_offset = *plr2_offset - 1;
+OURS|    ...(10 more)...
+OURS|         if (MOX::PLAYER_NUM == plr1_idx || MOX::PLAYER_NUM == plr2_idx) {
+OURS|             status.emplace(antares::net_status::e_label::in_combat);
+OURS|         }
+SR|     int16_t __cdecl Do_1_Combat(game::s_star_destination destination, game::owner_slot attacking_owner, game::owner_slot defending_owner, game::id_pla
+SR|         // The battle scratch tables and tactical setup still use destination slots.
+SR|         const auto star_idx = game::Destination_Row(current_state, destination);
+SR|         if (star_idx < 0) return 0;
+SR|         const auto plr2_idx = attacking_owner.code;
+--- region @2348  ours=8 base=1 theirs=1
+BASE|                                 BOMB::Destroy_Colony(colony, 2);
+OURS|                                 const int16_t destroyed_planet = colony->planet;
+OURS|                                 const uint8_t destroyed_outpost = (uint8_t)colony->outpost_flag;
+OURS|                                 BOMB::Destroy_Colony(colony, 2);
+OURS|                                 if (MOX::player[colony_owner].objectives == PLAYER_OBJECTIVE_HUMAN &&
+OURS|                                     (MOX::settings.strategic_combat_flag == 0 || (MOX::game_type != 2 && MOX::game_type != 3) ||
+OURS|                                         MOX::player[colony_owner].network_player_id == NETMOX::net.local_net_id)) {
+OURS|                                     antares::native::Planet_Destroyed_Notice(destroyed_planet, destroyed_outpost); // Antares: it showed nothing
+OURS|                                 }
+SR|                                 BOMB::Destroy_Colony(current_state, colony_id, 2);
+--- region @2891  ours=10 base=10 theirs=2
+BASE|         if (game_random::Random(2) == 1) {
+BASE|             p1 = player1_idx;
+BASE|             p2 = player2_idx;
+BASE|         } else {
+BASE|             p1 = player2_idx;
+BASE|             p2 = player1_idx;
+BASE|         }
+BASE| 
+BASE|         char* name2 = COLCALC::Player_Name(p2);
+BASE|         char* name1 = COLCALC::Player_Name(p1);
+OURS|         if (antares::cosmetic_random::Random(2) == 1) {
+OURS|             p1 = player1_idx;
+OURS|             p2 = player2_idx;
+OURS|         } else {
+OURS|             p1 = player2_idx;
+OURS|             p2 = player1_idx;
+OURS|         }
+OURS| 
+OURS|         char* name2 = COLCALC::Player_Name(p2);
+OURS|         char* name1 = COLCALC::Player_Name(p1);
+SR|         const char* name2 = COLCALC::Combatant_Name(second);
+SR|         const char* name1 = COLCALC::Combatant_Name(first);
+######## src/game/combinit.cpp
+--- region @2  ours=1 base=0 theirs=1
+OURS| #include "antares/combat_native.h"
+SR| #include "combat_fleets.h"
+--- region @9  ours=1 base=0 theirs=2
+OURS| #include "antares/native.h"
+SR| #include "player_roster.h"
+SR| #include "ship_location_queries.h"
+--- region @369  ours=4 base=1 theirs=5
+BASE|     int16_t __cdecl Tactical_Combat(int16_t* plr1_ships, int16_t plr1_ship_count, int16_t* plr2_ships, int16_t plr2_ship_count, int16_t star_idx, int1
+OURS|     int16_t __cdecl Tactical_Combat(int16_t* plr1_ships, int16_t plr1_ship_count, int16_t* plr2_ships, int16_t plr2_ship_count, int16_t star_idx, int1
+OURS|         // Its boxes drawn over it, not sent to the frontend, from when the combat screen is up
+OURS|         // (below); before, its setup's messages (the Artemis net, owner 2026-11-20) are native.
+OURS|         std::optional<antares::native::Legacy_Combat_Scope> legacy_combat;
+SR|     int16_t Tactical_Combat(std::span<game::id_ship> plr1_ships, std::span<game::id_ship> plr2_ships,
+SR|         game::s_star_destination destination, game::id_colony colony_idx, int16_t retreat_flag) {
+SR|         const auto star_idx = game::Destination_Row(game::current_state, destination);
+SR|         if (star_idx < 0) return 0;
+SR|         const bool antares = destination.kind == game::e_star_destination::antares;
+######## src/game/dip_scrn.cpp
+--- region @395  ours=17 base=1 theirs=1
+BASE|     void __cdecl Diplomacy_Main_Net_Chat(int16_t player_idx, int16_t target_player_idx) {
+OURS|     void __cdecl Diplomacy_Main_Net_Chat(int16_t player_idx, int16_t target_player_idx) {
+OURS|         if (Native_Scene_Open()) {
+OURS|             // WP6.7: the talker's Chat as a native text box; the line goes as Diplomacy_Chat sends it.
+OURS|             char line[81] = {};
+OURS|             int8_t accepted = 0;
+OURS|             if (antares::native::Text_Input(enter_your_message_buffer != nullptr ? enter_your_message_buffer : "", line, sizeof(line), 80, &accepted) 
+OURS|                 strlcpy(net_diplomacy_chat_message, line, sizeof(net_diplomacy_chat_message));
+OURS|                 Note_Session_Chat((int16_t)MOX::PLAYER_NUM, DIP_SCRN::net_diplomacy_chat_message); // items 33-34
+OURS|                 antares::net_chat::Note_Meeting_Line(MOX::PLAYER_NUM, player_idx, DIP_SCRN::net_diplomacy_chat_message); // WP6.13
+OURS|    ...(5 more)...
+OURS|             chat_mode_flag = 0;
+OURS|             return;
+OURS|         }
+SR|     void __cdecl Diplomacy_Main_Net_Chat(game::id_player peer) {
+--- region @597  ours=31 base=1 theirs=1
+BASE|     void __cdecl Diplomacy_Listen_Mode(int16_t player_idx, uint8_t target_player_id) {
+OURS|     void __cdecl Diplomacy_Listen_Mode(int16_t player_idx, uint8_t target_player_id) {
+OURS|         if (Native_Scene_Open()) {
+OURS|             // WP6.7: natively, one pass of the wait with the frontend's Chat and Good-bye, sent as
+OURS|             // the legacy fields send them (Good-bye: DIP_NET_MSG_GOODBYE; chat: DIP_NET_PACKET_CHAT
+OURS|             // as Diplomacy_Chat).
+OURS|             Native_Live_Pass(true);
+OURS|             bool goodbye = false;
+OURS|             std::string chat;
+OURS|             if (Native_Take_Listen(&goodbye, &chat)) {
+OURS|    ...(19 more)...
+OURS|             }
+OURS|             return;
+OURS|         }
+SR|     void __cdecl Diplomacy_Listen_Mode(game::id_player peer, game::id_player other) {
+######## src/game/dip_scrn.h
+--- region @106  ours=16 base=1 theirs=1
+BASE|     void __cdecl Diplomacy_Screen(int player_idx);
+OURS|     void __cdecl Diplomacy_Screen(int player_idx);
+OURS|     // Antares: the diplomacy screen runs as a native scene window (dip_scrn_main.cpp).
+OURS|     bool Native_Scene_Open();
+OURS|     // WP6.7: network diplomacy's waits as a native scene (dip_scrn_main.cpp): one pass of the
+OURS|     // handshake or listen mode; the player's Chat / Good-bye from the frontend (dip_listen).
+OURS|     void Native_Live_Pass(bool listen);
+OURS|     bool Native_Listen_Request(bool goodbye, const std::string& chat);
+OURS|     bool Native_Take_Listen(bool* goodbye, std::string* chat);
+OURS|     // Play-test items 33-34 (2026-11-30): the session's chat, both ways, for the native audience
+OURS|    ...(4 more)...
+OURS|     // open goes as the audience's own chat (DIP_NET_PACKET_CHAT), which a classic partner's
+OURS|     // audience shows; false when no such meeting is open (the conversation packet is used then).
+OURS|     bool Send_Meeting_Chat(int16_t partner, const char* text);
+SR|     void Diplomacy_Screen(game::id_player player);
+######## src/game/dip_scrn_main.cpp
+--- region @2  ours=1 base=0 theirs=1
+OURS| #include "antares/net_chat.h"
+SR| #include "player_roster.h"
+--- region @9  ours=3 base=1 theirs=2
+BASE| #include "legacy_world.h"
+OURS| #include "antares/cosmetic_random.h"
+OURS| #include "antares/native.h"
+OURS| #include "legacy_world.h"
+SR| #include "legacy_ids.h"
+SR| #include "ship_ids.h"
+--- region @440  ours=4 base=1 theirs=1
+BASE|     void __cdecl Diplomacy_Mouse_Init(int16_t ambassador_player_id) {
+OURS|     void __cdecl Diplomacy_Mouse_Init(int16_t ambassador_player_id) {
+OURS|         // The screen is faded out: decode the room's first HD frames now, so it never opens on
+OURS|         // the original art (the rooms are file animations, read frame by frame when drawn).
+OURS|         render::Begin_Preload();
+SR|     void Diplomacy_Mouse_Init(game::id_player ambassador) {
+--- region @452  ours=5 base=1 theirs=1
+BASE|             farload::Far_Reload_Next("DIPLOMAT.LBX", (int)MOX::player[ambassador_player_id].race, MOX::screen_seg);
+OURS|             farload::Far_Reload_Next("DIPLOMAT.LBX", (int)MOX::player[ambassador_player_id].race, MOX::screen_seg);
+OURS|         const int16_t room = (int16_t)((uint8_t)MOX::player[ambassador_player_id].race * 2 + 13);
+OURS|         render::Preload_Asset("DIPLOMAT.LBX", room, 1);     // the room opens on frame 0
+OURS|         render::Preload_Asset("DIPLOMAT.LBX", room + 1, 2); // the ambassador: 0 or 1
+OURS|         render::End_Preload(2000); // also the race's cursor, drawn once into a bitmap below
+SR|             farload::Far_Reload_Next("DIPLOMAT.LBX", game::current_state.players.at(ambassador.id).race, MOX::screen_seg);
+--- region @545  ours=2 base=2 theirs=2
+BASE|         diplomacy_good_music = (int16_t)MOX::player[ambassador_player_id].race + 1;
+BASE|         diplomacy_bad_music = (int16_t)game_random::Random(3) + 13;
+OURS|         diplomacy_good_music = (int16_t)MOX::player[ambassador_player_id].race + 1;
+OURS|         diplomacy_bad_music = (int16_t)antares::cosmetic_random::Random(3) + 13;
+SR|         diplomacy_good_music = game::current_state.players.at(ambassador.id).race + 1;
+SR|         diplomacy_bad_music = (int16_t)game_random::Random(3) + 13;
+######## src/game/events.cpp
+--- region @2407  ours=2 base=1 theirs=2
+BASE|                     Get_Event_Message(0, (int16_t)(game_random::Random(4) - 1), 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, event_message, sizeof(event_messa
+OURS|                     native_picture = -1;
+OURS|                     Get_Event_Message(0, (int16_t)(game_random::Random(4) - 1), 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, event_message, sizeof(event_messa
+SR|                     Get_Event_Message(0, (int16_t)(game_random::Random(4) - 1),
+SR|                         {.named_player = game::NO_PLAYER, .other_race = game::NO_PLAYER}, event_message, sizeof(event_message));
+--- region @2418  ours=2 base=1 theirs=2
+BASE|                     Get_Event_Message(1, (int16_t)(game_random::Random(4) - 1), 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, event_message, sizeof(event_messa
+OURS|                     native_picture = -1;
+OURS|                     Get_Event_Message(1, (int16_t)(game_random::Random(4) - 1), 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, event_message, sizeof(event_messa
+SR|                     Get_Event_Message(1, (int16_t)(game_random::Random(4) - 1),
+SR|                         {.named_player = game::NO_PLAYER, .other_race = game::NO_PLAYER}, event_message, sizeof(event_message));
+######## src/game/filedef.cpp
+--- region @3  ours=2 base=2 theirs=4
+BASE| #include "legacy_world.h"
+BASE| 
+OURS| #include "antares/rules_trace.h"
+OURS| #include "legacy_world.h"
+SR| #include "legacy_ids.h"
+SR| #include "ship_ids.h"
+SR| #include "colony_reservations.h"
+SR| 
+######## src/game/flt1.cpp
+--- region @869  ours=38 base=41 theirs=0
+BASE|     /** Collects the currently selected fleet-screen ships into the scrap list. */
+BASE|     void __cdecl Build_Scrap_List(int16_t* scrap_list, int16_t* list_count) {
+BASE|         *list_count = 0;
+BASE| 
+BASE|         if (MOX::n_fltscrn_big_icons > 0) {
+BASE|             for (int16_t i = 0; i < MOX::n_fltscrn_big_icons; ++i) {
+BASE|                 s_big_icon& icon = MOX::fltscrn_big_icon[i];
+BASE| 
+BASE|                 if (icon.ship_idx > -1 && icon.ship_idx < MAX_SHIPS && icon.selected != 0) {
+BASE|    ...(29 more)...
+BASE|         return total_value;
+BASE|     }
+BASE| 
+OURS|     /** Collects the currently selected fleet-screen ships into the scrap list. */
+OURS|     void __cdecl Build_Scrap_List(int16_t* scrap_list, int16_t* list_count) {
+OURS|         *list_count = 0;
+OURS| 
+OURS|         if (MOX::n_fltscrn_big_icons > 0) {
+OURS|             for (int16_t i = 0; i < MOX::n_fltscrn_big_icons; ++i) {
+OURS|                 s_big_icon& icon = MOX::fltscrn_big_icon[i];
+OURS| 
+OURS|                 if (icon.ship_idx > -1 && icon.ship_idx < MAX_SHIPS && icon.selected != 0) {
+OURS|    ...(26 more)...
+OURS|         return total_value;
+OURS|     }
+OURS| 
+--- region @1333  ours=107 base=107 theirs=0
+BASE|     /** Scraps the selected ships and optionally awards BC and recovered technology. */
+BASE|     int8_t __cdecl Scrap_Ships(int16_t player_idx, int16_t* ship_indices, int16_t num_ships, int8_t interactive) {
+BASE|         bool give_bc = true;
+BASE|         bool has_officer = false;
+BASE| 
+BASE|         int16_t star_id = HAROLD::XY_To_Star_Id(MOX::ship[ship_indices[0]].x, MOX::ship[ship_indices[0]].y);
+BASE| 
+BASE|         if (star_id == -1 || !HAROLD::Player_Has_Colony(player_idx, star_id)) {
+BASE|             give_bc = false;
+BASE|    ...(95 more)...
+BASE|         return 1;
+BASE|     }
+BASE| 
+OURS|     /** Scraps the selected ships and optionally awards BC and recovered technology. */
+OURS|     int8_t __cdecl Scrap_Ships(int16_t player_idx, int16_t* ship_indices, int16_t num_ships, int8_t interactive) {
+OURS|         bool give_bc = true;
+OURS|         bool has_officer = false;
+OURS| 
+OURS|         int16_t star_id = HAROLD::XY_To_Star_Id(MOX::ship[ship_indices[0]].x, MOX::ship[ship_indices[0]].y);
+OURS| 
+OURS|         if (star_id == -1 || !HAROLD::Player_Has_Colony(player_idx, star_id)) {
+OURS|             give_bc = false;
+OURS|    ...(95 more)...
+OURS|         return 1;
+OURS|     }
+OURS| 
+######## src/game/flt1.h
+--- region @99  ours=17 base=15 theirs=2
+BASE|     /** Builds a list of currently selected ships that will be scrapped.
+BASE|      * @param scrap_list Output ship-index list.
+BASE|      * @param list_count Receives the number of output entries.
+BASE|      */
+BASE|     void __cdecl Build_Scrap_List(int16_t* scrap_list, int16_t* list_count);
+BASE| 
+BASE|     /** Scraps the selected ships, optionally prompting and awarding BC/tech.
+BASE|      * @param player_idx Player performing the scrap action.
+BASE|      * @param ship_indices Ship indices to scrap.
+BASE|    ...(3 more)...
+BASE|     int8_t __cdecl Scrap_Ships(int16_t player_idx, int16_t* ship_indices, int16_t num_ships, int8_t interactive);
+BASE| 
+BASE|     int32_t __cdecl Get_Scrap_Ship_Value();
+OURS|     /** Builds a list of currently selected ships that will be scrapped.
+OURS|      * @param scrap_list Output ship-index list.
+OURS|      * @param list_count Receives the number of output entries.
+OURS|      */
+OURS|     void __cdecl Build_Scrap_List(int16_t* scrap_list, int16_t* list_count);
+OURS| 
+OURS|     /** Scraps the selected ships, optionally prompting and awarding BC/tech.
+OURS|      * @param player_idx Player performing the scrap action.
+OURS|      * @param ship_indices Ship indices to scrap.
+OURS|    ...(5 more)...
+OURS|     /** Sums the BC value of the listed ships (Antares, D25 argument form: it read the fleet screen's
+OURS|      *  selection). */
+OURS|     int32_t __cdecl Get_Scrap_Ship_Value(const int16_t* ship_indices, int16_t num_ships);
+SR|     /** Scraps the selected ship keys in order, optionally prompting and awarding BC/tech. */
+SR|     bool Scrap_Ships(game::id_player player, std::span<const game::id_ship> keys, bool interactive);
+######## src/game/hotpop.cpp
+--- region @2  ours=1 base=0 theirs=1
+OURS| #include "antares/native.h"
+SR| #include "player_roster.h"
+######## src/game/mainpups.cpp
+--- region @2  ours=4 base=0 theirs=3
+OURS| #include "antares/net_status.h"
+OURS| 
+OURS| #include <algorithm>
+OURS| #include "antares/native.h"
+SR| #include "player_roster.h"
+SR| 
+SR| using game::current_state;
+--- region @611  ours=4 base=2 theirs=4
+BASE|     int16_t __cdecl Dragon_New_Star_Popup(int16_t player_idx, int16_t star_idx) {
+BASE|         int16_t ret_val;
+OURS|     int16_t __cdecl Dragon_New_Star_Popup(int16_t player_idx, int16_t star_idx) {
+OURS|         // Item 64 (owner): the others see "Playing turn"; naming the dragon would give it away.
+OURS|         const antares::net_status::Scope status(antares::net_status::e_label::playing);
+OURS|         int16_t ret_val;
+SR|     game::id_star Dragon_New_Star_Popup(game::id_player player, game::id_star origin) {
+SR|         const auto star_idx = game::Star_Row(current_state, origin);
+SR|         if (star_idx < 0) return game::NO_STAR;
+SR|         auto ret_val = game::NO_STAR;
+--- region @715  ours=11 base=1 theirs=1
+BASE|     void __cdecl Player_Attacked_Popup(int16_t attacker_idx, int16_t defender_idx, int16_t star_idx, int16_t colony_idx) {
+OURS|     bool Native_Attacked_Notice(const char* text, int16_t star_idx, int16_t attacker_idx) {
+OURS|         if (!antares::native::Popups_Native() || star_idx < 0 || star_idx >= MOX::NUM_STARS) {
+OURS|             return false;
+OURS|         }
+OURS|         const std::string fields = "\"title\":" + antares::native::Quote(MOX::star[star_idx].name) + "," + Native_Zoom_Json(star_idx) +
+OURS|             ",\"buttons\":[\"OK\"]" + antares::native::Combat_Fleet_Field(star_idx, {attacker_idx});
+OURS|         int32_t answer = 0;
+OURS|         return antares::native::Popup("player_attacked", text, fields, &answer);
+OURS|     }
+OURS| 
+OURS|     void __cdecl Player_Attacked_Popup(int16_t attacker_idx, int16_t defender_idx, int16_t star_idx, int16_t colony_idx) {
+SR|     void __cdecl Player_Attacked_Popup(game::owner_slot attacker, game::owner_slot defender, int16_t star_idx, game::id_colony colony_idx) {
+--- region @3219  ours=21 base=1 theirs=1
+BASE|     int8_t __cdecl New_Colony_Confirmation_Box(int16_t planet_idx) {
+OURS|     int8_t Native_Colony_Confirm(int16_t planet_idx, const char* message) {
+OURS|         if (!antares::native::Popups_Native() || planet_idx < 0 || planet_idx >= MOX::planet_count) {
+OURS|             return -1;
+OURS|         }
+OURS|         // Over the zoomed system, with the planet's potential; YES answers 0.
+OURS|         const int16_t star_idx = MOX::planet[planet_idx].star_index;
+OURS|         std::string fields = "\"title\":" + antares::native::Quote(HACCESS::Get_Planet_Name(planet_idx)) + ",\"planet\":" +
+OURS|             std::to_string(planet_idx) + ",\"zoom\":" + std::to_string(star_idx) + ",\"system\":" + antares::native::System_Json(star_idx);
+OURS|         const std::string potential = antares::native::Potential_Json(planet_idx);
+OURS|    ...(9 more)...
+OURS|     }
+OURS| 
+OURS|     int8_t __cdecl New_Colony_Confirmation_Box(int16_t planet_idx) {
+SR|     int8_t __cdecl New_Colony_Confirmation_Box(game::id_planet planet_idx) {
+######## src/game/mainpups.h
+--- region @99  ours=4 base=1 theirs=1
+BASE|     int8_t __cdecl New_Colony_Confirmation_Box(int16_t planet_idx);
+OURS|     // Antares: the colonise question as a native popup over the zoomed system with the planet's
+OURS|     // potential (owner, 2026-11-13): 1 yes, 0 no, -1 when popups aren't native.
+OURS|     int8_t Native_Colony_Confirm(int16_t planet_idx, const char* message);
+OURS|     int8_t __cdecl New_Colony_Confirmation_Box(int16_t planet_idx);
+SR|     int8_t __cdecl New_Colony_Confirmation_Box(game::id_planet planet_idx);
+--- region @225  ours=5 base=1 theirs=1
+BASE|     void __cdecl Player_Attacked_Popup(int16_t attacker_idx, int16_t defender_idx, int16_t star_idx, int16_t colony_idx);
+OURS|     void __cdecl Player_Attacked_Popup(int16_t attacker_idx, int16_t defender_idx, int16_t star_idx, int16_t colony_idx);
+OURS|     // Antares (play-test item 63/64, 2026-12-05): a network turn's "attacks you" notice as the
+OURS|     // native player_attacked popup (the galaxy behind it, zoomed to the star); false when no
+OURS|     // frontend takes it.
+OURS|     bool Native_Attacked_Notice(const char* text, int16_t star_idx, int16_t attacker_idx);
+SR|     void __cdecl Player_Attacked_Popup(game::owner_slot attacker, game::owner_slot defender, int16_t star_idx, game::id_colony colony_idx);
+######## src/game/mainscr.cpp
+--- region @2272  ours=15 base=1 theirs=1
+BASE|     int16_t __cdecl Do_Reply_To_Diplomacy_Request(int16_t requester_id) {
+OURS|     int16_t __cdecl Do_Reply_To_Diplomacy_Request(int16_t requester_id) {
+OURS|         // Antares (WP6.7): natively, the same question with ACCEPT, IGNORE and WAIT (1, 2, 3 as
+OURS|         // the legacy fields), over the native galaxy (the legacy galaxy asks it: the native one
+OURS|         // steps aside while a request waits, native.cpp Network_Request_Pending).
+OURS|         if (antares::native::Popups_Native() && requester_id >= 0 && requester_id < MOX::NUM_PLAYERS) {
+OURS|             char line[200];
+OURS|             snprintf(line, sizeof(line), HAROLD::H_Message(0xDB), MOX::player[requester_id].name, MOX::player[requester_id].race_name);
+OURS|             const std::string fields = "\"title\":\"DIPLOMACY REQUEST\",\"player\":" + std::to_string(requester_id) +
+OURS|                 ",\"color\":" + std::to_string((int)MOX::player[requester_id].color) + ",\"buttons\":[\"ACCEPT\",\"IGNORE\",\"WAIT\"]";
+OURS|    ...(3 more)...
+OURS|                 return (int16_t)(answer >= 0 && answer <= 2 ? answer + 1 : 3);
+OURS|             }
+OURS|         }
+SR|     int16_t __cdecl Do_Reply_To_Diplomacy_Request(game::id_player requester) {
+######## src/game/mainscr2.cpp
+--- region @373  ours=30 base=30 theirs=7
+BASE|         int16_t new_outpost_star_id = MAINPUPS::New_Outpost_Selection_Popup(star_id);
+BASE| 
+BASE|         if (new_outpost_star_id > -1) {
+BASE|             bool found_outpost_ship = false;
+BASE|             int16_t outpost_ship_id = -1;
+BASE| 
+BASE|             if (MOX::fleet_box.count > 0) {
+BASE|                 for (int16_t i = 0; i < MOX::fleet_box.count; ++i) {
+BASE|                     int16_t ship_id = HACCESS::Fleet_Movement_Ship_Id(i);
+BASE|    ...(18 more)...
+BASE|                 MOX::first_node_ptr_in_stack_ = -1;
+BASE|                 MOX::fleet_icon_buttons_added--;
+BASE|             }
+OURS|         int16_t new_outpost_star_id = MAINPUPS::New_Outpost_Selection_Popup(star_id);
+OURS| 
+OURS|         if (new_outpost_star_id > -1) {
+OURS|             bool found_outpost_ship = false;
+OURS|             int16_t outpost_ship_id = -1;
+OURS| 
+OURS|             if (MOX::fleet_box.count > 0) {
+OURS|                 for (int16_t i = 0; i < MOX::fleet_box.count; ++i) {
+OURS|                     int16_t ship_id = HACCESS::Fleet_Movement_Ship_Id(i);
+OURS|    ...(18 more)...
+OURS|                 MOX::first_node_ptr_in_stack_ = -1;
+OURS|                 MOX::fleet_icon_buttons_added--;
+OURS|             }
+SR|         const auto star_row = game::Star_Row(game::current_state, choice.star);
+SR|         const auto site = star_row >= 0 ? MAINPUPS::New_Outpost_Selection_Popup(star_row) : game::NO_PLANET;
+SR|         if (MOX::local_player == choice.player && COLONIZE::Found_From_Ship(choice.ship, choice.star, site, choice.player, true)) {
+SR|             COLCALC::Update_Player_Stats(&game::current_state.players[choice.player.id]);
+SR|             skip_draw = choice.single_ship;
+SR|             MOX::first_node_ptr_in_stack_ = -1;
+SR|             MOX::fleet_icon_buttons_added--;
+--- region @494  ours=33 base=33 theirs=8
+BASE|         int16_t planet_idx = MAINPUPS::New_Colony_Selection_Popup(star_idx, 1);
+BASE| 
+BASE|         if (planet_idx > -1) {
+BASE|             bool found_colony_ship = false;
+BASE|             int16_t ship_idx = -1;
+BASE| 
+BASE|             if (MOX::fleet_box.count > 0) {
+BASE|                 for (int16_t box_idx = 0; box_idx < MOX::fleet_box.count; ++box_idx) {
+BASE|                     int16_t current_ship_idx = HACCESS::Fleet_Movement_Ship_Id(box_idx);
+BASE|    ...(21 more)...
+BASE|                 MOX::first_node_ptr_in_stack_ = -1;
+BASE|                 MOX::fleet_icon_buttons_added--;
+BASE|             }
+OURS|         int16_t planet_idx = MAINPUPS::New_Colony_Selection_Popup(star_idx, 1);
+OURS| 
+OURS|         if (planet_idx > -1) {
+OURS|             bool found_colony_ship = false;
+OURS|             int16_t ship_idx = -1;
+OURS| 
+OURS|             if (MOX::fleet_box.count > 0) {
+OURS|                 for (int16_t box_idx = 0; box_idx < MOX::fleet_box.count; ++box_idx) {
+OURS|                     int16_t current_ship_idx = HACCESS::Fleet_Movement_Ship_Id(box_idx);
+OURS|    ...(21 more)...
+OURS|                 MOX::first_node_ptr_in_stack_ = -1;
+OURS|                 MOX::fleet_icon_buttons_added--;
+OURS|             }
+SR|         const auto star_row = game::Star_Row(game::current_state, choice.star);
+SR|         const auto planet_idx = star_row >= 0 ? MAINPUPS::New_Colony_Selection_Popup(star_row, 1) : game::NO_PLANET;
+SR|         if (MOX::local_player == choice.player && COLONIZE::Found_From_Ship(choice.ship, choice.star, planet_idx, choice.player, false)) {
+SR|             do_animation = MOX::settings.animations_on != 0;
+SR|             COLCALC::Update_Player_Stats(&game::current_state.players[choice.player.id]);
+SR|             single_fleet_ship = choice.single_ship;
+SR|             MOX::first_node_ptr_in_stack_ = -1;
+SR|             MOX::fleet_icon_buttons_added--;
+######## src/game/mainscr_network.cpp
+--- region @2  ours=3 base=0 theirs=5
+OURS| #include "antares/net_status.h"
+OURS| #include "antares/chat_conversations.h"
+OURS| #include "antares/net_chat.h"
+SR| #include "player_roster.h"
+SR| #include "battle_results_serialization.h"
+SR| #include "star_surrender_serialization.h"
+SR| #include "game_wire_version.h"
+SR| #include "player_network_serialization.h"
+######## src/game/netmox.cpp
+--- region @2  ours=1 base=0 theirs=2
+OURS| #include "antares/net_status.h"
+SR| #include "antaran_serialization.h"
+SR| #include "council_serialization.h"
+--- region @1505  ours=4 base=2 theirs=3
+BASE|         if (!MULTPLAY::silent_player_drop && !MOX::player[player_idx].eliminated &&
+BASE|             MOX::player[player_idx].objectives == PLAYER_OBJECTIVE_HUMAN &&
+OURS|         // Item 40: a player who surrendered leaves by design; the surrender is recorded here (the
+OURS|         // audience's DIP_NET_MSG_SURRENDER), so no "disconnected" question even if its last packet is lost.
+OURS|         if (!MULTPLAY::silent_player_drop && !MOX::player[player_idx].eliminated && MOX::player[player_idx].surrender_to == -1 &&
+OURS|             MOX::player[player_idx].objectives == PLAYER_OBJECTIVE_HUMAN &&
+SR|         const auto& record = game::current_state.players[player_idx];
+SR|         if (!MULTPLAY::silent_player_drop && !record.eliminated &&
+SR|             record.objectives == PLAYER_OBJECTIVE_HUMAN &&
+######## src/game/netstart.cpp
+--- region @2  ours=3 base=0 theirs=1
+OURS| #include "antares/net_status.h"
+OURS| #include "antares/native.h"
+OURS| #include "antares/net_chat.h"
+SR| #include "player_network_serialization.h"
+######## src/game/netturn.cpp
+--- region @88  ours=19 base=2 theirs=2
+BASE|         if (MOX::player[MOX::PLAYER_NUM].surrender_to != -1) {
+BASE|             NETMOX::Human_Surrenders(MOX::PLAYER_NUM);
+OURS|         if (MOX::player[MOX::PLAYER_NUM].surrender_to != -1) {
+OURS|             // As the original: the surrendered player's turn ends its game. Play-test item 40
+OURS|             // (2026-11-30): the packet is sent before the session closes (it was cut off with the
+OURS|             // connection: the host saw a disconnected player), and the player is told why the game
+OURS|             // ends (it went to the title without a word).
+OURS|             NETMOX::Human_Surrenders(MOX::PLAYER_NUM);
+OURS|             const uint64_t flush_until = SDL_GetTicks() + 5000;
+OURS|             while (netcode::Net_Is_Sending() && SDL_GetTicks() < flush_until) {
+OURS|                 RUSS::Mox_Update();
+OURS|    ...(7 more)...
+OURS|                 snprintf(message, sizeof(message), "You have surrendered. Your game ends here.");
+OURS|             }
+OURS|             GENDRAW::Message_Box(message);
+SR|         if (legacy_world::Encode_Player_Slot(game::current_state.players.at(MOX::local_player.id).surrender_to) != -1) {
+SR|             NETMOX::Human_Surrenders(MOX::local_player);
+######## src/game/nextturn.cpp
+--- region @3  ours=2 base=1 theirs=2
+BASE| #include "legacy_world.h"
+OURS| #include "antares/rules_trace.h"
+OURS| #include "legacy_world.h"
+SR| #include "legacy_ids.h"
+SR| #include "ship_ids.h"
+######## src/game/nextturn_runtime.cpp
+--- region @3  ours=3 base=1 theirs=3
+BASE| #include "legacy_world.h"
+OURS| #include "antares/rules_trace.h"
+OURS| 
+OURS| #include "legacy_world.h"
+SR| #include "council_queries.h"
+SR| #include "legacy_ids.h"
+SR| #include "ship_ids.h"
+######## src/game/ocpolpup.cpp
+--- region @26  ours=15 base=6 theirs=3
+BASE|         planet_index = HAROLD::Planet_Index(MOX::screen_data, COLONY::orbit_temp);
+BASE|         colony_index = MOX::planet[planet_index].colony_index;
+BASE|         owner_index = MOX::colony[colony_index].owner;
+BASE| 
+BASE|         if (MOX::player[owner_index].traits[TRAIT_CURRENT_GOVERNMENT] != GOVERNMENT_DEMOCRACY && MOX::player[owner_index].traits[TRAIT_CURRENT_GOVERNM
+BASE|             if (GENDRAW::Confirmation_Box(ESTRINGS::E_Strings(0xB4)) != 0) {
+OURS|         planet_index = HAROLD::Planet_Index(MOX::screen_data, COLONY::orbit_temp);
+OURS|         colony_index = MOX::planet[planet_index].colony_index;
+OURS|         owner_index = MOX::colony[colony_index].owner;
+OURS| 
+OURS|         if (MOX::player[owner_index].traits[TRAIT_CURRENT_GOVERNMENT] != GOVERNMENT_DEMOCRACY && MOX::player[owner_index].traits[TRAIT_CURRENT_GOVERNM
+OURS|             // Antares (owner, 2026-11-19): natively, beside the colony's system (YES answers 0).
+OURS|             const int16_t star_idx = MOX::planet[planet_index].star_index;
+OURS|             const std::string fields = "\"title\":" + antares::native::Quote(HACCESS::Get_Planet_Name(planet_index)) + ",\"zoom\":" +
+OURS|                 std::to_string(star_idx) + ",\"star\":" + std::to_string(star_idx) + ",\"colony\":" + std::to_string(colony_index) +
+OURS|    ...(3 more)...
+OURS|                 ? native_answer == 0
+OURS|                 : GENDRAW::Confirmation_Box(ESTRINGS::E_Strings(0xB4)) != 0;
+OURS|             if (annihilate) {
+SR|         const auto government = state.players[owner.id].traits[TRAIT_CURRENT_GOVERNMENT];
+SR|         if (government != GOVERNMENT_DEMOCRACY && government != GOVERNMENT_FEDERATION) {
+SR|             if (GENDRAW::Confirmation_Box(ESTRINGS::E_Strings(0xB4)) != 0) {
+######## src/game/officer.cpp
+--- region @2  ours=2 base=0 theirs=3
+OURS| #include "antares/native.h"
+OURS| #include "antares/todo.h"
+SR| #include "combat_fleets.h"
+SR| #include "legacy_ids.h"
+SR| #include "ship_ids.h"
+--- region @724  ours=3 base=1 theirs=1
+BASE|                     snprintf(buffer, sizeof(buffer), HAROLD::H_Message(msg_id), MOX::star[star_idx].name, leader->name, (int)leader->eta);
+OURS|                     const int numbers[] = {(int)leader->eta};
+OURS|                     const char* texts[] = {MOX::star[star_idx].name, leader->name};
+OURS|                     TYPED_FORMAT::Format(buffer, sizeof(buffer), HAROLD::H_Message(msg_id), numbers, 1, texts, 2); // any translation's order
+SR|                     snprintf(buffer, sizeof(buffer), HAROLD::H_Message(msg_id), game::current_state.stars.at(star_id).name, leader->name, (int)leader-
+--- region @2354  ours=13 base=1 theirs=1
+BASE|             if (is_active && (leader->player_index == (int8_t)player_idx) && (leader->display_level_popup != 0)) {
+OURS|             if (is_active && (leader->player_index == (int8_t)player_idx) && (leader->display_level_popup != 0) && antares::todo::Active()) {
+OURS|                 // WP3.4d: news in the to-do list, at the leader's star when it has one.
+OURS|                 int16_t loc = leader->location;
+OURS|                 if (leader->type == LEADER_TYPE_SHIP && loc > -1) {
+OURS|                     loc = MOX::ship[loc].location;
+OURS|                     loc = loc < SHIP_LOCATION_MOVING_OFFSET || loc >= SHIP_LOCATION_WORMHOLE_OFFSET ? HAROLD::Absolute_Location(loc) : -1;
+OURS|                 }
+OURS|                 antares::todo::Note_Leader_Level(i, loc >= 0 && loc < MOX::NUM_STARS ? loc : -1);
+OURS|                 leader->display_level_popup = 0;
+OURS|                 continue;
+OURS|             }
+OURS| 
+OURS|             if (is_active && (leader->player_index == (int8_t)player_idx) && (leader->display_level_popup != 0)) {
+SR|                 if (is_active && leader->employer == player_key && player_key != game::NO_PLAYER && leader->display_level_popup != 0) {
+######## src/game/racescrn.cpp
+--- region @925  ours=2 base=1 theirs=1
+BASE|                             if (MOX::player[target_player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
+OURS|                             if (MOX::player[target_player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
+OURS|                                 const antares::net_status::Scope status(antares::net_status::e_label::diplomacy); // item 64: an AI audience
+SR|                             if (game::current_state.players[target_player_idx].objectives != PLAYER_OBJECTIVE_HUMAN) {
+######## src/game/random.cpp
+--- region @3  ours=21 base=19 theirs=0
+BASE| namespace {
+BASE|     uint32_t Next_Random(uint32_t* seed_io, uint32_t max_val) {
+BASE|         if (max_val == 0) {
+BASE|             return 1;
+BASE|         }
+BASE| 
+BASE|         uint32_t quotient = 0xFFFFFFFFu / max_val;
+BASE|         uint32_t limit = max_val * quotient;
+BASE| 
+BASE|    ...(7 more)...
+BASE|     }
+BASE| } // namespace
+BASE| 
+OURS| #include "antares/rng_trace.h"
+OURS| 
+OURS| namespace {
+OURS|     uint32_t Next_Random(uint32_t* seed_io, uint32_t max_val) {
+OURS|         if (max_val == 0) {
+OURS|             return 1;
+OURS|         }
+OURS| 
+OURS|         uint32_t quotient = 0xFFFFFFFFu / max_val;
+OURS|    ...(9 more)...
+OURS|     }
+OURS| } // namespace
+OURS| 
+--- region @63  ours=2 base=1 theirs=1
+BASE|         return Next_Random(&random_seed, max_val);
+OURS|         antares::rng_trace::Note_Call(ANTARES_RNG_CALLER()); // rules replay probe (WP0.5)
+OURS|         return Next_Random(&random_seed, max_val);
+SR|         return Random_From_Seed(game::current_state.random_seed, max_val);
+######## src/game/report.cpp
+--- region @2  ours=5 base=0 theirs=2
+OURS| #include "antares/net_status.h"
+OURS| #include "antares/todo.h"
+OURS| #include "antares/native.h"
+OURS| 
+OURS| #include "antares/cosmetic_random.h"
+SR| #include "fleet_movement.h"
+SR| #include "ship_location_queries.h"
+--- region @89  ours=5 base=1 theirs=1
+BASE|                 return msg.u.hyperspace_beast.ship_idx != -1 && msg.u.hyperspace_beast.fate != 0;
+OURS|                 return msg.u.hyperspace_beast.ship_idx != -1 && msg.u.hyperspace_beast.fate != 0;
+OURS|             case MSG_TYPE_SPY_ASSASSINATION:
+OURS|                 // Both sides get it: a spy lost for its owner, as the other spy losses; the
+OURS|                 // assassin's owner (victim_id) reads of a win.
+OURS|                 return msg.u.spy_assasination.victim_id != MOX::PLAYER_NUM;
+SR|                 return msg.u.hyperspace_beast.ship_idx != -1 && msg.u.hyperspace_beast.victim_is_recipient != 0;
+--- region @228  ours=23 base=4 theirs=10
+BASE|                     s_colony* colony_base = Player_Colony_Base_At_Star(player_idx, star_idx);
+BASE|                     s_ship_data* colony_ship = Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_COLONY, star_idx, 0);
+BASE|                     s_ship_data* colony_prompt_ship = colony_ship;
+BASE|                     s_ship_data* outpost_ship = Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_OUTPOST, star_idx, 0);
+OURS|                     // WP3.4d: with the to-do list, a ship's prompt waits there (a colony base's
+OURS|                     // planet is still asked at once).
+OURS|                     const int8_t status = Colonization_At_Star(player_idx, star_idx, show_dialog, antares::todo::Active());
+OURS|                     if (status != 0) {
+OURS|                         return status;
+OURS|                     }
+OURS|                 }
+OURS|             }
+OURS|         }
+OURS|    ...(11 more)...
+OURS|                     s_ship_data* colony_ship = Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_COLONY, star_idx, 0);
+OURS|                     s_ship_data* colony_prompt_ship = colony_ship;
+OURS|                     s_ship_data* outpost_ship = Player_Ship_Type_At_Star(player_idx, SHIP_TYPE_OUTPOST, star_idx, 0);
+SR|                     auto colony_base_id = Player_Colony_Base_At_Star(player_key, star_idx);
+SR|                     const auto select_ship_key = [&](int16_t type) {
+SR|                         const auto* ship = Player_Ship_Type_At_Star(player_key, type, star_idx, 0);
+SR|                         return ship ? ship->id : game::NO_SHIP;
+SR|                     };
+SR|                     const auto colony_key = select_ship_key(SHIP_TYPE_COLONY);
+SR|                     const auto outpost_key = no_outpost_prompt ? game::NO_SHIP : select_ship_key(SHIP_TYPE_OUTPOST);
+SR|                     const bool prompt_colony = Find_Eligible_Founding_Ship(state, colony_key, player_idx, SHIP_TYPE_COLONY, star_id_) &&
+SR|                             (!no_outpost_prompt || COLONIZE::Star_N_Colonizable_Planets_For_Player(&star_record, player_key) != 0);
+SR|                     const bool has_ships = prompt_colony || Find_Eligible_Founding_Ship(state, outpost_key, player_idx, SHIP_TYPE_OUTPOST, star_id_);
+--- region @270  ours=20 base=15 theirs=1
+BASE|                     if (no_outpost_prompt != 0) {
+BASE|                         outpost_ship = nullptr;
+BASE|                         if (colony_prompt_ship != nullptr &&
+BASE|                             COLONIZE::Star_N_Colonizable_Planets_For_Player(
+BASE|                                 &MOX::star[star_idx], player_idx) == 0) {
+BASE|                             colony_prompt_ship = nullptr;
+BASE|                         }
+BASE|                     }
+BASE| 
+BASE|    ...(3 more)...
+BASE|                     }
+BASE| 
+BASE|                     if (colony_base != nullptr || (has_ships && ((MOX::star[star_idx].ignore_colony_ships >> player_idx) & 1) == 0)) {
+OURS|                     if (no_outpost_prompt != 0) {
+OURS|                         outpost_ship = nullptr;
+OURS|                         if (colony_prompt_ship != nullptr &&
+OURS|                             COLONIZE::Star_N_Colonizable_Planets_For_Player(
+OURS|                                 &MOX::star[star_idx], player_idx) == 0) {
+OURS|                             colony_prompt_ship = nullptr;
+OURS|                         }
+OURS|                     }
+OURS| 
+OURS|    ...(8 more)...
+OURS|                             antares::todo::Note_Colonize(star_idx);
+OURS|                             return 0;
+OURS|                         }
+SR|                     if (colony_base_id != game::NO_COLONY || (has_ships && (star_record.ignore_colony_ships.test_slot(player_idx)) == 0)) {
+--- region @327  ours=7 base=3 theirs=3
+BASE|                                         snprintf(msg, sizeof(msg), outpost_preselected_planet_fmt, HACCESS::Get_Planet_Name(planet_idx));
+BASE|                                         if (GENDRAW::Do_Confirmation_Box(msg) == 0) {
+BASE|                                             planet_idx = PLANET_INDEX_NONE;
+OURS|                                         snprintf(msg, sizeof(msg), outpost_preselected_planet_fmt, HACCESS::Get_Planet_Name(planet_idx));
+OURS|                                         if ([&] {
+OURS|                                                 // Antares: natively over the zoomed system with the planet's potential.
+OURS|                                                 const int8_t native_yes = MAINPUPS::Native_Colony_Confirm(planet_idx, msg);
+OURS|                                                 return native_yes >= 0 ? native_yes == 0 : GENDRAW::Do_Confirmation_Box(msg) == 0;
+OURS|                                             }()) {
+OURS|                                             planet_idx = PLANET_INDEX_NONE;
+SR|                                         snprintf(msg, sizeof(msg), outpost_preselected_planet_fmt, HACCESS::Get_Planet_Name(game::current_state, plane
+SR|                                         if (GENDRAW::Do_Confirmation_Box(msg) == 0) {
+SR|                                             planet_id = game::NO_PLANET;
+--- region @364  ours=7 base=3 theirs=3
+BASE|                                             snprintf(msg, sizeof(msg), colonize_preselected_planet_fmt, HACCESS::Get_Planet_Name(planet_idx));
+BASE|                                             if (GENDRAW::Do_Confirmation_Box(msg) == 0) {
+BASE|                                                 planet_idx = PLANET_INDEX_NONE;
+OURS|                                             snprintf(msg, sizeof(msg), colonize_preselected_planet_fmt, HACCESS::Get_Planet_Name(planet_idx));
+OURS|                                             if ([&] {
+OURS|                                                     // Antares: natively over the zoomed system with the planet's potential.
+OURS|                                                     const int8_t native_yes = MAINPUPS::Native_Colony_Confirm(planet_idx, msg);
+OURS|                                                     return native_yes >= 0 ? native_yes == 0 : GENDRAW::Do_Confirmation_Box(msg) == 0;
+OURS|                                                 }()) {
+OURS|                                                 planet_idx = PLANET_INDEX_NONE;
+SR|                                             snprintf(msg, sizeof(msg), colonize_preselected_planet_fmt, HACCESS::Get_Planet_Name(game::current_state, 
+SR|                                             if (GENDRAW::Do_Confirmation_Box(msg) == 0) {
+SR|                                                 planet_id = game::NO_PLANET;
+--- region @670  ours=8 base=1 theirs=1
+BASE|         if (officer_id != -1) {
+OURS|         if (officer_id != -1 && antares::todo::Active() && hire_flag != 2) {
+OURS|             // WP3.4d: the offer waits in the to-do list (todo_hire answers it; 2 = from there);
+OURS|             // unanswered, the turn's end declines it.
+OURS|             antares::todo::Note_Hire(officer_id);
+OURS|             return 0;
+OURS|         }
+OURS| 
+OURS|         if (officer_id != -1) {
+SR|         if (offer.id < MAX_LEADERS) {
+--- region @869  ours=2 base=1 theirs=1
+BASE|                             NETMOX::Net_Request_AI_Diplomacy((uint8_t)player_idx);
+OURS|                             const antares::net_status::Scope status(antares::net_status::e_label::diplomacy); // item 64: an AI audience
+OURS|                             NETMOX::Net_Request_AI_Diplomacy((uint8_t)player_idx);
+SR|                             NETMOX::Net_Request_AI_Diplomacy(sender);
+--- region @935  ours=3 base=3 theirs=3
+BASE|                         if ((MOX::star[target_star_idx].has_colony >> (uint8_t)MOX::PLAYER_NUM) & 1) {
+BASE|                             if (game_random::Random(10) <= 4) {
+BASE|                                 ANTAROOM::Main_Antaran_Room_Screen(MOX::antarans.invasion_stardate < 35000 /* 0x88B8 */);
+OURS|                         if ((MOX::star[target_star_idx].has_colony >> (uint8_t)MOX::PLAYER_NUM) & 1) {
+OURS|                             if (antares::cosmetic_random::Random(10) <= 4) {
+OURS|                                 ANTAROOM::Main_Antaran_Room_Screen(MOX::antarans.invasion_stardate < 35000 /* 0x88B8 */);
+SR|                         if (game::current_state.stars.at(game::Star_Key_At_Row(game::current_state, target_star_idx)).has_colony.test(MOX::local_playe
+SR|                             if (game_random::Random(10) <= 4) {
+SR|                                 ANTAROOM::Main_Antaran_Room_Screen(antaran.invasion_stardate < 35000 /* 0x88B8 */);
+--- region @973  ours=15 base=2 theirs=2
+BASE|             if (colony->owner == (int8_t)player_idx &&
+BASE|                 COLONY::Colony_Needs_Occupation_Policy(i)) {
+OURS|             if (colony->owner == (int8_t)player_idx &&
+OURS|                 COLONY::Colony_Needs_Occupation_Policy(i)) {
+OURS|                 if (show_screen != 0 && antares::native::Galaxy_Will_Be_Native() && antares::native::Popups_Native()) {
+OURS|                     // Antares (owner, 2026-11-19): the question over the native galaxy, beside the
+OURS|                     // captured colony's system, not the legacy colony screen; the frontend opens the
+OURS|                     // colony's pane after it.
+OURS|                     MOX::screen_data = MOX::planet[colony->planet].star_index;
+OURS|                     COLONY::orbit_temp = (int16_t)MOX::planet[colony->planet].orbit;
+OURS|                     OCPOLPUP::Occupation_Policy_Popup();
+OURS|    ...(3 more)...
+OURS|                     }
+OURS|                     continue;
+OURS|                 }
+SR|             if (legacy_world::Encode_Player_Slot(colony->owner) == (int8_t)player_idx &&
+SR|                 COLONY::Colony_Needs_Occupation_Policy(roster_id)) {
+--- region @1084  ours=8 base=2 theirs=2
+BASE|                             REPORT::sprintf_report(buf, sizeof(buf), &REPORT::reports[i]);
+BASE|                             GENDRAW::Message_Box(buf);
+OURS|                             REPORT::sprintf_report(buf, sizeof(buf), &REPORT::reports[i]);
+OURS|                             if (antares::todo::Active()) {
+OURS|                                 // Antares: news for the SUMMARY panel, not a box over the galaxy
+OURS|                                 // (type 2: an enemy's spy at work here).
+OURS|                                 antares::todo::Note_Report(buf, REPORT::reports[i].type == 2);
+OURS|                             } else {
+OURS|                                 GENDRAW::Message_Box(buf);
+OURS|                             }
+SR|                             REPORT::sprintf_report(buf, sizeof(buf), &report);
+SR|                             GENDRAW::Message_Box(buf);
+--- region @1111  ours=4 base=1 theirs=2
+BASE|     int8_t __cdecl Empty_Colony_Queue(int16_t player_idx, int8_t do_jump) {
+OURS|     int8_t __cdecl Empty_Colony_Queue(int16_t player_idx, int8_t do_jump) {
+OURS|         if (antares::todo::Active()) {
+OURS|             return 0; // WP3.4d: the to-do list reads empty queues itself and asks at the turn's end
+OURS|         }
+SR|     int8_t __cdecl Empty_Colony_Queue(game::id_player player_key, int8_t do_jump) {
+SR|         int player_idx = legacy_world::Encode_Player_Slot(player_key);
+######## src/game/report.h
+--- region @69  ours=3 base=1 theirs=1
+BASE|     int8_t __cdecl Colonization(int16_t player_idx, int8_t show_dialog);
+OURS|     int8_t __cdecl Colonization(int16_t player_idx, int8_t show_dialog);
+OURS|     // One star's prompt; `defer` parks a ship's prompt in the to-do list (WP3.4d).
+OURS|     int8_t __cdecl Colonization_At_Star(int16_t player_idx, int16_t star_idx, int8_t show_dialog, bool defer);
+SR|     int8_t __cdecl Colonization(game::id_player player_idx, int8_t show_dialog);
+######## src/game/ships.cpp
+--- region @733  ours=13 base=14 theirs=5
+BASE|     int16_t __cdecl Deploy_Ships_To_Attack_Antares(void) {
+BASE|         int16_t selected_ship_indices[MAX_SHIPS];
+BASE|         s_ship_move_info move_info;
+BASE|         int16_t selected_ship_count = 0;
+BASE| 
+BASE|         memset(selected_ship_indices, 0xFF, sizeof(selected_ship_indices));
+BASE| 
+BASE|         int16_t current_node = MOX::ship_stack_start[MOX::fleet_box_ship_stack];
+BASE|         while (current_node != -1) {
+BASE|             if (MOX::ship_node[current_node].selected != 0) {
+BASE|                 selected_ship_indices[selected_ship_count++] = MOX::ship_node[current_node].ship_idx;
+BASE|             }
+BASE| 
+BASE|             current_node = MOX::ship_node[current_node].next_node;
+OURS|     int16_t __cdecl Deploy_Ships_To_Attack_Antares(void) {
+OURS|         int16_t selected_ship_indices[MAX_SHIPS];
+OURS|         int16_t selected_ship_count = 0;
+OURS| 
+OURS|         memset(selected_ship_indices, 0xFF, sizeof(selected_ship_indices));
+OURS| 
+OURS|         int16_t current_node = MOX::ship_stack_start[MOX::fleet_box_ship_stack];
+OURS|         while (current_node != -1) {
+OURS|             if (MOX::ship_node[current_node].selected != 0) {
+OURS|                 selected_ship_indices[selected_ship_count++] = MOX::ship_node[current_node].ship_idx;
+OURS|             }
+OURS| 
+OURS|             current_node = MOX::ship_node[current_node].next_node;
+SR|     int16_t Deploy_Ships_To_Attack_Antares(std::span<const game::id_ship> keys) {
+SR|         for (const auto key : keys) {
+SR|             const auto ship_entry = game::current_state.ships.find(key);
+SR|             auto* ship = ship_entry == game::current_state.ships.end() ? nullptr : &ship_entry->second;
+SR|             if (!ship || !HACCESS::Player_Can_Order_Ship(MOX::local_player, ship)) return 0;
+--- region @770  ours=3 base=4 theirs=4
+BASE| 
+BASE|         SHIPMOVE::Ships_Try_To_Move_To(selected_ship_indices, MOX::NUM_STARS, &move_info);
+BASE|         SHIPMOVE::Make_Ships_Move_To(selected_ship_indices, MOX::NUM_STARS, &move_info);
+BASE|         return selected_ship_count;
+OURS| 
+OURS|         Deploy_Ships_To_Attack_Antares(selected_ship_indices);
+OURS|         return selected_ship_count;
+SR|         const game::s_star_destination target{game::e_star_destination::antares, game::NO_STAR};
+SR|         s_ship_move_info move_info{};
+SR|         if (SHIPMOVE::Evaluate_Fleet_Move(game::current_state, keys, target, &move_info) != SHIPMOVE::e_fleet_evaluation::can_move) return 0;
+SR|         return SHIPMOVE::Order_Fleet_Move(game::current_state, keys, target, &move_info) ? static_cast<int16_t>(keys.size()) : 0;
+--- region @787  ours=9 base=1 theirs=1
+BASE| } // namespace SHIPS
+OURS|     // D25 argument form (WP3.3c): the ships by id, a -1-terminated list. The legacy form above
+OURS|     // passes the fleet box's selected ships in stack order, as it always collected them.
+OURS|     void __cdecl Deploy_Ships_To_Attack_Antares(int16_t* ship_list) {
+OURS|         s_ship_move_info move_info;
+OURS|         SHIPMOVE::Ships_Try_To_Move_To(ship_list, MOX::NUM_STARS, &move_info);
+OURS|         SHIPMOVE::Make_Ships_Move_To(ship_list, MOX::NUM_STARS, &move_info);
+OURS|     }
+OURS| 
+OURS| } // namespace SHIPS
+SR| } // namespace SHIPS
+######## src/game/ships.h
+--- region @155  ours=3 base=2 theirs=2
+BASE|     /** Sends all currently selected ships in the fleet box to attack Antares. */
+BASE|     int16_t __cdecl Deploy_Ships_To_Attack_Antares();
+OURS|     /** Sends all currently selected ships in the fleet box to attack Antares. */
+OURS|     int16_t __cdecl Deploy_Ships_To_Attack_Antares();
+OURS|     void __cdecl Deploy_Ships_To_Attack_Antares(int16_t* ship_list);
+SR|     /** Sends the confirmed ships to Antares in their original stack order. */
+SR|     int16_t Deploy_Ships_To_Attack_Antares(std::span<const game::id_ship> keys);
+######## src/game/sound.cpp
+--- region @1211  ours=2 base=2 theirs=2
+BASE|         SDL_SetAudioStreamFrequencyRatio(soundChannels[channel_idx].buffer, 1.0f);
+BASE|         Resume_SDL_Stream(soundChannels[channel_idx].buffer);
+OURS|         SDL_SetAudioStreamFrequencyRatio(soundChannels[channel_idx].buffer, 1.0f);
+OURS|         Start_SDL_Stream(soundChannels[channel_idx].buffer);
+SR|         SDL_SetAudioStreamFrequencyRatio(channel.buffer, 1.0f);
+SR|         Resume_SDL_Stream(channel.buffer);
+######## src/game/turn_oracle_history.cpp
+--- region @18  ours=1 base=0 theirs=2
+OURS| #include "antares/utf8_files.h"
+SR| #include "game/history_serialization.h"
+SR| #include "game/nebula_serialization.h"
+######## tests/fakes/fake_colony_pop_growth_runtime.cpp
+--- region @406  ours=20 base=2 theirs=2
+BASE|     void __cdecl Delete_Prod_From_Colony_Queue(int16_t, int16_t product) {
+BASE|         deleted_product = product;
+OURS|     void __cdecl Delete_Prod_From_Colony_Queue(int16_t colony, int16_t product) {
+OURS|         deleted_product = product;
+OURS|         // As the game's: every slot with it goes, with the repeat after it; the rest move up.
+OURS|         // s_colony is packed: work on an aligned copy of the queue (UBSan: misaligned int16_t).
+OURS|         int16_t queue[7];
+OURS|         memcpy(queue, MOX::colony[colony].producing, sizeof(queue));
+OURS|         int kept = 0;
+OURS|         for (int slot = 0; slot < 7; ++slot) {
+OURS|             if (queue[slot] == product) {
+OURS|    ...(8 more)...
+OURS|             queue[kept++] = COLONY_PRODUCTION_NONE;
+OURS|         }
+OURS|         memcpy(MOX::colony[colony].producing, queue, sizeof(queue));
+SR|     void __cdecl Delete_Prod_From_Colony_Queue(game::s_game_state&, game::id_colony, game::colony_product product) {
+SR|         deleted_product = production::Code_Or(product);
+######## tests/fakes/fake_config_netturn_runtime.cpp
+--- region @170  ours=5 base=1 theirs=1
+BASE| } // namespace exitm
+OURS| } // namespace exitm
+OURS| 
+OURS| namespace platform {
+OURS|     void __cdecl Reset_Exit() {}
+OURS| } // namespace platform
+SR| } // namespace exitm
+######## tests/fakes/fake_events_runtime.cpp
+--- region @410  ours=16 base=1 theirs=1
+BASE| }
+OURS| }
+OURS| // The GNN's native scene window (events.cpp, owner 2026-11-14): no frontend claims popups here.
+OURS| #include "antares/native.h"
+OURS| namespace antares::native {
+OURS|     bool Popups_Native() {
+OURS|         return false;
+OURS|     }
+OURS|     bool Scenes_Native() {
+OURS|         return false;
+OURS|    ...(4 more)...
+OURS|     void Set_Scene(std::function<std::string()>, std::function<void()>) {}
+OURS|     void Clear_Scene() {}
+OURS| } // namespace antares::native
+SR| }
+######## tests/fakes/fake_netturn_runtime.cpp
+--- region @317  ours=29 base=1 theirs=1
+BASE| } // namespace netcode
+OURS| } // namespace netcode
+OURS| namespace antares::net_chat {
+OURS|     // Play-test 2026-11-29: the native chat log (net_chat.cpp) is fed from the chat packet's receive.
+OURS|     void Append(int32_t, const char*) {}
+OURS|     void Clear() {}
+OURS|     std::string Json() {
+OURS|         return "{\"lines\":[]}";
+OURS|     }
+OURS|     // WP6.13: conversations (none in these tests).
+OURS|    ...(17 more)...
+OURS|     void Announce() {}
+OURS|     void Receive_Hello(int32_t, const void*, uint32_t) {}
+OURS| } // namespace antares::net_chat
+SR| } // namespace netcode
+######## tests/fakes/fake_report_runtime.cpp
+--- region @166  ours=5 base=1 theirs=2
+BASE|     int8_t __cdecl Officer_Made_Level_Report(int16_t player, int8_t show) {
+OURS|     bool __cdecl Marooned_Hero_At_Star_Can_Join(int16_t, int16_t* hero_idx, int16_t) {
+OURS|         *hero_idx = -1;
+OURS|         return false;
+OURS|     }
+OURS|     int8_t __cdecl Officer_Made_Level_Report(int16_t player, int8_t show) {
+SR|     int8_t __cdecl Officer_Made_Level_Report(game::id_player player_key, int8_t show) {
+SR|         int player = legacy_world::Encode_Player_Slot(player_key);
+--- region @195  ours=4 base=1 theirs=1
+BASE|     void __cdecl Do_Player_Colony_Calculations(int16_t) {
+OURS|     int16_t __cdecl N_Colonies_And_Outposts_At_Star(int16_t) {
+OURS|         return 0; // the native landing branch (never taken in tests)
+OURS|     }
+OURS|     void __cdecl Do_Player_Colony_Calculations(int16_t) {
+SR|     void __cdecl Do_Player_Colony_Calculations(game::id_player) {
+--- region @236  ours=5 base=2 theirs=2
+BASE|     bool __cdecl Colony_Needs_Occupation_Policy(int16_t colony_idx) {
+BASE|         const s_colony* colony = &MOX::colony[colony_idx];
+OURS|     void __cdecl Col_Calc_Wrapper(int16_t) {
+OURS|     }
+OURS| 
+OURS|     bool __cdecl Colony_Needs_Occupation_Policy(int16_t colony_idx) {
+OURS|         const s_colony* colony = &MOX::colony[colony_idx];
+SR|     bool __cdecl Colony_Needs_Occupation_Policy(game::id_colony colony_idx) {
+SR|         const s_colony* colony = &test_colonies::Record(colony_idx.id);
+--- region @299  ours=6 base=2 theirs=2
+BASE|     int16_t __cdecl New_Colony_Selection_Popup(int16_t, uint8_t) {
+BASE|         return PLANET_INDEX_NONE;
+OURS|     int8_t Native_Colony_Confirm(int16_t, const char*) {
+OURS|         return -1; // no native popups in tests: the game's box
+OURS|     }
+OURS| 
+OURS|     int16_t __cdecl New_Colony_Selection_Popup(int16_t, uint8_t) {
+OURS|         return PLANET_INDEX_NONE;
+SR|     game::id_planet __cdecl New_Colony_Selection_Popup(int16_t, uint8_t) {
+SR|         return game::NO_PLANET;
+######## tests/unit/bill_test.cpp
+--- region @34  ours=19 base=3 theirs=43
+BASE|     DOCTEST_CHECK(MOX::player[0].population_history[7] == 15);
+BASE|     DOCTEST_CHECK(MOX::bill_savegame[1] == 8);
+BASE| }
+OURS|     DOCTEST_CHECK(MOX::player[0].population_history[7] == 15);
+OURS|     DOCTEST_CHECK(MOX::bill_savegame[1] == 8);
+OURS| }
+OURS| DOCTEST_TEST_CASE("a spy count stops at 63, never wrapping, and keeps the mission") {
+OURS|     s_player players[2] = {};
+OURS|     s_player* saved_players = MOX::player;
+OURS|     MOX::player = players;
+OURS|     players[0].spies[1] = (int8_t)(2 << 6); // the mission: hide
+OURS| 
+OURS|    ...(7 more)...
+OURS| 
+OURS|     MOX::player = saved_players;
+OURS| }
+SR|     s_colony colony{};
+SR|     colony.owner = game::id_player{1};
+SR|     colony.buildings[BUILDING_AUTOMATED_FACTORY] = 1;
+SR|     world->colonies.emplace(game::id_colony{0}, colony);
+SR|     auto& building = TECHDATA::buildings[BUILDING_AUTOMATED_FACTORY];
+SR|     const auto saved_cost = building.cost;
+SR|     building.cost = 100;
+SR| 
+SR|     BILL::Record_History(*world);
+SR|    ...(31 more)...
+SR|     DOCTEST_CHECK_FALSE(SERIAL::Read_History_Metadata(truncated, decoded));
+SR|     DOCTEST_CHECK(decoded == history);
+SR| }
+######## tests/unit/report_test.cpp
+--- region @105  ours=9 base=1 theirs=1
+BASE|     DOCTEST_CHECK(REPORT::Antarans(0, 1) == 6);
+OURS|     // Antares (D16): the room-or-movie choice draws from the cosmetic generator; pick a seed that
+OURS|     // shows the room (Random(10) <= 4).
+OURS|     uint64_t cosmetic_seed = 1;
+OURS|     for (;; ++cosmetic_seed) {
+OURS|         antares::cosmetic_random::Seed(cosmetic_seed);
+OURS|         if (antares::cosmetic_random::Random(10) <= 4) break;
+OURS|     }
+OURS|     antares::cosmetic_random::Seed(cosmetic_seed);
+OURS|     DOCTEST_CHECK(REPORT::Antarans(0, 1) == 6);
+SR|     DOCTEST_CHECK(REPORT::Antarans(game::id_player{0}, 1) == 6);
+######## tests/unit/savegame_compatibility_test.cpp
+--- region @117  ours=3 base=1 theirs=5
+BASE|         DOCTEST_CHECK((state.colonies[0].buildings_scrapped_this_turn == (version >= 7 ? 3 : 1)));
+OURS|         DOCTEST_CHECK((state.colonies[0].buildings_scrapped_this_turn == (version >= 7 ? 3 : 1)));
+OURS|         // Antares: a save from before the config record says it keeps the original rules
+OURS|         // (savegame.cpp, the classic-save notice); Redone shows nothing.
+SR|         DOCTEST_CHECK_FALSE(game_state.colonies.contains(game::id_colony{0}));
+SR|         // The synthetic legacy records contain dangling and out-of-range links.
+SR|         DOCTEST_CHECK_FALSE(game_state.colonies.contains(game::id_colony{3}));
+SR|         DOCTEST_CHECK(game_state.colonies.at(game::id_colony{60}).buildings_scrapped_this_turn == 1);
+SR|         DOCTEST_CHECK(game_state.planets.at(game::id_planet{292}).colony_id == game::id_colony{60});
