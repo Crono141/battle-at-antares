@@ -33,6 +33,10 @@ uniform float brighten = 0.0;
 // the way out (zw); the part of the ship past it is inside the portal and not drawn.
 uniform vec4 clip_plane = vec4(0.0);
 uniform float clip_on = 0.0;
+// A phased-out ship (special status 4) as the original draws it (CMBTDRW1::Draw_Ship_To_Bitmap:
+// Outline_Bitmap in colour 5, its inside masked out): only a thin outline just outside the hull.
+uniform float outline_only = 0.0;
+uniform vec4 outline_color : source_color = vec4(0.55, 0.6, 0.66, 0.9);
 
 // The sprite's region is padded past its texture (combat_view.gd), so UV runs beyond 0..1 there:
 // room for the glow that Godot also knows about (a quad grown in vertex() lost its glow once the
@@ -97,10 +101,27 @@ void fragment() {
 	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
 		ship = vec4(0.0);
 	}
-	ship = darken(ship, uv, 1.0 / TEXTURE_PIXEL_SIZE);
+	float hull_here = ship.a; // the hull as drawn before a cloak's shimmer opens holes in it
+	if (outline_only > 0.5) {
+		// One original pixel (art_scale texture pixels) round the hull, nothing inside it.
+		float ring = 0.0;
+		vec2 step_px = TEXTURE_PIXEL_SIZE * max(art_scale, 1.0);
+		if (ship.a < 0.5) {
+			for (int d = 0; d < 8; d++) {
+				float a = 0.7853982 * float(d);
+				vec2 at = uv + vec2(cos(a), sin(a)) * step_px;
+				if (at.x >= 0.0 && at.y >= 0.0 && at.x <= 1.0 && at.y <= 1.0) { // the padding past the picture is empty
+					ring = max(ring, textureGrad(TEXTURE, at, gx, gy).a);
+				}
+			}
+		}
+		ship = vec4(outline_color.rgb, outline_color.a * step(0.5, ring));
+	} else {
+		ship = darken(ship, uv, 1.0 / TEXTURE_PIXEL_SIZE);
+	}
 	ship.rgb = min(ship.rgb + vec3(brighten * 0.4), vec3(1.0));
 	COLOR = ship;
-	if (shield_on > 0.5 && thickness_px > 0.0 && ship.a < 0.5) {
+	if (outline_only < 0.5 && shield_on > 0.5 && thickness_px > 0.0 && hull_here < 0.5) {
 		vec2 px = TEXTURE_PIXEL_SIZE;
 		vec2 tex_size = 1.0 / px;
 		// The distance to the hull, found by stepping outwards in 16 directions.

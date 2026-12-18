@@ -732,6 +732,13 @@ func _alive(ship: Dictionary) -> bool:
 	return not ship.is_empty() and int(ship.get("status", 1)) == 0
 
 
+## Phased-out ships show (as outlines) while the ship acting is the player's, as in the original
+## (Draw_Ship_To_Bitmap: hotseat, or the current ship the local player's); on the enemy's turn none.
+func _phased_shown() -> bool:
+	var acting := _ship(int(state.get("ship", -1)))
+	return not acting.is_empty() and _mine(acting)
+
+
 func _mine(ship: Dictionary) -> bool:
 	return int(ship.get("owner", -1)) == int(state.get("player", -2))
 
@@ -1016,8 +1023,12 @@ func _process(delta: float) -> void:
 		var dark: Array = _cloak_darkness(index)
 		if dark.is_empty() and (status == 1 or status == 5):
 			dark = [6.0, (_legacy_frame() + index * 2) % 16]
-		if status == 4: # phased out: own ships faint, others unseen
-			look.a *= 0.25 if _mine(ship_now) else 0.0
+		# Phased out (status 4): an outline only, as the original draws it, and only while the ship
+		# acting is the player's (owner 2026-12-18: never wholly invisible; the original shows every
+		# phased ship's outline then, its own and the enemy's, and nothing on the enemy's turn).
+		var outlined := status == 4 and _phased_shown()
+		if status == 4 and not outlined:
+			look.a = 0.0
 		e.sprite.self_modulate = look
 		var globe: Node2D = e.get("globe")
 		if globe != null:
@@ -1028,11 +1039,12 @@ func _process(delta: float) -> void:
 			e.sprite.self_modulate.a = 0.0 # its picture stays for size and picking, unseen
 		var mat := e.sprite.material as ShaderMaterial
 		if mat != null:
+			mat.set_shader_parameter("outline_only", 1.0 if outlined else 0.0)
+			mat.set_shader_parameter("art_scale", float(e.get("art_scale", 1.0))) # the outline's and darkness's pixel
 			mat.set_shader_parameter("darkness", 0.0 if dark.is_empty() else float(dark[0]))
 			if not dark.is_empty():
 				mat.set_shader_parameter("plasma_tex", _plasma_texture())
 				mat.set_shader_parameter("plasma_frame", int(dark[1]))
-				mat.set_shader_parameter("art_scale", float(e.get("art_scale", 1.0)))
 			mat.set_shader_parameter("brighten", _shield_glow.get(index, 0.0))
 			var clip := _ship_clip(index)
 			mat.set_shader_parameter("clip_on", 0.0 if clip.is_empty() else 1.0)
@@ -4642,7 +4654,7 @@ func _draw_sfx(effect: Dictionary) -> void:
 					var ship_now := _ship(index)
 					var alpha := 1.0 - k if bool(part.get("out", true)) else k
 					if int(ship_now.get("special_status", 0)) == 4:
-						alpha *= 0.25 if _mine(ship_now) else 0.0
+						alpha *= 0.3 if _phased_shown() else 0.0 # its outline's rule (_phased_shown)
 					if tex != null and alpha > 0.0:
 						_marks.draw_set_transform(part.at, e.angle, e.sprite.scale)
 						_marks.draw_texture(tex, e.sprite.offset + Vector2(e.get("pad", 0.0), e.get("pad", 0.0)), Color(1, 1, 1, alpha))

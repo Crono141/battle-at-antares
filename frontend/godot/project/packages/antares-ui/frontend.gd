@@ -14398,12 +14398,16 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 	view._effects.clear()
 	view._gone.clear()
 	# The lasting looks, set on the enemy in the shown state.
-	for look in ["stasis", "webbed", "black_hole", "absorbing", "tractor"]:
+	for look in ["stasis", "webbed", "black_hole", "absorbing", "tractor", "phased", "cloaked"]:
 		var st: Dictionary = view.state
 		var ship: Dictionary = view._ship(enemy)
 		var keep := ship.duplicate()
 		if look == "tractor":
 			view._ship(mine)["tractor"] = enemy
+		elif look == "phased":
+			ship["special_status"] = 4 # the Phasing Cloak: an outline on the player's turn (owner 2026-12-18)
+		elif look == "cloaked":
+			ship["special_status"] = 1 # the Cloaking Device: darkened, shimmering
 		else:
 			ship[look] = true
 		for part in [["stasis", "cmbtsfx.lbx!shield"], ["webbed", "cmbtsfx.lbx!glass=web"], ["black_hole", "cmbtsfx.lbx!glass=bhg"]]:
@@ -14412,6 +14416,12 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 			await get_tree().create_timer(0.1).timeout
 		await host.shot(shots + "/gallery-%02d-lasting-%s.png" % [n, look])
 		n += 1
+		if look == "phased":
+			var e: Dictionary = view._ships[enemy]
+			var outlined := float((e.sprite.material as ShaderMaterial).get_shader_parameter("outline_only")) > 0.5
+			print("smoke: gallery: phased enemy on the player's turn: outline %s, shown %s (my turn %s)" % [outlined, e.sprite.self_modulate.a > 0.0, view._phased_shown()])
+			if view._phased_shown() and (not outlined or e.sprite.self_modulate.a <= 0.0):
+				print("smoke: FAILED: a phased-out ship wasn't drawn as an outline on the player's turn")
 		for k in ship.keys():
 			if not keep.has(k):
 				ship.erase(k)
