@@ -299,6 +299,7 @@ namespace CMBTAI {
                             (int)MOX::cur_ship, (int)weapon_idx, (int)ship->weapons[weapon_idx].weapon_id,
                             ship->target_type_flag == TARGET_TYPE_MISSILE ? "flyer" : "ship", (int)last_target);
                         advance_weapon = true;
+                        ship->weapons[weapon_idx].active = -1; // passed over as the original passes over a skipped one
                     }
                     if (advance_weapon) {
                         weapon_idx++;
