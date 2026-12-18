@@ -1127,6 +1127,17 @@ const MIN_LOGICAL := Vector2(1280, 720) # the panes side by side over the galaxy
 const PANES_MARGIN := 110.0
 ## The build pane's narrowest layout (its two columns), across (interface pixels).
 const BUILD_PANE_MIN := 560.0
+## The system and colony panes across with their frames and scroll bars, before they are built
+## (interface pixels; Chrome's and Glass's at the time of writing).
+const SYSTEM_PANE_OUTER := 380.0
+const COLONY_PANE_OUTER := 440.0
+
+
+## A pane's outer width as its theme draws it: its minimum width (fixed content plus the theme's
+## margins), or `fallback` before it exists.
+func _pane_outer(view_name: String, fallback: float) -> float:
+	var pane: Control = _views.get(view_name)
+	return maxf(fallback, pane.get_combined_minimum_size().x) if pane != null else fallback
 
 
 func _apply_saved_scale() -> void:
@@ -1182,7 +1193,10 @@ func max_ui_scale() -> float:
 	# A fixed width for the build pane, never its measured one: that changes with the layout the
 	# scale itself gives, and the two fed each other until the message queue overflowed (owner,
 	# 2026-11-14: a crash dragging the window wider with the build pane open).
-	need.x = maxf(need.x, 372.0 + 340.0 + BUILD_PANE_MIN + PANES_MARGIN)
+	# The panes' outer widths: the system and colony panes as the theme draws them (their content
+	# has a fixed width, so this doesn't change with the scale), the build pane its narrowest.
+	need.x = maxf(need.x, _pane_outer("system_pane", SYSTEM_PANE_OUTER) + _pane_outer("colony_pane", COLONY_PANE_OUTER)
+		+ BUILD_PANE_MIN + PANES_MARGIN)
 	if _views.has("side_tabs"):
 		var tabs: Control = _views.side_tabs
 		need.y = maxf(need.y, tabs.get_combined_minimum_size().y + tabs.offset_top - tabs.offset_bottom)
@@ -5119,13 +5133,13 @@ func _frame_system(star_id: int) -> void:
 	# still off-screen from the last close gave the whole screen (owner, 2026-11-13).
 	var system_pane: Control = _views.get("system_pane")
 	if system_pane != null:
-		left = float(system_pane._shown_left) + 372.0
+		left = float(system_pane._shown_left) + _pane_outer("system_pane", SYSTEM_PANE_OUTER)
 	# The zoom is the one that fits the space right of both panes, open or not (owner,
 	# 2026-11-13: the colony pane changed it); only the centre moves when it opens or closes.
 	var colony_pane: Control = _views.get("colony_pane")
 	var left_both := left + 6.0 + 340.0
 	if colony_pane != null:
-		left_both = float(colony_pane._shown_left) + float(colony_pane.WIDTH)
+		left_both = float(colony_pane._shown_left) + _pane_outer("colony_pane", COLONY_PANE_OUTER)
 	if colony_pane != null and colony_pane.colony_id >= 0:
 		left = left_both
 	# The free area runs to the side tabs (owner, 2026-11-13: the star sat near the screen's centre
@@ -5917,6 +5931,86 @@ func _smoke_native() -> void:
 			print("smoke: pane after a tall frame mid-slide: %s (settled %s)" % [pane.get_rect(), settled])
 			if pane.size.y > limit or pane.position.y < 0.0:
 				await host.smoke_fail("the system pane stayed stretched after a tall frame")
+				return
+			game.request_game_quit()
+			return
+		if arg == "--colony-columns":
+			# Play-test item 81 (owner, 2026-12-17): in a small window the colony column took half the
+			# screen (its defences in one row) and the build pane ran off it. The colony with the most
+			# defences, its build pane open: the three columns on the screen, defences in balanced rows.
+			var wide := OS.get_environment("SMOKE_WINDOW").split("x")
+			# The smallest window the game allows by default (the request is held to its minimum).
+			get_window().size = Vector2i(int(wide[0]), int(wide[1])) if wide.size() == 2 else Vector2i(800, 500)
+			await get_tree().create_timer(0.8).timeout
+			var table := {0: [], 1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [3, 2], 6: [3, 3], 7: [4, 3]}
+			var split_ok := table.keys().all(func(k: int) -> bool: return preload("views/colony_pane.gd").defence_rows(k) == table[k])
+			print("smoke: colony columns: defence rows for 0..7 as the owner's table %s" % split_ok)
+			var source := {}
+			var most := -1
+			for c in 250:
+				var data: Dictionary = await _query_args({"what": "colony", "colony": c})
+				if data.get("ok", false) and data.get("mine", true) and not data.get("outpost", false):
+					var built := (data.get("defences", []) as Array).filter(func(d: Dictionary) -> bool: return d.built).size()
+					if built > most:
+						most = built
+						source = data
+			if source.is_empty():
+				await host.smoke_fail("no colony of the player's to open")
+				return
+			_open_colony_at(int(source.star), int(source.colony), false)
+			await get_tree().create_timer(1.0).timeout
+			_open_build_pane(int(source.colony), false)
+			await get_tree().create_timer(1.2).timeout
+			var pane := _view("colony_pane")
+			var build := _view("build_pane")
+			var view := get_viewport().get_visible_rect()
+			var rows: Array = []
+			var holder: Control = pane.get_node("Scroll/Box/Defences")
+			if holder.get_child_count() > 0:
+				for row: Node in holder.get_child(0).get_children():
+					rows.append(row.get_child_count())
+			var rects := [_view("system_pane").get_global_rect(), pane.get_global_rect(), build.get_global_rect()]
+			var on_screen: bool = rects.all(func(r: Rect2) -> bool: return view.grow(1.0).encloses(r))
+			print("smoke: colony columns at window %s (scale %.2f, view %s): colony %d with %d defences in rows %s; system %s, colony %s, build %s; all on screen %s" % [
+				get_window().size, get_window().content_scale_factor, view.size, int(source.colony), most, rows, rects[0], rects[1], rects[2], on_screen])
+			if shots != "":
+				await host.shot(shots + "/colony-columns.png")
+			var wanted: Array = table.get(most, [])
+			if not split_ok or not on_screen or rows != wanted:
+				await host.smoke_fail("the colony columns don't fit (rows %s, wanted %s; colony pane %.0f wide)" % [rows, wanted, pane.size.x])
+				return
+			# Long rows on two lines (owner, 2026-12-17: BC as the defences wrap; population and the
+			# job outputs too): split at the screen's gap, or by race; short rows stay on one.
+			var cp := preload("views/colony_pane.gd")
+			var long_bc := [{"kind": "net", "sprite": 1, "count": 9}, {"kind": "gap"}, {"kind": "export", "sprite": 1, "count": 4}]
+			var short_bc := [{"kind": "net", "sprite": 1, "count": 3}, {"kind": "gap"}, {"kind": "export", "sprite": 1, "count": 2}]
+			var lines_ok: bool = cp.output_lines(long_bc).size() == 2 and (cp.output_lines(long_bc)[1] as Array).size() == 1 \
+				and cp.output_lines(short_bc).size() == 1 and cp.output_lines([{"kind": "net", "sprite": 1, "count": 14}]).size() == 1
+			var breaks_ok: bool = cp.colonist_break([1, 1, 1, 1], 26.0) == 0 and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2], 26.0) == 9 and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2], 26.0) == 6 \
+				and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 26.0) == 6 and cp.colonist_break([1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3], 26.0) == 5
+			print("smoke: colony columns: output rows split at the gap %s, colonists split by race %s" % [lines_ok, breaks_ok])
+			# The colony whose BC row is longest, as the pane shows it.
+			var bc_source := {}
+			var bc_most := -1
+			for c in 250:
+				var data: Dictionary = await _query_args({"what": "colony", "colony": c})
+				if data.get("ok", false) and data.get("mine", true) and not data.get("outpost", false):
+					var n := 0
+					for r: Dictionary in data.rows.bc.icons:
+						n += int(r.get("count", 1)) if r.kind != "gap" else 1
+					if n > bc_most:
+						bc_most = n
+						bc_source = data
+			_open_colony_at(int(bc_source.star), int(bc_source.colony), false)
+			await get_tree().create_timer(1.2).timeout
+			var money: Control = pane.get_node("Scroll/Box/Money").get_child(0)
+			var money_lines := money.get_child_count() if money is VBoxContainer else 1
+			var want_lines: int = cp.output_lines(bc_source.rows.bc.icons).size()
+			print("smoke: colony columns: colony %d's BC row of %d icons on %d lines (wanted %d), pane %.0f wide" % [int(bc_source.colony), bc_most, money_lines, want_lines, pane.size.x])
+			if shots != "":
+				await host.shot(shots + "/colony-columns-bc.png")
+			if not lines_ok or not breaks_ok or money_lines != want_lines:
+				await host.smoke_fail("the colony pane's long rows don't wrap as wanted")
 				return
 			game.request_game_quit()
 			return
