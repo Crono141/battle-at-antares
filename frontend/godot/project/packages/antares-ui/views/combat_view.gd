@@ -1003,6 +1003,8 @@ func _process(delta: float) -> void:
 		var spin := _spin_facing(index)
 		if spin >= 0:
 			e.angle = -float(spin) * PI / 8.0 # the gyro destabilizer's spin, a facing at a time
+		if _teleports.has(index):
+			_hold_teleport(index, e)
 		e.sprite.position = e.shown + _ship_shake(index) + _ship_slide(index)
 		e.sprite.rotation = e.angle
 		var look := _ship_effect_look(index)
@@ -4356,9 +4358,16 @@ func _play_special(event: Dictionary) -> float:
 			# 0.7 s each way, together (owner 2026-11-23: at 10 frames of 33 ms the Loknar's ship just
 			# popped from place to place; the original's 10 steps each redrew the whole combat screen,
 			# well over 50 ms a step on its machines).
+			# Item 83 (owner, 2026-12-18: the ship just appeared at its new place): the event comes before
+			# the game moves the ship, so the ship itself still stands at its old place. It dissolves
+			# there as a picture, forms at the new place as another, and the ship itself waits hidden
+			# and is then put down at the new place (not eased across the field) until the state agrees.
+			var dest := Vector2(float(event.get("x1", 0)), float(event.get("y1", 0))) * SQUARE + off
 			parts.append({"type": "ghost", "ship": index, "at": Vector2(float(event.get("x0", 0)), float(event.get("y0", 0))) * SQUARE + off,
 				"start": 0.0, "dur": TELEPORT_S, "out": true})
-			parts.append({"type": "fade", "ship": index, "start": 0.0, "dur": TELEPORT_S, "fade_in_after": true})
+			parts.append({"type": "ghost", "ship": index, "at": dest, "start": 0.0, "dur": TELEPORT_S, "out": false})
+			_teleports[index] = {"dest": dest, "cell": Vector2i(int(event.get("x1", 0)), int(event.get("y1", 0))),
+				"since": Time.get_ticks_msec()}
 			life = TELEPORT_S + 0.1
 			parts.append({"type": "sound", "id": 0x37, "start": 0.0})
 		"cloak": # Draw_Cloak: the ship darkens (on, phase out) or brightens (off, phase in)
@@ -4417,6 +4426,7 @@ func _add_sfx(parts: Array, life: float) -> float:
 var _death_played := {} # ship index -> its death is drawn (the destroyed event's)
 var _last_missiles := {} # stack index -> its last state (an attacking fighter stack has left the state)
 var _officer_cry := {} # ship index -> its officer's cry (sound 0x21) plays with its death, then erased
+var _teleports := {} # ship index -> {dest, cell, since}: a teleport's ship, held at its new place once formed (item 83)
 var _gone := {} # ship index -> hidden by its death (owner 2026-11-22: a drive overload's ship came back for a frame)
 
 
@@ -4619,14 +4629,15 @@ func _draw_sfx(effect: Dictionary) -> void:
 					_marks.draw_set_transform(part.at, float(part.angle) - float(frame) * PI / 8.0, (part.scale as Vector2) * (float(pct) / 100.0))
 					_marks.draw_texture(tex, part.offset)
 					_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			"ghost": # the ship's picture dissolving at its old place
+			"ghost": # the ship's picture dissolving at its old place ("out") or forming at its new one
 				var index := int(part.ship)
-				if _ships.has(index) and local < float(part.dur):
+				if _ships.has(index) and local >= 0.0 and local < float(part.dur):
 					var e: Dictionary = _ships[index]
 					var tex: Texture2D = e.sprite.texture
+					var k := local / float(part.dur)
 					if tex != null:
 						_marks.draw_set_transform(part.at, e.angle, e.sprite.scale)
-						_marks.draw_texture(tex, e.sprite.offset + Vector2(e.get("pad", 0.0), e.get("pad", 0.0)), Color(1, 1, 1, 1.0 - local / float(part.dur)))
+						_marks.draw_texture(tex, e.sprite.offset + Vector2(e.get("pad", 0.0), e.get("pad", 0.0)), Color(1, 1, 1, 1.0 - k if bool(part.get("out", true)) else k))
 						_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -4678,6 +4689,36 @@ func _ship_clip(index: int) -> Array:
 	return []
 
 
+## A teleported ship (item 83): once its picture has formed it stands at its new place, put there
+## rather than eased across the field, until the state has it there too (the game moves it after the
+## effect), or a few seconds have passed.
+func _hold_teleport(index: int, e: Dictionary) -> void:
+	var t: Dictionary = _teleports[index]
+	var ship := _ship(index)
+	var arrived := int(ship.get("x", -1)) == (t.cell as Vector2i).x and int(ship.get("y", -1)) == (t.cell as Vector2i).y
+	if _teleport_forming(index):
+		return # hidden at its old place meanwhile (_ship_effect_look)
+	if arrived or Time.get_ticks_msec() > int(t.since) + 10000:
+		_teleports.erase(index)
+		if arrived:
+			e.shown = e.get("goal", t.dest)
+		return
+	e.shown = t.dest
+
+
+## A teleport effect for the ship not yet over: waiting to start (the camera framing it first) or
+## its new picture still forming.
+func _teleport_forming(index: int) -> bool:
+	for effect: Dictionary in _effects:
+		if String(effect.kind) != "sfx":
+			continue
+		for part: Dictionary in effect.parts:
+			if String(part.type) == "ghost" and int(part.ship) == index and not bool(part.get("out", true)):
+				if float(effect.t) - float(part.get("start", 0.0)) < float(part.get("dur", 0.0)):
+					return true
+	return false
+
+
 ## A ship's look during a fade, retreat, death or collapse (the ship sprite's modulate).
 func _ship_effect_look(index: int) -> Color:
 	var look := Color.WHITE
@@ -4692,6 +4733,9 @@ func _ship_effect_look(index: int) -> Color:
 			var local := float(effect.t) - float(part.get("start", 0.0))
 			var k := clampf(local / maxf(float(part.get("dur", 1.0)), 0.001), 0.0, 1.0)
 			match String(part.type):
+				"ghost": # a teleport: the ship itself is its two pictures until the new one has formed
+					if not bool(part.get("out", true)) and local < float(part.get("dur", 0.0)):
+						look.a = 0.0
 				"fade":
 					if bool(part.get("fade_in_after", false)):
 						look.a = minf(look.a, k)

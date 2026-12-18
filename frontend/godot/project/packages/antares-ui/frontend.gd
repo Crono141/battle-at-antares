@@ -13112,7 +13112,11 @@ func _smoke_combat(shots: String) -> bool:
 				await _smoke_effects_gallery(view, int(ship.i), enemy, shots)
 		# As a player does it: the pointer onto the square, then a left click (real input events).
 		var square := Vector2i(best / 1000, best % 1000)
-		var at: Vector2 = view._to_screen(view._square_center(square, ship))
+		# The view's point in the interface's units; input events come in window pixels, so at an
+		# interface scale other than 1 (the automatic scale on a window narrower than the panes need,
+		# 2026-12-18) the click must be scaled, or it lands a square off ("the move did not land").
+		var at: Vector2 = view._to_screen(view._square_center(square, ship)) * get_window().content_scale_factor
+		print("smoke: interface scale %.3f" % get_window().content_scale_factor)
 		Input.warp_mouse(at)
 		var motion := InputEventMouseMotion.new()
 		motion.position = at
@@ -14312,7 +14316,8 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 		[{"kind": "blast", "ship": enemy, "type": 4}, 0.5],
 		[{"kind": "lightning", "ship": enemy}, 0.3],
 		[{"kind": "retreat", "ship": enemy}, 0.6],
-		[{"kind": "teleport", "ship": enemy, "x0": int(view._ship(enemy).get("x", 0)) - 3, "y0": int(view._ship(enemy).get("y", 0))}, 0.35],
+		[{"kind": "teleport", "ship": enemy, "x0": int(view._ship(enemy).get("x", 0)), "y0": int(view._ship(enemy).get("y", 0)),
+			"x1": int(view._ship(enemy).get("x", 0)) - 3, "y1": int(view._ship(enemy).get("y", 0))}, 0.35],
 		[{"kind": "cloak", "ship": enemy, "kind_": 1}, 0.9],
 		[{"kind": "cloak", "ship": enemy, "kind_": 4}, 2.0],
 		[{"kind": "blast", "ship": enemy, "type": 3}, 0.12],
@@ -14352,6 +14357,22 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 			await get_tree().process_frame
 		await host.shot(shots + "/gallery-%02d-%s%s.png" % [n, String(event.kind), ("-%d" % int(event.get("type", 0))) if event.has("type") else ""])
 		n += 1
+		if String(event.kind) == "teleport" and not effect.is_empty():
+			# Item 83 (owner, 2026-12-18: the ship just appeared at its new place): halfway, a picture
+			# at each place and the ship itself hidden; once formed, the ship at its new place.
+			var ghosts := (effect.parts as Array).filter(func(p: Dictionary) -> bool: return String(p.type) == "ghost").size()
+			var hidden: bool = view._ship_effect_look(enemy).a == 0.0
+			effect.t = float(effect.life) + 0.01
+			var e: Dictionary = view._ships[enemy]
+			view._hold_teleport(enemy, e)
+			var dest: Vector2 = view._teleports.get(enemy, {}).get("dest", Vector2.INF)
+			var placed: bool = (e.shown as Vector2).is_equal_approx(dest)
+			print("smoke: gallery: teleport pictures %d, ship hidden while forming %s, put at its new place after %s" % [ghosts, hidden, placed])
+			if ghosts != 2 or not hidden or not placed:
+				print("smoke: FAILED: the teleport didn't dissolve and form at both places (item 83)")
+				return
+			view._teleports.erase(enemy)
+			e.shown = e.goal
 	# The officer's cry (sound 0x21, owner 2026-11-23): with an explosion, and with the drive blast
 	# that follows a drive-core death.
 	for pair: Array in [[{"kind": "destroyed", "ship": enemy, "death": 1, "size": 2, "officer_sound": true}, {}],
