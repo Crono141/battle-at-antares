@@ -916,6 +916,10 @@ func _draw_frame() -> void:
 		if box and "grow" in box:
 			grow = Vector2(box.grow[0], box.grow[2])
 		var r := view.get_global_rect()
+		# Where the pocket is drawn: Godot snaps a control to whole pixels (gui snap_controls_to_pixels),
+		# and the centred top bar can sit on a half pixel (owner, 2026-12-18: the top joints a pixel
+		# left of its bars).
+		r.position = r.position.round()
 		var top: bool = view_name == "galaxy_bar"
 		var y: float = c if top else _frame_view.size.y - c
 		var xs := [r.position.x - grow.x + c, r.end.x + grow.y - c]
