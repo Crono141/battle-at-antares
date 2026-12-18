@@ -12993,7 +12993,7 @@ func _smoke_combat(shots: String) -> bool:
 				if enemy < 0 or view._center(s6).distance_to(view._center(ship)) < view._center(view._ship(enemy)).distance_to(view._center(ship)):
 					enemy = int(s6.i)
 		if enemy >= 0:
-			var on_enemy: Vector2 = view._to_screen(view._ships[enemy].shown)
+			var on_enemy: Vector2 = view._to_screen(view._ships[enemy].shown) * get_window().content_scale_factor # window pixels
 			Input.warp_mouse(on_enemy)
 			var hover := InputEventMouseMotion.new()
 			hover.position = on_enemy
@@ -13018,7 +13018,7 @@ func _smoke_combat(shots: String) -> bool:
 				await host.shot(shots + "/combat-scan.png")
 			# A right click on the scan's first weapon: its help (served while the battle waits).
 			if view._scan_body.get_child_count() > 0:
-				var row_at: Vector2 = (view._scan_body.get_child(0) as Control).get_global_rect().get_center()
+				var row_at: Vector2 = (view._scan_body.get_child(0) as Control).get_global_rect().get_center() * get_window().content_scale_factor
 				for pressed in [true, false]:
 					var rc := InputEventMouseButton.new()
 					rc.button_index = MOUSE_BUTTON_RIGHT
@@ -13031,7 +13031,7 @@ func _smoke_combat(shots: String) -> bool:
 				if shots != "":
 					await host.shot(shots + "/combat-scan-help.png")
 				# A click elsewhere closes the help popup, as a player's would.
-				var away := Vector2(view.size.x * 0.5, view.size.y * 0.55)
+				var away := Vector2(view.size.x * 0.5, view.size.y * 0.55) * get_window().content_scale_factor
 				for pressed in [true, false]:
 					var lc := InputEventMouseButton.new()
 					lc.button_index = MOUSE_BUTTON_LEFT
@@ -13043,7 +13043,7 @@ func _smoke_combat(shots: String) -> bool:
 				await get_tree().create_timer(0.2).timeout
 			view._hide_scan()
 			# The initiative bar scrolls (owner 2026-11-22): a wheel notch over it, as a player does it.
-			var bar_at: Vector2 = view._tl_scroll.get_global_rect().get_center()
+			var bar_at: Vector2 = view._tl_scroll.get_global_rect().get_center() * get_window().content_scale_factor
 			var scroll_before: int = view._tl_scroll.scroll_horizontal
 			for pressed in [true, false]:
 				var wheel := InputEventMouseButton.new()
@@ -13059,7 +13059,7 @@ func _smoke_combat(shots: String) -> bool:
 			await get_tree().process_frame
 			# Its right arrow, clicked as a player clicks it.
 			var arrow_button: Control = view._tl_scroll.get_parent().get_child(view._tl_scroll.get_index() + 1)
-			var arrow_at: Vector2 = arrow_button.get_global_rect().get_center()
+			var arrow_at: Vector2 = arrow_button.get_global_rect().get_center() * get_window().content_scale_factor
 			for pressed in [true, false]:
 				var click := InputEventMouseButton.new()
 				click.button_index = MOUSE_BUTTON_LEFT

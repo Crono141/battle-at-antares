@@ -676,6 +676,7 @@ func _open() -> void:
 	for key: Array in [[SFX, 3], [SFX, 4], [SFX, 5], ["sphersfx.lbx!glass=warp", 0], ["sphersfx.lbx!glass=warp", 1], [SFX + "!glass=pulsar", 52], [SFX, 6]]:
 		art.sprite(String(key[0]), int(key[1]))
 	_death_played.clear() # ship indexes start again in each battle
+	_teleports.clear()
 	_log_lines.clear()
 	_fleets_key = ""
 	_card_held = -1 # the console's hover area starts blank
@@ -4362,6 +4363,7 @@ func _play_special(event: Dictionary) -> float:
 			# the game moves the ship, so the ship itself still stands at its old place. It dissolves
 			# there as a picture, forms at the new place as another, and the ship itself waits hidden
 			# and is then put down at the new place (not eased across the field) until the state agrees.
+			# Until the effect starts, the ship stays as it was at its old place.
 			var dest := Vector2(float(event.get("x1", 0)), float(event.get("y1", 0))) * SQUARE + off
 			parts.append({"type": "ghost", "ship": index, "at": Vector2(float(event.get("x0", 0)), float(event.get("y0", 0))) * SQUARE + off,
 				"start": 0.0, "dur": TELEPORT_S, "out": true})
@@ -4635,9 +4637,15 @@ func _draw_sfx(effect: Dictionary) -> void:
 					var e: Dictionary = _ships[index]
 					var tex: Texture2D = e.sprite.texture
 					var k := local / float(part.dur)
-					if tex != null:
+					# A phased-out ship's pictures follow the ship's rule: its owner's faint, others' unseen
+					# (nothing about another empire's ship beyond what the original shows).
+					var ship_now := _ship(index)
+					var alpha := 1.0 - k if bool(part.get("out", true)) else k
+					if int(ship_now.get("special_status", 0)) == 4:
+						alpha *= 0.25 if _mine(ship_now) else 0.0
+					if tex != null and alpha > 0.0:
 						_marks.draw_set_transform(part.at, e.angle, e.sprite.scale)
-						_marks.draw_texture(tex, e.sprite.offset + Vector2(e.get("pad", 0.0), e.get("pad", 0.0)), Color(1, 1, 1, 1.0 - k if bool(part.get("out", true)) else k))
+						_marks.draw_texture(tex, e.sprite.offset + Vector2(e.get("pad", 0.0), e.get("pad", 0.0)), Color(1, 1, 1, alpha))
 						_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -4697,7 +4705,7 @@ func _hold_teleport(index: int, e: Dictionary) -> void:
 	var ship := _ship(index)
 	var arrived := int(ship.get("x", -1)) == (t.cell as Vector2i).x and int(ship.get("y", -1)) == (t.cell as Vector2i).y
 	if _teleport_forming(index):
-		return # hidden at its old place meanwhile (_ship_effect_look)
+		return # as it was until the effect starts, then hidden while forming (_ship_effect_look)
 	if arrived or Time.get_ticks_msec() > int(t.since) + 10000:
 		_teleports.erase(index)
 		if arrived:
@@ -4706,8 +4714,7 @@ func _hold_teleport(index: int, e: Dictionary) -> void:
 	e.shown = t.dest
 
 
-## A teleport effect for the ship not yet over: waiting to start (the camera framing it first) or
-## its new picture still forming.
+## A teleport effect for the ship not yet over: not yet started or its new picture still forming.
 func _teleport_forming(index: int) -> bool:
 	for effect: Dictionary in _effects:
 		if String(effect.kind) != "sfx":
