@@ -34,6 +34,7 @@ const BeamDraw := preload("beam_draw.gd")
 const Themes := preload("../themes.gd")
 const Globe := preload("../galaxy/globe.gd")
 const BeamVolley := preload("beam_volley.gd")
+const Weld := preload("frame_weld.gd")
 const PLAYER_COLORS := [
 	Color(0.95, 0.20, 0.20), Color(1.0, 0.90, 0.20), Color(0.25, 0.85, 0.30), Color(0.78, 0.78, 0.82),
 	Color(0.30, 0.50, 1.0), Color(0.62, 0.42, 0.25), Color(0.70, 0.30, 0.90), Color(1.0, 0.55, 0.15)]
@@ -2777,44 +2778,46 @@ func _draw_frame() -> void:
 		if pocket == _top_left:
 			_corner_tees(pocket, _bridge() or (_battle_layout == "clear" and _round_on_right()), _battle_layout != "clear")
 			continue
-		for x in [r.position.x - _grow(pocket, 0) + c, r.end.x + _grow(pocket, 2) - c]:
+		var xs := [r.position.x - _grow(pocket, 0) + c, r.end.x + _grow(pocket, 2) - c]
+		for i in 2:
 			if top:
-				_draw_tee(Vector2(x, c), true)
+				_weld(Vector2(xs[i], c), Weld.Side.TOP, Vector2.DOWN, _side_of(i))
 			else:
-				_draw_tee(Vector2(x, _frame_overlay.size.y - c), false)
+				_weld(Vector2(xs[i], _frame_overlay.size.y - c), Weld.Side.BOTTOM, Vector2.UP, _side_of(i))
 	# The tabs meet their pockets (owner 2026-11-22, ClearFieldBattleMarkup.png): the Options tab
 	# hangs from the initiative bar's lower edge, the buttons' tab stands on the weapons pocket.
 	if _options_tab.visible:
 		var r := _options_tab.get_rect()
 		var bar_y := _timeline.get_rect().end.y + _grow(_timeline, 3) - c
-		for x in [r.position.x - _grow(_options_tab, 0) + c, r.end.x + _grow(_options_tab, 2) - c]:
-			_draw_tee(Vector2(x, bar_y), true)
+		var xs := [r.position.x - _grow(_options_tab, 0) + c, r.end.x + _grow(_options_tab, 2) - c]
+		for i in 2:
+			_weld(Vector2(xs[i], bar_y), Weld.Side.BOTTOM, Vector2.DOWN, _side_of(i))
 	if _bridge():
 		# The left column: the card from the top bar, the map on the bottom bar, one bar between
 		# them meeting the side bar and the column's inner side.
 		var card := _bridge_card.get_rect()
 		var inner_x := card.end.x + _grow(_bridge_card, 2) - c
-		_draw_tee(Vector2(inner_x, c), true)
-		_draw_tee(Vector2(inner_x, _frame_overlay.size.y - c), false)
+		_weld(Vector2(inner_x, c), Weld.Side.TOP, Vector2.DOWN, Weld.Side.RIGHT)
+		_weld(Vector2(inner_x, _frame_overlay.size.y - c), Weld.Side.BOTTOM, Vector2.UP, Weld.Side.RIGHT)
 		var join_y := _minimap.position.y - _grow(_minimap, 1) + c
-		_draw_tee(Vector2(c, join_y), false, PI / 2.0)
-		_draw_tee(Vector2(inner_x, join_y), false, -PI / 2.0)
+		_weld(Vector2(c, join_y), Weld.Side.LEFT, Vector2.RIGHT, Weld.Side.TOP)
+		_weld(Vector2(inner_x, join_y), Weld.Side.RIGHT, Vector2.LEFT, Weld.Side.TOP)
 	if _console_mode() and _console.visible:
 		# The console's top bar across the screen; Fleets standing on it; the partition between the
 		# ship's side and the battle's.
 		var top_y := _console.position.y - _grow(_console, 1) + c
-		_draw_tee(Vector2(c, top_y), false, PI / 2.0)
-		_draw_tee(Vector2(_frame_overlay.size.x - c, top_y), false, -PI / 2.0)
+		_weld(Vector2(c, top_y), Weld.Side.LEFT, Vector2.RIGHT, Weld.Side.TOP)
+		_weld(Vector2(_frame_overlay.size.x - c, top_y), Weld.Side.RIGHT, Vector2.LEFT, Weld.Side.TOP)
 		if _fleets_panel.visible:
 			var fx := _fleets_panel.position.x - _grow(_fleets_panel, 0) + c
-			_draw_tee(Vector2(fx, c), true)
-			_draw_tee(Vector2(fx, top_y), false)
+			_weld(Vector2(fx, c), Weld.Side.TOP, Vector2.DOWN, Weld.Side.LEFT)
+			_weld(Vector2(fx, top_y), Weld.Side.TOP, Vector2.UP, Weld.Side.LEFT)
 		if _console_rule.visible:
 			var rx := _console_rule.get_global_rect().get_center().x - _frame_overlay.get_global_rect().position.x
 			var bottom_y := _frame_overlay.size.y - c
 			_draw_bar(Vector2(rx, top_y), Vector2(rx, bottom_y))
-			_draw_tee(Vector2(rx, top_y), true)
-			_draw_tee(Vector2(rx, bottom_y), false)
+			_weld(Vector2(rx, top_y), Weld.Side.TOP, Vector2.DOWN, Weld.Side.LEFT) # _draw_bar's light
+			_weld(Vector2(rx, bottom_y), Weld.Side.BOTTOM, Vector2.UP, Weld.Side.LEFT)
 	if _bottom.visible and _strip.visible:
 		var r := _bottom.get_rect()
 		var bar_y := _strip.get_rect().position.y - _grow(_strip, 1) + c
@@ -2826,14 +2829,15 @@ func _draw_frame() -> void:
 		var sides := [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]
 		for i in 2:
 			if absf(float(sides[i]) - float(strip_x[i])) <= c:
-				_draw_joint(Vector2(strip_x[i], bar_y), true, Vector2.RIGHT if i == 0 else Vector2.LEFT)
+				_weld(Vector2(strip_x[i], bar_y), _side_of(i), Vector2.RIGHT if i == 0 else Vector2.LEFT, Weld.Side.TOP)
 			else:
-				_draw_tee(Vector2(sides[i], bar_y), false)
+				_weld(Vector2(sides[i], bar_y), Weld.Side.TOP, Vector2.UP, _side_of(i))
 	elif _bottom.visible and _bottom.theme_type_variation == &"BottomPocket":
 		# The tab on the bottom bar (item 49): its joints where its sides meet the bar.
 		var r := _bottom.get_rect()
-		for x in [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]:
-			_draw_tee(Vector2(x, _frame_overlay.size.y - c), false)
+		var xs := [r.position.x - _grow(_bottom, 0) + c, r.end.x + _grow(_bottom, 2) - c]
+		for i in 2:
+			_weld(Vector2(xs[i], _frame_overlay.size.y - c), Weld.Side.BOTTOM, Vector2.UP, _side_of(i))
 
 
 ## A pocket in a corner of the screen frame: one joint on the top or bottom bar (its inner side), one
@@ -2842,11 +2846,16 @@ func _corner_tees(pocket: Control, right: bool, top: bool) -> void:
 	var c: float = tee.bar_center
 	var r := pocket.get_rect()
 	var inner_x: float = r.position.x - _grow(pocket, 0) + c if right else r.end.x + _grow(pocket, 2) - c
-	_draw_tee(Vector2(inner_x, c if top else _frame_overlay.size.y - c), top)
+	var inner_side := Weld.Side.LEFT if right else Weld.Side.RIGHT
+	if top:
+		_weld(Vector2(inner_x, c), Weld.Side.TOP, Vector2.DOWN, inner_side)
+	else:
+		_weld(Vector2(inner_x, _frame_overlay.size.y - c), Weld.Side.BOTTOM, Vector2.UP, inner_side)
 	var end_y: float = r.end.y + _grow(pocket, 3) - c if top else r.position.y - _grow(pocket, 1) + c
 	var side_x := _frame_overlay.size.x - c if right else c
-	var turn := -PI / 2.0 if right else PI / 2.0
-	_draw_tee(Vector2(side_x, end_y), false, turn) # the pocket meets the side bar from inside, top or bottom
+	# The pocket meets the side bar from inside, its bottom bar (top corners) or top bar.
+	_weld(Vector2(side_x, end_y), Weld.Side.RIGHT if right else Weld.Side.LEFT, Vector2.LEFT if right else Vector2.RIGHT,
+		Weld.Side.BOTTOM if top else Weld.Side.TOP)
 
 
 ## How far two pockets' outer edges overlap so that their bars lie on one line (the bar's width).
@@ -2866,32 +2875,24 @@ func _draw_bar(a: Vector2, b: Vector2) -> void:
 	_frame_overlay.draw_texture_rect_region(tex, Rect2(a.x - c, a.y, 2.0 * c, b.y - a.y), src)
 
 
-## A joint drawn from the frame's own bar (owner, 2026-12-17: the theme's joint art, a crop of the
-## frame, is not symmetric about its meeting point, so turned it sat off the bars): a sleeve round
-## the through bar, centred on the crossing, and a collar on the bar arriving from `stem` (a unit
-## direction from the crossing). Built on the bars' centre lines, it lines up at any size and turn.
+## A welded joint (frame_weld.gd, owner 2026-12-18) where a bar arriving from `stem` (a unit
+## direction from the meeting point `at`) meets a bar; each lit as the frame side it is drawn from
+## (a pocket's left side as the frame's left, and so on), so the joint carries on both bars' light.
 ## Themes whose frame has no bar art keep their joint picture.
-func _draw_joint(at: Vector2, through_vertical: bool, stem: Vector2) -> void:
-	if frame_style == null or not ("texture" in frame_style) or frame_style.get("texture") == null:
-		var turn := 0.0 if not through_vertical else (PI / 2.0 if stem.x > 0.0 else -PI / 2.0)
-		_draw_tee(at, stem.y > 0.0, turn)
+func _weld(at: Vector2, through: int, stem: Vector2, stem_side: int) -> void:
+	if Weld.draw(_frame_overlay, frame_style, tee.bar_center, at, through, stem, stem_side):
 		return
-	var tex: Texture2D = frame_style.get("texture")
-	var scale: float = frame_style.get("scale")
-	var m: PackedInt32Array = frame_style.get("margins")
-	var c: float = tee.bar_center
-	# The bar's cross-section: the frame's left side, across its width, along a stretch of it.
-	var sleeve := Vector2(2.0 * c * 1.4, 2.0 * c * 1.5) # across the bar, along it
-	var collar := Vector2(2.0 * c * 1.22, c * 0.7)
-	var stretch := minf(sleeve.y / scale, float(tex.get_height() - m[1] - m[3])) # as long as drawn: nothing squeezed
-	var src := Rect2(0.0, float(m[1]), 2.0 * c / scale, stretch)
-	# The collar on the arriving bar, just off the sleeve; then the sleeve over the crossing.
-	var stem_turn := 0.0 if absf(stem.y) > 0.5 else PI / 2.0
-	_frame_overlay.draw_set_transform(at + stem * (sleeve.x * 0.5 + collar.y * 0.5), stem_turn)
-	_frame_overlay.draw_texture_rect_region(tex, Rect2(-collar * 0.5, collar), src)
-	_frame_overlay.draw_set_transform(at, 0.0 if through_vertical else PI / 2.0)
-	_frame_overlay.draw_texture_rect_region(tex, Rect2(-sleeve * 0.5, sleeve), src)
-	_frame_overlay.draw_set_transform(Vector2.ZERO)
+	if stem.y > 0.5:
+		_draw_tee(at, true)
+	elif stem.y < -0.5:
+		_draw_tee(at, false)
+	else:
+		_draw_tee(at, false, PI / 2.0 if stem.x > 0.0 else -PI / 2.0)
+
+
+## A pocket's left side (0) or right side (1), as the frame side whose light it has.
+static func _side_of(i: int) -> int:
+	return Weld.Side.LEFT if i == 0 else Weld.Side.RIGHT
 
 
 ## The theme's joint (its art is a bar arriving from above onto a horizontal bar), its meeting
