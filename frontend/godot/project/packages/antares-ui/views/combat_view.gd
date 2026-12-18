@@ -732,9 +732,11 @@ func _alive(ship: Dictionary) -> bool:
 	return not ship.is_empty() and int(ship.get("status", 1)) == 0
 
 
-## Phased-out ships show (as outlines) while the ship acting is the player's, as in the original
-## (Draw_Ship_To_Bitmap: hotseat, or the current ship the local player's); on the enemy's turn none.
+## Phased-out ships show (as outlines) as in the original (Draw_Ship_To_Bitmap): always in hotseat,
+## else while the ship acting is the local player's; on the enemy's turn and between turns none.
 func _phased_shown() -> bool:
+	if bool(state.get("hotseat", false)):
+		return true # every turn in hotseat, as the original
 	var acting := _ship(int(state.get("ship", -1)))
 	return not acting.is_empty() and _mine(acting)
 
@@ -1026,8 +1028,10 @@ func _process(delta: float) -> void:
 		# Phased out (status 4): an outline only, as the original draws it, and only while the ship
 		# acting is the player's (owner 2026-12-18: never wholly invisible; the original shows every
 		# phased ship's outline then, its own and the enemy's, and nothing on the enemy's turn).
-		var outlined := status == 4 and _phased_shown()
-		if status == 4 and not outlined:
+		# The phase-out's own darkening plays first (Draw_Cloak runs before the status is set, but
+		# the state can bring status 4 while it plays): the outline only once it has finished.
+		var outlined := status == 4 and _phased_shown() and _cloak_darkness(index).is_empty()
+		if status == 4 and not outlined and _cloak_darkness(index).is_empty():
 			look.a = 0.0
 		e.sprite.self_modulate = look
 		var globe: Node2D = e.get("globe")
@@ -4649,8 +4653,8 @@ func _draw_sfx(effect: Dictionary) -> void:
 					var e: Dictionary = _ships[index]
 					var tex: Texture2D = e.sprite.texture
 					var k := local / float(part.dur)
-					# A phased-out ship's pictures follow the ship's rule: its owner's faint, others' unseen
-					# (nothing about another empire's ship beyond what the original shows).
+					# A phased-out ship's pictures follow its outline's rule (_phased_shown), faint (nothing
+					# about another empire's ship beyond what the original shows).
 					var ship_now := _ship(index)
 					var alpha := 1.0 - k if bool(part.get("out", true)) else k
 					if int(ship_now.get("special_status", 0)) == 4:

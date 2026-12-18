@@ -106,6 +106,10 @@ void fragment() {
 		// One original pixel (art_scale texture pixels) round the hull, nothing inside it.
 		float ring = 0.0;
 		vec2 step_px = TEXTURE_PIXEL_SIZE * max(art_scale, 1.0);
+		// The original (Outline_Bitmap_Pixels) marks the empty pixel beside each run across and down,
+		// only inside the picture; drawn larger, that left gaps where the hull meets the picture's
+		// edge and dotted diagonals, so here all eight neighbours count and the ring may run into the
+		// padding (the same ship's own shape, nothing more shown).
 		if (ship.a < 0.5) {
 			for (int d = 0; d < 8; d++) {
 				float a = 0.7853982 * float(d);
