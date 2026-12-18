@@ -113,6 +113,7 @@ var _shot_question := false # smoke: one screenshot of a turn's question over th
 ## Themes (WP3.3g): the enabled theme packages' looks, the one in use, and the frame it draws
 ## round the whole view.
 const Themes := preload("themes.gd")
+const Weld := preload("views/frame_weld.gd")
 var _themes: Array = [] # [{id, name, built}]
 var theme_id := ""
 var ui_scale := 100.0 # percent: the window's content scale (Options)
@@ -917,7 +918,14 @@ func _draw_frame() -> void:
 		var r := view.get_global_rect()
 		var top: bool = view_name == "galaxy_bar"
 		var y: float = c if top else _frame_view.size.y - c
-		for x in [r.position.x - grow.x + c, r.end.x + grow.y - c]:
+		var xs := [r.position.x - grow.x + c, r.end.x + grow.y - c]
+		for i in 2:
+			var x: float = xs[i]
+			# Welded joints (owner, 2026-12-18), each lit as the bars it joins: the screen's top or
+			# bottom bar, the pocket's left or right side.
+			if Weld.draw(_frame_view, _frame, c, Vector2(x, y), Weld.Side.TOP if top else Weld.Side.BOTTOM,
+					Vector2.DOWN if top else Vector2.UP, Weld.Side.LEFT if i == 0 else Weld.Side.RIGHT):
+				continue
 			# The art is the bottom joint (a bar from above): upside down for the top.
 			if top: # upside down, its top flush with the screen's top (owner): mirrored about the
 				# joint's own height, so it spans y 0 to its height
