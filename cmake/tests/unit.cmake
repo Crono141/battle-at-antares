@@ -609,6 +609,11 @@ orion2re_add_unit_test(test_native_bridge
 )
 target_include_directories(test_native_bridge PRIVATE ${ORION2RE_YYJSON_INCLUDE_DIRS})
 
+orion2re_add_unit_test(test_cmbtai_stuck
+    SOURCES
+        tests/unit/cmbtai_stuck_test.cpp
+)
+
 orion2re_add_unit_test(test_antares_random
     SOURCES
         tests/unit/antares_random_test.cpp
