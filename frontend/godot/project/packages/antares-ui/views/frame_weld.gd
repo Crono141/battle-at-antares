@@ -14,7 +14,9 @@ extends RefCounted
 ## (bars `bar_center` from its edges, in canvas pixels). False if the frame has no bar art, for
 ## the caller's own joint.
 static func draw(canvas: CanvasItem, style: StyleBox, bar_center: float, at: Vector2, through: int, stem: Vector2, stem_side: int) -> bool:
-	if style == null or not ("texture" in style) or style.get("texture") == null:
+	# A nine-slice with art, its scale and slices (the Metal frame); a mod theme's other StyleBox
+	# (a StyleBoxTexture has a texture but neither) keeps its joint picture.
+	if style == null or not ("texture" in style and "scale" in style and "margins" in style) or style.get("texture") == null:
 		return false
 	var art_scale: float = style.get("scale")
 	var joint := make(style.get("texture"), style.get("margins"), roundi(2.0 * bar_center / art_scale), through, stem, stem_side)
@@ -39,6 +41,7 @@ const SEAM_SHADE := 0.72
 const REACH := 2.0 # how far the joint runs along the through pipe each way, in bar radii
 
 static var _cache := {}
+static var _cache_owner := 0
 
 
 ## The joint where a bar arriving from `stem` (a unit direction, from the meeting point) meets the
@@ -49,11 +52,17 @@ static var _cache := {}
 static func make(texture: Texture2D, margins: PackedInt32Array, bar: int, through: int, stem: Vector2, stem_side: int) -> Dictionary:
 	if texture == null or bar < 2:
 		return {}
-	var key := "%d/%d/%d/%s/%d" % [texture.get_instance_id(), bar, through, stem.round(), stem_side]
+	# One frame's joints at a time: a theme switch or rebuild makes a new texture, and the old
+	# joints go with it.
+	if _cache_owner != texture.get_instance_id():
+		_cache.clear()
+		_cache_owner = texture.get_instance_id()
+	var key := "%d/%d/%s/%d" % [bar, through, stem.round(), stem_side]
 	if _cache.has(key):
 		return _cache[key]
 	var art := texture.get_image()
 	if art == null or art.is_empty():
+		_cache[key] = {} # not asked again every redraw
 		return {}
 	if art.is_compressed():
 		art.decompress()
