@@ -334,7 +334,10 @@ namespace antares::native {
             }
         }
 
+        std::atomic<uint64_t> s_last_request_ms{0};
+
         int32_t Ask(const char* kind, const char* text, const std::string& fields) {
+            s_last_request_ms = SDL_GetTicks();
             // The map as it is now behind the question (owner, 2026-11-20: a blockade's "select
             // combat" came with the fleets still where they were last turn, as during the turn
             // they are only refreshed with its notice).
@@ -383,6 +386,7 @@ namespace antares::native {
                 Tick();
             }
             Drop_Legacy_Input();
+            s_last_request_ms = SDL_GetTicks();
             return answer;
         }
 
@@ -1026,6 +1030,10 @@ namespace antares::native {
 
     Legacy_Combat_Scope::~Legacy_Combat_Scope() {
         s_legacy_combat.fetch_sub(1);
+    }
+
+    uint64_t Last_Request_Ms() {
+        return s_last_request_ms.load();
     }
 
     bool In_Legacy_Combat() {

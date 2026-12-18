@@ -147,6 +147,9 @@ namespace antares::native {
         Legacy_Combat_Scope& operator=(const Legacy_Combat_Scope&) = delete;
     };
     bool In_Legacy_Combat();
+    // When the game last asked the frontend anything or had its answer (SDL ticks, ms); 0 never.
+    // The combat watchdog (item 97) tells a battle that went quiet from one waiting for the player.
+    uint64_t Last_Request_Ms();
 
     // The select-combat window's sides at `star` (the combat_fleet query), as a request field
     // ',"fleet":{...}': the game answers no queries while a popup waits, so it comes with it.
