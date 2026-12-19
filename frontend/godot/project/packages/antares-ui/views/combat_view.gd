@@ -676,6 +676,7 @@ func _open() -> void:
 	for key: Array in [[SFX, 3], [SFX, 4], [SFX, 5], ["sphersfx.lbx!glass=warp", 0], ["sphersfx.lbx!glass=warp", 1], [SFX + "!glass=pulsar", 52], [SFX, 6]]:
 		art.sprite(String(key[0]), int(key[1]))
 	_death_played.clear() # ship indexes start again in each battle
+	_teleports.clear()
 	_log_lines.clear()
 	_fleets_key = ""
 	_card_held = -1 # the console's hover area starts blank
@@ -729,6 +730,15 @@ func _ship(index: int) -> Dictionary:
 
 func _alive(ship: Dictionary) -> bool:
 	return not ship.is_empty() and int(ship.get("status", 1)) == 0
+
+
+## Phased-out ships show (as outlines) as in the original (Draw_Ship_To_Bitmap): always in hotseat,
+## else while the ship acting is the local player's; on the enemy's turn and between turns none.
+func _phased_shown() -> bool:
+	if bool(state.get("hotseat", false)):
+		return true # every turn in hotseat, as the original
+	var acting := _ship(int(state.get("ship", -1)))
+	return not acting.is_empty() and _mine(acting)
 
 
 func _mine(ship: Dictionary) -> bool:
@@ -1003,18 +1013,32 @@ func _process(delta: float) -> void:
 		var spin := _spin_facing(index)
 		if spin >= 0:
 			e.angle = -float(spin) * PI / 8.0 # the gyro destabilizer's spin, a facing at a time
+		if _teleports.has(index):
+			_hold_teleport(index, e)
 		e.sprite.position = e.shown + _ship_shake(index) + _ship_slide(index)
 		e.sprite.rotation = e.angle
 		var look := _ship_effect_look(index)
 		var ship_now := _ship(index)
 		var status := int(ship_now.get("special_status", 0))
 		# Plasma_Darken: a cloak turning on or off (its effect), else a cloaked ship's lasting
-		# darkness 6 on frame (ship_frame + ship x 2) % 16.
+		# darkness 6 (the noise itself is made in the shader, never repeating: plasma_time).
 		var dark: Array = _cloak_darkness(index)
 		if dark.is_empty() and (status == 1 or status == 5):
-			dark = [6.0, (_legacy_frame() + index * 2) % 16]
-		if status == 4: # phased out: own ships faint, others unseen
-			look.a *= 0.25 if _mine(ship_now) else 0.0
+			dark = [6.0, 0, 1] # (the frame is unused: the shader makes the noise)
+		# The player's own cloaked ships lighter than the original's darkness 6 (owner 2026-12-19: "a
+		# bit too cloaked"; the enemy's stay as they are): the cloak turning on or off and the lasting
+		# look scaled to OWN_CLOAK_DARKNESS, the phasing cloak's own effect left alone.
+		# Not in hotseat: there the player is whoever's ship acts, so the lighter look would swap sides.
+		if not dark.is_empty() and int(dark[2]) <= 2 and _mine(ship_now) and not bool(state.get("hotseat", false)):
+			dark[0] = float(dark[0]) * OWN_CLOAK_DARKNESS / 6.0
+		# Phased out (status 4): an outline only, as the original draws it, and only while the ship
+		# acting is the player's (owner 2026-12-18: never wholly invisible; the original shows every
+		# phased ship's outline then, its own and the enemy's, and nothing on the enemy's turn).
+		# The phase-out's own darkening plays first (Draw_Cloak runs before the status is set, but
+		# the state can bring status 4 while it plays): the outline only once it has finished.
+		var outlined := status == 4 and _phased_shown() and _cloak_darkness(index).is_empty()
+		if status == 4 and not outlined and _cloak_darkness(index).is_empty():
+			look.a = 0.0
 		e.sprite.self_modulate = look
 		var globe: Node2D = e.get("globe")
 		if globe != null:
@@ -1025,11 +1049,12 @@ func _process(delta: float) -> void:
 			e.sprite.self_modulate.a = 0.0 # its picture stays for size and picking, unseen
 		var mat := e.sprite.material as ShaderMaterial
 		if mat != null:
+			mat.set_shader_parameter("outline_only", 1.0 if outlined else 0.0)
+			mat.set_shader_parameter("art_scale", float(e.get("art_scale", 1.0))) # the outline's and darkness's pixel
 			mat.set_shader_parameter("darkness", 0.0 if dark.is_empty() else float(dark[0]))
 			if not dark.is_empty():
-				mat.set_shader_parameter("plasma_tex", _plasma_texture())
-				mat.set_shader_parameter("plasma_frame", int(dark[1]))
-				mat.set_shader_parameter("art_scale", float(e.get("art_scale", 1.0)))
+				mat.set_shader_parameter("plasma_time", float(_legacy_frame() % 100000))
+				mat.set_shader_parameter("plasma_seed", 1.0 + float((index * 7919) % 97) * 0.37) # never 0: the hash mirrors round the origin
 			mat.set_shader_parameter("brighten", _shield_glow.get(index, 0.0))
 			var clip := _ship_clip(index)
 			mat.set_shader_parameter("clip_on", 0.0 if clip.is_empty() else 1.0)
@@ -4158,7 +4183,8 @@ func _show_scan(index: int) -> void:
 # ---- Combat graphics: the specials (owner 2026-11-22; notes/antares/combat-effects-legacy.md) ----
 
 const TICK_S := 0.055 # Release_Time(1)
-const TELEPORT_S := 0.7 # a teleport's dissolve out and in (together)
+const OWN_CLOAK_DARKNESS := 3.0 # the player's own cloaked ships (the original: 6 for every ship)
+const TELEPORT_S := 2.5 # a teleport's dissolve out and in (together), as long as its sound (SOUND.LBX 55, loud to 2.7 s)
 const SYNC_S := 0.033 # loops paced only by page flips: about two frames at 60 Hz
 const SFX := "cmbtsfx.lbx"
 
@@ -4353,12 +4379,20 @@ func _play_special(event: Dictionary) -> float:
 		"teleport": # the ship dissolves at its old place and forms at the new (10 steps each way)
 			var index := int(event.get("ship", -1))
 			var off := _center(_ship(index)) - Vector2(float(_ship(index).get("x", 0)), float(_ship(index).get("y", 0))) * SQUARE
-			# 0.7 s each way, together (owner 2026-11-23: at 10 frames of 33 ms the Loknar's ship just
-			# popped from place to place; the original's 10 steps each redrew the whole combat screen,
-			# well over 50 ms a step on its machines).
+			# TELEPORT_S each way, together: as long as its sound (owner 2026-12-18: over well before it).
+			# Was 10 frames of 33 ms (owner 2026-11-23: the Loknar's ship just popped from place to place),
+			# then 0.7 s.
+			# Item 83 (owner, 2026-12-18: the ship just appeared at its new place): the event comes before
+			# the game moves the ship, so the ship itself still stands at its old place. It dissolves
+			# there as a picture, forms at the new place as another, and the ship itself waits hidden
+			# and is then put down at the new place (not eased across the field) until the state agrees.
+			# Until the effect starts, the ship stays as it was at its old place.
+			var dest := Vector2(float(event.get("x1", 0)), float(event.get("y1", 0))) * SQUARE + off
 			parts.append({"type": "ghost", "ship": index, "at": Vector2(float(event.get("x0", 0)), float(event.get("y0", 0))) * SQUARE + off,
 				"start": 0.0, "dur": TELEPORT_S, "out": true})
-			parts.append({"type": "fade", "ship": index, "start": 0.0, "dur": TELEPORT_S, "fade_in_after": true})
+			parts.append({"type": "ghost", "ship": index, "at": dest, "start": 0.0, "dur": TELEPORT_S, "out": false})
+			_teleports[index] = {"dest": dest, "cell": Vector2i(int(event.get("x1", 0)), int(event.get("y1", 0))),
+				"since": Time.get_ticks_msec()}
 			life = TELEPORT_S + 0.1
 			parts.append({"type": "sound", "id": 0x37, "start": 0.0})
 		"cloak": # Draw_Cloak: the ship darkens (on, phase out) or brightens (off, phase in)
@@ -4417,6 +4451,7 @@ func _add_sfx(parts: Array, life: float) -> float:
 var _death_played := {} # ship index -> its death is drawn (the destroyed event's)
 var _last_missiles := {} # stack index -> its last state (an attacking fighter stack has left the state)
 var _officer_cry := {} # ship index -> its officer's cry (sound 0x21) plays with its death, then erased
+var _teleports := {} # ship index -> {dest, cell, since}: a teleport's ship, held at its new place once formed (item 83)
 var _gone := {} # ship index -> hidden by its death (owner 2026-11-22: a drive overload's ship came back for a frame)
 
 
@@ -4619,14 +4654,21 @@ func _draw_sfx(effect: Dictionary) -> void:
 					_marks.draw_set_transform(part.at, float(part.angle) - float(frame) * PI / 8.0, (part.scale as Vector2) * (float(pct) / 100.0))
 					_marks.draw_texture(tex, part.offset)
 					_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			"ghost": # the ship's picture dissolving at its old place
+			"ghost": # the ship's picture dissolving at its old place ("out") or forming at its new one
 				var index := int(part.ship)
-				if _ships.has(index) and local < float(part.dur):
+				if _ships.has(index) and local >= 0.0 and local < float(part.dur):
 					var e: Dictionary = _ships[index]
 					var tex: Texture2D = e.sprite.texture
-					if tex != null:
+					var k := local / float(part.dur)
+					# A phased-out ship's pictures follow its outline's rule (_phased_shown), faint (nothing
+					# about another empire's ship beyond what the original shows).
+					var ship_now := _ship(index)
+					var alpha := 1.0 - k if bool(part.get("out", true)) else k
+					if int(ship_now.get("special_status", 0)) == 4:
+						alpha *= 0.3 if _phased_shown() else 0.0 # its outline's rule (_phased_shown)
+					if tex != null and alpha > 0.0:
 						_marks.draw_set_transform(part.at, e.angle, e.sprite.scale)
-						_marks.draw_texture(tex, e.sprite.offset + Vector2(e.get("pad", 0.0), e.get("pad", 0.0)), Color(1, 1, 1, 1.0 - local / float(part.dur)))
+						_marks.draw_texture(tex, e.sprite.offset + Vector2(e.get("pad", 0.0), e.get("pad", 0.0)), Color(1, 1, 1, alpha))
 						_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -4678,6 +4720,35 @@ func _ship_clip(index: int) -> Array:
 	return []
 
 
+## A teleported ship (item 83): once its picture has formed it stands at its new place, put there
+## rather than eased across the field, until the state has it there too (the game moves it after the
+## effect), or a few seconds have passed.
+func _hold_teleport(index: int, e: Dictionary) -> void:
+	var t: Dictionary = _teleports[index]
+	var ship := _ship(index)
+	var arrived := int(ship.get("x", -1)) == (t.cell as Vector2i).x and int(ship.get("y", -1)) == (t.cell as Vector2i).y
+	if _teleport_forming(index):
+		return # as it was until the effect starts, then hidden while forming (_ship_effect_look)
+	if arrived or Time.get_ticks_msec() > int(t.since) + 10000:
+		_teleports.erase(index)
+		if arrived:
+			e.shown = e.get("goal", t.dest)
+		return
+	e.shown = t.dest
+
+
+## A teleport effect for the ship not yet over: not yet started or its new picture still forming.
+func _teleport_forming(index: int) -> bool:
+	for effect: Dictionary in _effects:
+		if String(effect.kind) != "sfx":
+			continue
+		for part: Dictionary in effect.parts:
+			if String(part.type) == "ghost" and int(part.ship) == index and not bool(part.get("out", true)):
+				if float(effect.t) - float(part.get("start", 0.0)) < float(part.get("dur", 0.0)):
+					return true
+	return false
+
+
 ## A ship's look during a fade, retreat, death or collapse (the ship sprite's modulate).
 func _ship_effect_look(index: int) -> Color:
 	var look := Color.WHITE
@@ -4692,6 +4763,9 @@ func _ship_effect_look(index: int) -> Color:
 			var local := float(effect.t) - float(part.get("start", 0.0))
 			var k := clampf(local / maxf(float(part.get("dur", 1.0)), 0.001), 0.0, 1.0)
 			match String(part.type):
+				"ghost": # a teleport: the ship itself is its two pictures until the new one has formed
+					if not bool(part.get("out", true)) and local < float(part.get("dur", 0.0)):
+						look.a = 0.0
 				"fade":
 					if bool(part.get("fade_in_after", false)):
 						look.a = minf(look.a, k)
@@ -4707,7 +4781,7 @@ func _ship_effect_look(index: int) -> Color:
 	return look
 
 
-## Draw_Cloak's darkness and noise frame for a ship's cloak effect: [darkness, frame], or [].
+## Draw_Cloak's darkness and noise frame for a ship's cloak effect: [darkness, frame, kind], or [].
 ## Kind 1 on: step / 4 up to 6 (24 steps); 2 off: 6 - step / 4; 4 phase out: step / 3 up to 20
 ## (60 steps); 5 phase in: 12 - step / 3 (36 steps). 55 ms a step.
 func _cloak_darkness(index: int) -> Array:
@@ -4730,7 +4804,7 @@ func _cloak_darkness(index: int) -> Array:
 					d = minf(step / 3, 20)
 				5:
 					d = maxf(12 - step / 3, 0)
-			return [d, step % 16]
+			return [d, step % 16, int(part.get("mode", 1))]
 	return []
 
 
@@ -4739,31 +4813,7 @@ func _legacy_frame() -> int:
 	return int(Time.get_ticks_msec() / 55)
 
 
-var _plasma_tex: ImageTexture = null
 var _shield_glow := {} # ship index -> brightening under a shield hit (fades between frames)
-
-
-## The cloak's noise map: 16 frames of 60x60, values 0-13, a slowly changing plasma (the original's
-## COMBAT.LBX 0x31 is of this kind; generated, not copied).
-func _plasma_texture() -> ImageTexture:
-	if _plasma_tex != null:
-		return _plasma_tex
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.09
-	noise.fractal_octaves = 2
-	noise.seed = 141
-	var img := Image.create(60, 60 * 16, false, Image.FORMAT_L8)
-	for f in 16:
-		# A loop in the third dimension: frame 15 runs back into frame 0.
-		var a := TAU * float(f) / 16.0
-		for y in 60:
-			for x in 60:
-				var n := noise.get_noise_3d(float(x) + 9.0 * cos(a), float(y) + 9.0 * sin(a), 0.0)
-				var v := clampi(int(round((n * 0.5 + 0.5) * 13.0)), 0, 13)
-				img.set_pixel(x, y + 60 * f, Color8(v, v, v))
-	_plasma_tex = ImageTexture.create_from_image(img)
-	return _plasma_tex
 
 
 ## Do_Spherical_SFX's shake: a ship in the blast's reach drawn -2..+2 px off, a new offset each

@@ -444,6 +444,7 @@ namespace antares::combat {
         out.Int("initiative", MOX::combat_init);
         const int16_t viewer = View_Player();
         out.Int("player", viewer);
+        out.Bool("hotseat", MOX::game_type == 1); // the view's phased-ship rule (Draw_Ship_To_Bitmap shows them in hotseat)
         // WP6.4: a hotseat battle between two humans (the view changes hands between their ships).
         out.Bool("network", MOX::net_flag != 0); // WP6.6: two humans in lockstep over the network
         out.Bool("hotseat_versus", MOX::game_type == 1 && MOX::combat_attacker_player < MAX_PLAYERS &&
