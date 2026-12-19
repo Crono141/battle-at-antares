@@ -14398,16 +14398,19 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 	view._effects.clear()
 	view._gone.clear()
 	# The lasting looks, set on the enemy in the shown state.
-	for look in ["stasis", "webbed", "black_hole", "absorbing", "tractor", "phased", "cloaked"]:
+	for look in ["stasis", "webbed", "black_hole", "absorbing", "tractor", "phased", "cloaked", "cloaked-own"]:
 		var st: Dictionary = view.state
 		var ship: Dictionary = view._ship(enemy)
 		var keep := ship.duplicate()
+		var keep_mine_status = view._ship(mine).get("special_status")
 		if look == "tractor":
 			view._ship(mine)["tractor"] = enemy
 		elif look == "phased":
 			ship["special_status"] = 4 # the Phasing Cloak: an outline on the player's turn (owner 2026-12-18)
 		elif look == "cloaked":
 			ship["special_status"] = 1 # the Cloaking Device: darkened, shimmering
+		elif look == "cloaked-own":
+			view._ship(mine)["special_status"] = 1 # the player's own: lighter (owner 2026-12-19)
 		else:
 			ship[look] = true
 		for part in [["stasis", "cmbtsfx.lbx!shield"], ["webbed", "cmbtsfx.lbx!glass=web"], ["black_hole", "cmbtsfx.lbx!glass=bhg"]]:
@@ -14427,6 +14430,15 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 				ship.erase(k)
 		for k in keep.keys():
 			ship[k] = keep[k]
+		if look == "cloaked-own":
+			var dark_own := float((view._ships[mine].sprite.material as ShaderMaterial).get_shader_parameter("darkness"))
+			print("smoke: gallery: own cloaked ship darkness %.1f (enemy's 6)" % dark_own)
+			if absf(dark_own - view.OWN_CLOAK_DARKNESS) > 0.01:
+				print("smoke: FAILED: the player's own cloaked ship isn't drawn lighter")
+			if keep_mine_status == null:
+				view._ship(mine).erase("special_status")
+			else:
+				view._ship(mine)["special_status"] = keep_mine_status
 		view._ship(mine).erase("tractor")
 	view.smoke_hold = false
 	view._zoom = keep_zoom

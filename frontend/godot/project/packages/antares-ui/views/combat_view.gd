@@ -1024,7 +1024,12 @@ func _process(delta: float) -> void:
 		# darkness 6 (the noise itself is made in the shader, never repeating: plasma_time).
 		var dark: Array = _cloak_darkness(index)
 		if dark.is_empty() and (status == 1 or status == 5):
-			dark = [6.0, 0] # (the frame is unused: the shader makes the noise)
+			dark = [6.0, 0, 1] # (the frame is unused: the shader makes the noise)
+		# The player's own cloaked ships lighter than the original's darkness 6 (owner 2026-12-19: "a
+		# bit too cloaked"; the enemy's stay as they are): the cloak turning on or off and the lasting
+		# look scaled to OWN_CLOAK_DARKNESS, the phasing cloak's own effect left alone.
+		if not dark.is_empty() and int(dark[2]) <= 2 and _mine(ship_now):
+			dark[0] = float(dark[0]) * OWN_CLOAK_DARKNESS / 6.0
 		# Phased out (status 4): an outline only, as the original draws it, and only while the ship
 		# acting is the player's (owner 2026-12-18: never wholly invisible; the original shows every
 		# phased ship's outline then, its own and the enemy's, and nothing on the enemy's turn).
@@ -4177,6 +4182,7 @@ func _show_scan(index: int) -> void:
 # ---- Combat graphics: the specials (owner 2026-11-22; notes/antares/combat-effects-legacy.md) ----
 
 const TICK_S := 0.055 # Release_Time(1)
+const OWN_CLOAK_DARKNESS := 3.0 # the player's own cloaked ships (the original: 6 for every ship)
 const TELEPORT_S := 2.5 # a teleport's dissolve out and in (together), as long as its sound (SOUND.LBX 55, loud to 2.7 s)
 const SYNC_S := 0.033 # loops paced only by page flips: about two frames at 60 Hz
 const SFX := "cmbtsfx.lbx"
@@ -4774,7 +4780,7 @@ func _ship_effect_look(index: int) -> Color:
 	return look
 
 
-## Draw_Cloak's darkness and noise frame for a ship's cloak effect: [darkness, frame], or [].
+## Draw_Cloak's darkness and noise frame for a ship's cloak effect: [darkness, frame, kind], or [].
 ## Kind 1 on: step / 4 up to 6 (24 steps); 2 off: 6 - step / 4; 4 phase out: step / 3 up to 20
 ## (60 steps); 5 phase in: 12 - step / 3 (36 steps). 55 ms a step.
 func _cloak_darkness(index: int) -> Array:
@@ -4797,7 +4803,7 @@ func _cloak_darkness(index: int) -> Array:
 					d = minf(step / 3, 20)
 				5:
 					d = maxf(12 - step / 3, 0)
-			return [d, step % 16]
+			return [d, step % 16, int(part.get("mode", 1))]
 	return []
 
 
