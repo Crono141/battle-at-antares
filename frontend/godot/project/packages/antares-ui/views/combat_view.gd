@@ -1024,7 +1024,7 @@ func _process(delta: float) -> void:
 		# darkness 6 (the noise itself is made in the shader, never repeating: plasma_time).
 		var dark: Array = _cloak_darkness(index)
 		if dark.is_empty() and (status == 1 or status == 5):
-			dark = [6.0, (_legacy_frame() + index * 2) % 16]
+			dark = [6.0, 0] # (the frame is unused: the shader makes the noise)
 		# Phased out (status 4): an outline only, as the original draws it, and only while the ship
 		# acting is the player's (owner 2026-12-18: never wholly invisible; the original shows every
 		# phased ship's outline then, its own and the enemy's, and nothing on the enemy's turn).
@@ -1048,7 +1048,7 @@ func _process(delta: float) -> void:
 			mat.set_shader_parameter("darkness", 0.0 if dark.is_empty() else float(dark[0]))
 			if not dark.is_empty():
 				mat.set_shader_parameter("plasma_time", float(_legacy_frame() % 100000))
-				mat.set_shader_parameter("plasma_seed", float((index * 7919) % 97) * 0.37)
+				mat.set_shader_parameter("plasma_seed", 1.0 + float((index * 7919) % 97) * 0.37) # never 0: the hash mirrors round the origin
 			mat.set_shader_parameter("brighten", _shield_glow.get(index, 0.0))
 			var clip := _ship_clip(index)
 			mat.set_shader_parameter("clip_on", 0.0 if clip.is_empty() else 1.0)
@@ -4372,9 +4372,9 @@ func _play_special(event: Dictionary) -> float:
 		"teleport": # the ship dissolves at its old place and forms at the new (10 steps each way)
 			var index := int(event.get("ship", -1))
 			var off := _center(_ship(index)) - Vector2(float(_ship(index).get("x", 0)), float(_ship(index).get("y", 0))) * SQUARE
-			# 0.7 s each way, together (owner 2026-11-23: at 10 frames of 33 ms the Loknar's ship just
-			# popped from place to place; the original's 10 steps each redrew the whole combat screen,
-			# well over 50 ms a step on its machines).
+			# TELEPORT_S each way, together: as long as its sound (owner 2026-12-18: over well before it).
+			# Was 10 frames of 33 ms (owner 2026-11-23: the Loknar's ship just popped from place to place),
+			# then 0.7 s.
 			# Item 83 (owner, 2026-12-18: the ship just appeared at its new place): the event comes before
 			# the game moves the ship, so the ship itself still stands at its old place. It dissolves
 			# there as a picture, forms at the new place as another, and the ship itself waits hidden
