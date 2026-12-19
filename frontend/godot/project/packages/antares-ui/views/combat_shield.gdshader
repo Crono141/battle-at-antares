@@ -19,13 +19,17 @@ uniform float use_hull = 0.0;
 uniform vec4 inner_color : source_color = vec4(0.92, 1.0, 0.95, 1.0);
 uniform vec4 mid_color : source_color = vec4(0.35, 0.94, 0.6, 1.0);
 uniform vec4 outer_color : source_color = vec4(0.08, 0.45, 0.24, 1.0);
-// The cloak (CMBTDRW1::Plasma_Darken, owner 2026-11-22): a noise map (60x60 frames stacked, values
-// 0-13) pushes each pixel down its colour ramp by noise x darkness / 4 (darkness under 5) or
-// noise + darkness - 4, at most 15 steps of 16; a pixel pushed past its ramp's end is gone.
-// darkness 0 is off; art_scale: texture pixels per 1x pixel (the noise is in 1x pixels).
-uniform sampler2D plasma_tex : filter_nearest, repeat_disable;
+// The cloak (CMBTDRW1::Plasma_Darken, owner 2026-11-22): a noise value per pixel (0-13) pushes each
+// pixel down its colour ramp by noise x darkness / 4 (darkness under 5) or noise + darkness - 4, at
+// most 15 steps of 16; a pixel pushed past its ramp's end is gone. darkness 0 is off; art_scale:
+// texture pixels per 1x pixel (the noise is in 1x pixels).
+// The noise is made here, never repeating (owner 2026-12-18: a 16-frame loop slid round in a circle
+// and the pattern showed within seconds): gradient noise through time, its field bent by a second,
+// slower noise, a new slice each 55 ms tick as the original stepped its frames. plasma_time: the
+// tick; plasma_seed: per ship, so no two cloaked ships shimmer alike.
 uniform float darkness = 0.0;
-uniform int plasma_frame = 0;
+uniform float plasma_time = 0.0;
+uniform float plasma_seed = 0.0;
 uniform float art_scale = 1.0;
 // Mask_Brighten_Bitmap under a shield hit: the ship lit up (0 off).
 uniform float brighten = 0.0;
@@ -75,13 +79,51 @@ void vertex() {
 	local_pos = VERTEX;
 }
 
+// A lattice gradient from an integer hash (no sin(): its precision on GPUs breaks at large inputs).
+vec3 lattice_grad(ivec3 c) {
+	uvec3 v = uvec3(c) * uvec3(1597334677u, 3812015801u, 2798796415u);
+	uint h = (v.x ^ v.y ^ v.z) * 747796405u;
+	h ^= h >> 16u;
+	h *= 2246822519u;
+	h ^= h >> 13u;
+	vec3 g = vec3(float(h & 1023u), float((h >> 10u) & 1023u), float((h >> 20u) & 1023u)) / 511.5 - 1.0;
+	return normalize(g + vec3(1e-4));
+}
+
+// Gradient noise in three dimensions, about -1..1.
+float gnoise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = x - i;
+	vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	ivec3 c = ivec3(i);
+	float n000 = dot(lattice_grad(c), f);
+	float n100 = dot(lattice_grad(c + ivec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(lattice_grad(c + ivec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(lattice_grad(c + ivec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(lattice_grad(c + ivec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(lattice_grad(c + ivec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(lattice_grad(c + ivec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(lattice_grad(c + ivec3(1, 1, 1)), f - vec3(1, 1, 1));
+	return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y), mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z) * 1.6;
+}
+
+// The cloak's noise at a 1x pixel: 0-13, its spread like the original's plasma frames.
+float plasma(vec2 p) {
+	float t = floor(plasma_time); // one slice a tick
+	vec2 q = p * 0.09 + vec2(plasma_seed * 7.31, plasma_seed * 3.17);
+	// The bend: a slower field whose own drift changes speed and direction as it goes.
+	vec2 w = vec2(gnoise(vec3(q * 0.45, t * 0.031 + plasma_seed)), gnoise(vec3(q * 0.45 + vec2(41.3, 17.9), t * 0.027 + plasma_seed)));
+	vec3 at = vec3(q + w * 1.8, t * 0.19 + plasma_seed * 11.0);
+	float n = (gnoise(at) + 0.5 * gnoise(at * 2.03 + vec3(19.1, 7.7, 3.3))) * 0.873; // spread (sd 0.3) as the old frames
+	return clamp(floor((n * 0.5 + 0.5) * 13.0 + 0.5), 0.0, 13.0);
+}
+
 vec4 darken(vec4 c, vec2 uv, vec2 tex_size) {
 	if (darkness <= 0.0 || c.a <= 0.0) {
 		return c;
 	}
-	ivec2 p = ivec2(floor(uv * tex_size / max(art_scale, 0.001)));
-	ivec2 at = ivec2(int(mod(float(p.x), 60.0)), int(mod(float(p.y), 60.0)) + 60 * (plasma_frame % 16));
-	float n = floor(texelFetch(plasma_tex, at, 0).r * 255.0 + 0.5);
+	vec2 p = floor(uv * tex_size / max(art_scale, 0.001)) + vec2(0.5);
+	float n = plasma(p);
 	float val = darkness < 5.0 ? floor(n * darkness / 4.0) : n + darkness - 4.0;
 	val = min(val, 15.0);
 	float shade = floor(max(c.r, max(c.g, c.b)) * 15.0 + 0.5);

@@ -1021,7 +1021,7 @@ func _process(delta: float) -> void:
 		var ship_now := _ship(index)
 		var status := int(ship_now.get("special_status", 0))
 		# Plasma_Darken: a cloak turning on or off (its effect), else a cloaked ship's lasting
-		# darkness 6 on frame (ship_frame + ship x 2) % 16.
+		# darkness 6 (the noise itself is made in the shader, never repeating: plasma_time).
 		var dark: Array = _cloak_darkness(index)
 		if dark.is_empty() and (status == 1 or status == 5):
 			dark = [6.0, (_legacy_frame() + index * 2) % 16]
@@ -1047,8 +1047,8 @@ func _process(delta: float) -> void:
 			mat.set_shader_parameter("art_scale", float(e.get("art_scale", 1.0))) # the outline's and darkness's pixel
 			mat.set_shader_parameter("darkness", 0.0 if dark.is_empty() else float(dark[0]))
 			if not dark.is_empty():
-				mat.set_shader_parameter("plasma_tex", _plasma_texture())
-				mat.set_shader_parameter("plasma_frame", int(dark[1]))
+				mat.set_shader_parameter("plasma_time", float(_legacy_frame() % 100000))
+				mat.set_shader_parameter("plasma_seed", float((index * 7919) % 97) * 0.37)
 			mat.set_shader_parameter("brighten", _shield_glow.get(index, 0.0))
 			var clip := _ship_clip(index)
 			mat.set_shader_parameter("clip_on", 0.0 if clip.is_empty() else 1.0)
@@ -4177,7 +4177,7 @@ func _show_scan(index: int) -> void:
 # ---- Combat graphics: the specials (owner 2026-11-22; notes/antares/combat-effects-legacy.md) ----
 
 const TICK_S := 0.055 # Release_Time(1)
-const TELEPORT_S := 0.7 # a teleport's dissolve out and in (together)
+const TELEPORT_S := 2.5 # a teleport's dissolve out and in (together), as long as its sound (SOUND.LBX 55, loud to 2.7 s)
 const SYNC_S := 0.033 # loops paced only by page flips: about two frames at 60 Hz
 const SFX := "cmbtsfx.lbx"
 
@@ -4806,31 +4806,7 @@ func _legacy_frame() -> int:
 	return int(Time.get_ticks_msec() / 55)
 
 
-var _plasma_tex: ImageTexture = null
 var _shield_glow := {} # ship index -> brightening under a shield hit (fades between frames)
-
-
-## The cloak's noise map: 16 frames of 60x60, values 0-13, a slowly changing plasma (the original's
-## COMBAT.LBX 0x31 is of this kind; generated, not copied).
-func _plasma_texture() -> ImageTexture:
-	if _plasma_tex != null:
-		return _plasma_tex
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.09
-	noise.fractal_octaves = 2
-	noise.seed = 141
-	var img := Image.create(60, 60 * 16, false, Image.FORMAT_L8)
-	for f in 16:
-		# A loop in the third dimension: frame 15 runs back into frame 0.
-		var a := TAU * float(f) / 16.0
-		for y in 60:
-			for x in 60:
-				var n := noise.get_noise_3d(float(x) + 9.0 * cos(a), float(y) + 9.0 * sin(a), 0.0)
-				var v := clampi(int(round((n * 0.5 + 0.5) * 13.0)), 0, 13)
-				img.set_pixel(x, y + 60 * f, Color8(v, v, v))
-	_plasma_tex = ImageTexture.create_from_image(img)
-	return _plasma_tex
 
 
 ## Do_Spherical_SFX's shake: a ship in the blast's reach drawn -2..+2 px off, a new offset each
