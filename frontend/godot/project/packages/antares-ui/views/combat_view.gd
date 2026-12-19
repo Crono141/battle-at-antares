@@ -1028,7 +1028,8 @@ func _process(delta: float) -> void:
 		# The player's own cloaked ships lighter than the original's darkness 6 (owner 2026-12-19: "a
 		# bit too cloaked"; the enemy's stay as they are): the cloak turning on or off and the lasting
 		# look scaled to OWN_CLOAK_DARKNESS, the phasing cloak's own effect left alone.
-		if not dark.is_empty() and int(dark[2]) <= 2 and _mine(ship_now):
+		# Not in hotseat: there the player is whoever's ship acts, so the lighter look would swap sides.
+		if not dark.is_empty() and int(dark[2]) <= 2 and _mine(ship_now) and not bool(state.get("hotseat", false)):
 			dark[0] = float(dark[0]) * OWN_CLOAK_DARKNESS / 6.0
 		# Phased out (status 4): an outline only, as the original draws it, and only while the ship
 		# acting is the player's (owner 2026-12-18: never wholly invisible; the original shows every

@@ -14430,6 +14430,11 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 				ship.erase(k)
 		for k in keep.keys():
 			ship[k] = keep[k]
+		if look == "cloaked":
+			var dark_enemy := float((view._ships[enemy].sprite.material as ShaderMaterial).get_shader_parameter("darkness"))
+			print("smoke: gallery: enemy cloaked ship darkness %.1f" % dark_enemy)
+			if absf(dark_enemy - 6.0) > 0.01:
+				print("smoke: FAILED: the enemy's cloaked ship isn't at the original's darkness 6")
 		if look == "cloaked-own":
 			var dark_own := float((view._ships[mine].sprite.material as ShaderMaterial).get_shader_parameter("darkness"))
 			print("smoke: gallery: own cloaked ship darkness %.1f (enemy's 6)" % dark_own)
