@@ -12993,7 +12993,7 @@ func _smoke_combat(shots: String) -> bool:
 				if enemy < 0 or view._center(s6).distance_to(view._center(ship)) < view._center(view._ship(enemy)).distance_to(view._center(ship)):
 					enemy = int(s6.i)
 		if enemy >= 0:
-			var on_enemy: Vector2 = view._to_screen(view._ships[enemy].shown)
+			var on_enemy: Vector2 = view._to_screen(view._ships[enemy].shown) * get_window().content_scale_factor # window pixels
 			Input.warp_mouse(on_enemy)
 			var hover := InputEventMouseMotion.new()
 			hover.position = on_enemy
@@ -13018,7 +13018,7 @@ func _smoke_combat(shots: String) -> bool:
 				await host.shot(shots + "/combat-scan.png")
 			# A right click on the scan's first weapon: its help (served while the battle waits).
 			if view._scan_body.get_child_count() > 0:
-				var row_at: Vector2 = (view._scan_body.get_child(0) as Control).get_global_rect().get_center()
+				var row_at: Vector2 = (view._scan_body.get_child(0) as Control).get_global_rect().get_center() * get_window().content_scale_factor
 				for pressed in [true, false]:
 					var rc := InputEventMouseButton.new()
 					rc.button_index = MOUSE_BUTTON_RIGHT
@@ -13031,7 +13031,7 @@ func _smoke_combat(shots: String) -> bool:
 				if shots != "":
 					await host.shot(shots + "/combat-scan-help.png")
 				# A click elsewhere closes the help popup, as a player's would.
-				var away := Vector2(view.size.x * 0.5, view.size.y * 0.55)
+				var away := Vector2(view.size.x * 0.5, view.size.y * 0.55) * get_window().content_scale_factor
 				for pressed in [true, false]:
 					var lc := InputEventMouseButton.new()
 					lc.button_index = MOUSE_BUTTON_LEFT
@@ -13043,7 +13043,7 @@ func _smoke_combat(shots: String) -> bool:
 				await get_tree().create_timer(0.2).timeout
 			view._hide_scan()
 			# The initiative bar scrolls (owner 2026-11-22): a wheel notch over it, as a player does it.
-			var bar_at: Vector2 = view._tl_scroll.get_global_rect().get_center()
+			var bar_at: Vector2 = view._tl_scroll.get_global_rect().get_center() * get_window().content_scale_factor
 			var scroll_before: int = view._tl_scroll.scroll_horizontal
 			for pressed in [true, false]:
 				var wheel := InputEventMouseButton.new()
@@ -13059,7 +13059,7 @@ func _smoke_combat(shots: String) -> bool:
 			await get_tree().process_frame
 			# Its right arrow, clicked as a player clicks it.
 			var arrow_button: Control = view._tl_scroll.get_parent().get_child(view._tl_scroll.get_index() + 1)
-			var arrow_at: Vector2 = arrow_button.get_global_rect().get_center()
+			var arrow_at: Vector2 = arrow_button.get_global_rect().get_center() * get_window().content_scale_factor
 			for pressed in [true, false]:
 				var click := InputEventMouseButton.new()
 				click.button_index = MOUSE_BUTTON_LEFT
@@ -13112,7 +13112,11 @@ func _smoke_combat(shots: String) -> bool:
 				await _smoke_effects_gallery(view, int(ship.i), enemy, shots)
 		# As a player does it: the pointer onto the square, then a left click (real input events).
 		var square := Vector2i(best / 1000, best % 1000)
-		var at: Vector2 = view._to_screen(view._square_center(square, ship))
+		# The view's point in the interface's units; input events come in window pixels, so at an
+		# interface scale other than 1 (the automatic scale on a window narrower than the panes need,
+		# 2026-12-18) the click must be scaled, or it lands a square off ("the move did not land").
+		var at: Vector2 = view._to_screen(view._square_center(square, ship)) * get_window().content_scale_factor
+		print("smoke: interface scale %.3f" % get_window().content_scale_factor)
 		Input.warp_mouse(at)
 		var motion := InputEventMouseMotion.new()
 		motion.position = at
@@ -14312,7 +14316,8 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 		[{"kind": "blast", "ship": enemy, "type": 4}, 0.5],
 		[{"kind": "lightning", "ship": enemy}, 0.3],
 		[{"kind": "retreat", "ship": enemy}, 0.6],
-		[{"kind": "teleport", "ship": enemy, "x0": int(view._ship(enemy).get("x", 0)) - 3, "y0": int(view._ship(enemy).get("y", 0))}, 0.35],
+		[{"kind": "teleport", "ship": enemy, "x0": int(view._ship(enemy).get("x", 0)), "y0": int(view._ship(enemy).get("y", 0)),
+			"x1": int(view._ship(enemy).get("x", 0)) - 3, "y1": int(view._ship(enemy).get("y", 0))}, 0.35],
 		[{"kind": "cloak", "ship": enemy, "kind_": 1}, 0.9],
 		[{"kind": "cloak", "ship": enemy, "kind_": 4}, 2.0],
 		[{"kind": "blast", "ship": enemy, "type": 3}, 0.12],
@@ -14352,6 +14357,22 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 			await get_tree().process_frame
 		await host.shot(shots + "/gallery-%02d-%s%s.png" % [n, String(event.kind), ("-%d" % int(event.get("type", 0))) if event.has("type") else ""])
 		n += 1
+		if String(event.kind) == "teleport" and not effect.is_empty():
+			# Item 83 (owner, 2026-12-18: the ship just appeared at its new place): halfway, a picture
+			# at each place and the ship itself hidden; once formed, the ship at its new place.
+			var ghosts := (effect.parts as Array).filter(func(p: Dictionary) -> bool: return String(p.type) == "ghost").size()
+			var hidden: bool = view._ship_effect_look(enemy).a == 0.0
+			effect.t = float(effect.life) + 0.01
+			var e: Dictionary = view._ships[enemy]
+			view._hold_teleport(enemy, e)
+			var dest: Vector2 = view._teleports.get(enemy, {}).get("dest", Vector2.INF)
+			var placed: bool = (e.shown as Vector2).is_equal_approx(dest)
+			print("smoke: gallery: teleport pictures %d, ship hidden while forming %s, put at its new place after %s" % [ghosts, hidden, placed])
+			if ghosts != 2 or not hidden or not placed:
+				print("smoke: FAILED: the teleport didn't dissolve and form at both places (item 83)")
+				return
+			view._teleports.erase(enemy)
+			e.shown = e.goal
 	# The officer's cry (sound 0x21, owner 2026-11-23): with an explosion, and with the drive blast
 	# that follows a drive-core death.
 	for pair: Array in [[{"kind": "destroyed", "ship": enemy, "death": 1, "size": 2, "officer_sound": true}, {}],
@@ -14377,12 +14398,16 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 	view._effects.clear()
 	view._gone.clear()
 	# The lasting looks, set on the enemy in the shown state.
-	for look in ["stasis", "webbed", "black_hole", "absorbing", "tractor"]:
+	for look in ["stasis", "webbed", "black_hole", "absorbing", "tractor", "phased", "cloaked"]:
 		var st: Dictionary = view.state
 		var ship: Dictionary = view._ship(enemy)
 		var keep := ship.duplicate()
 		if look == "tractor":
 			view._ship(mine)["tractor"] = enemy
+		elif look == "phased":
+			ship["special_status"] = 4 # the Phasing Cloak: an outline on the player's turn (owner 2026-12-18)
+		elif look == "cloaked":
+			ship["special_status"] = 1 # the Cloaking Device: darkened, shimmering
 		else:
 			ship[look] = true
 		for part in [["stasis", "cmbtsfx.lbx!shield"], ["webbed", "cmbtsfx.lbx!glass=web"], ["black_hole", "cmbtsfx.lbx!glass=bhg"]]:
@@ -14391,6 +14416,12 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 			await get_tree().create_timer(0.1).timeout
 		await host.shot(shots + "/gallery-%02d-lasting-%s.png" % [n, look])
 		n += 1
+		if look == "phased":
+			var e: Dictionary = view._ships[enemy]
+			var outlined := float((e.sprite.material as ShaderMaterial).get_shader_parameter("outline_only")) > 0.5
+			print("smoke: gallery: phased enemy on the player's turn: outline %s, shown %s (my turn %s)" % [outlined, e.sprite.self_modulate.a > 0.0, view._phased_shown()])
+			if view._phased_shown() and (not outlined or e.sprite.self_modulate.a <= 0.0):
+				print("smoke: FAILED: a phased-out ship wasn't drawn as an outline on the player's turn")
 		for k in ship.keys():
 			if not keep.has(k):
 				ship.erase(k)
