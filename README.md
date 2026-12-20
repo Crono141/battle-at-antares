@@ -9,7 +9,7 @@ Orion II engine, in the way [Augustus](https://github.com/Keriew/augustus) is to
 
 ![The galaxy map](docs/screenshots/galaxy.jpg)
 
-**Version 1.0** for Windows, Linux and (experimental) Apple Silicon macOS is on the
+**Version 1.1** for Windows, Linux and (experimental) Apple Silicon macOS is on the
 [releases page](https://github.com/Crono141/battle-at-antares/releases): an installer for each
 system, and a setup that finds your Master of Orion II by itself. You need your own copy of
 Master of Orion II 1.31 (GOG or Steam); if you don't have it installed, the setup can get it for
@@ -185,7 +185,7 @@ Multiplayer**).
 classic interface (Battle at Antares' `antares`), as long as everyone uses the same rules. New
 installs start on **Basic** rules, the same as Redone. Players on the classic interface or Redone
 see chat only on their next-turn wait screen, and their waiting-room row shows only playing or turn
-ended; the [1.0.0 release notes](https://github.com/Crono141/battle-at-antares/releases/tag/v1.0.0)
+ended; the [1.1.0 release notes](https://github.com/Crono141/battle-at-antares/releases/tag/v1.1.0)
 list the known issues.
 
 ## Themes
@@ -225,7 +225,7 @@ Download the file for your system from the
 |---|---|---|
 | Windows 10 or 11 | `...-windows-x86_64-setup.exe` | Run it. It installs for your user only (no administrator needed), with a Start menu entry and, if you tick it, a desktop icon. Uninstall from Settings > Apps. |
 | Linux, any desktop | `...-x86_64.AppImage` | Make it executable (`chmod +x`, or the file's Properties) and run it. The setup's last page offers to add it to your applications menu. |
-| Linux, Flatpak | `...-x86_64.flatpak` | `flatpak install --user battle-at-antares-1.0.0-x86_64.flatpak`, then start it from your menu or with `flatpak run io.github.crono141.battle-at-antares`. Needs Flathub's GNOME runtime, which Flatpak fetches. |
+| Linux, Flatpak | `...-x86_64.flatpak` | `flatpak install --user battle-at-antares-1.1.0-x86_64.flatpak`, then start it from your menu or with `flatpak run io.github.crono141.battle-at-antares`. Needs Flathub's GNOME runtime, which Flatpak fetches. |
 | macOS 11 or later, Apple Silicon | `...-macos-arm64.dmg` | Open it and drag **Battle at Antares** into Applications. See [the first start on a Mac](#the-first-start-on-a-mac). |
 
 Rather not install anything? The `.zip` (Windows) and `.tar.gz` (Linux) archives are the same game
@@ -375,9 +375,9 @@ cutscenes are redrawn or upscaled for today's screens. They are art only and nev
 
 ## What's next
 
-1.0 completes the new interface with multiplayer. Reports from network games are very welcome,
-especially games mixing the new and classic interfaces or Redone players. The known issues are
-listed in the [1.0.0 release notes](https://github.com/Crono141/battle-at-antares/releases/tag/v1.0.0).
+1.0 completed the new interface with multiplayer, and 1.1 adds the rendered galaxy. Reports from
+network games are very welcome, especially games mixing the new and classic interfaces or Redone
+players. The known issues are listed in the [1.1.0 release notes](https://github.com/Crono141/battle-at-antares/releases/tag/v1.1.0).
 
 ## Credits
 
