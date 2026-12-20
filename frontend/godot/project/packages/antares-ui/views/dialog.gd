@@ -285,6 +285,7 @@ func _leader_card(leader: Dictionary) -> Control:
 	if art:
 		portrait.bind(art)
 		portrait.show_sprite("OFFICER.LBX", int(leader.get("portrait", -1)))
+	preload("leader_star.gd").decorate_portrait(portrait, leader, 22.0)
 	row.add_child(portrait)
 	var names := VBoxContainer.new()
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -293,6 +294,9 @@ func _leader_card(leader: Dictionary) -> Control:
 	var title := Label.new()
 	title.theme_type_variation = &"Dim"
 	title.text = "%s · level %d" % [String(leader.get("title", "")), int(leader.get("level", 0)) + 1] if String(leader.get("title", "")) != "" else "Level %d" % (int(leader.get("level", 0)) + 1)
+	var arriving := int(leader.get("arriving", 0))
+	if arriving > 0:
+		title.text += " · arrives in %d turn%s" % [arriving, "" if arriving == 1 else "s"]
 	names.add_child(title)
 	for skill: Dictionary in leader.get("skills", []):
 		var line := HBoxContainer.new()

@@ -61,6 +61,12 @@ func build(dir: String) -> Dictionary:
 		t.set_stylebox("panel", type, StyleBoxEmpty.new())
 	t.set_type_variation("Portrait", "PanelContainer")
 	t.set_stylebox("panel", "Portrait", _glass(4, 1.0, STEEL, 2, 2))
+	# The leader star (leader_star.gd) in gold, and a portrait greyed to steel while its leader
+	# is on the way.
+	t.set_color("fill_color", "LeaderStar", Color8(255, 214, 77))
+	t.set_color("outline_color", "LeaderStar", Color8(64, 41, 0))
+	t.set_color("font_color", "LeaderStar", Color8(46, 28, 0))
+	t.set_color("arriving_color", "LeaderStar", Color8(200, 206, 220))
 
 	# Sliders (the volumes): a visible track, the filled part amber.
 	var track := StyleBoxFlat.new()

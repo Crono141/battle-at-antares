@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "antares/commands_internal.h"
 #include "antares/native.h"
 #include "doctest/doctest.h"
 
@@ -336,6 +337,80 @@ DOCTEST_TEST_CASE("the system query v4: governor and its skills, planet words, m
     // From Unification up the masks don't show.
     g_players_[0].traits[TRAIT_CURRENT_GOVERNMENT] = GOVERNMENT_UNIFICATION;
     DOCTEST_CHECK(Contains_(Run_(SCREEN_MAIN, "{\"verb\":\"query\",\"what\":\"system\",\"star\":0}"), "\"morale_icons\":0"));
+    MOX::leaders = saved_leaders;
+    Tear_Down_Galaxy_();
+}
+
+DOCTEST_TEST_CASE("leaders aboard go out for the player's own fleets only (fleets v3, system v6)") {
+    Set_Up_Galaxy_();
+    std::vector<s_leader_data> leaders(MAX_LEADERS);
+    snprintf(leaders[4].name, sizeof(leaders[4].name), "Hawk");
+    leaders[4].type = LEADER_TYPE_SHIP;
+    leaders[4].player_index = 0;
+    snprintf(leaders[5].name, sizeof(leaders[5].name), "Raven");
+    leaders[5].type = LEADER_TYPE_SHIP;
+    leaders[5].player_index = 1;
+    leaders[5].eta = 2; // on the way: would show as "leader_coming"
+    s_leader_data* saved_leaders = MOX::leaders;
+    MOX::leaders = leaders.data();
+    // Star 0: the player's ship 0 with Hawk aboard, the other player's ship 1 with Raven.
+    s_ship_data ships[2] = {};
+    for (int16_t s = 0; s < 2; ++s) {
+        ships[s].owner = (int8_t)s;
+        ships[s].d.previous_owner = (uint8_t)s;
+        ships[s].location = 0;
+        ships[s].x = g_stars_[0].x;
+        ships[s].y = g_stars_[0].y;
+        ships[s].officer_index = (int16_t)(4 + s);
+        MOX::ship_node[s] = s_ship_node{s, -1, 0};
+        MOX::ship_icon[s] = s_ship_icon{};
+        MOX::ship_icon[s].node_idx = s;
+    }
+    s_ship_data* saved_ships = MOX::ship;
+    MOX::ship = ships;
+    MOX::NUM_SHIPS = 2;
+    MOX::ship_icon_count = 2;
+
+    const std::string fleets = Run_(SCREEN_MAIN, "{\"verb\":\"query\",\"what\":\"fleets\"}");
+    const size_t other = fleets.find("{\"icon\":1,");
+    DOCTEST_REQUIRE(other != std::string::npos);
+    DOCTEST_CHECK(Contains_(fleets.substr(0, other), "\"leader\":true,\"leader_coming\":false"));
+    DOCTEST_CHECK(Contains_(fleets.substr(other), "\"leader\":false,\"leader_coming\":false"));
+
+    const std::string system = Run_(SCREEN_MAIN, "{\"verb\":\"query\",\"what\":\"system\",\"star\":0}");
+    const size_t other_here = system.find("{\"icon\":1,");
+    DOCTEST_REQUIRE(other_here != std::string::npos);
+    DOCTEST_CHECK(Contains_(system.substr(0, other_here), "\"leaders\":[{\"name\":\"Hawk\",\"level\":0,\"eta\":0}]"));
+    const std::string other_fleet = system.substr(other_here, system.find(']', system.find("\"hulls\"", other_here)) - other_here);
+    DOCTEST_CHECK_FALSE(Contains_(other_fleet, "\"leaders\""));
+    DOCTEST_CHECK_FALSE(Contains_(system, "Raven"));
+
+    MOX::ship_icon_count = 0;
+    MOX::NUM_SHIPS = 0;
+    MOX::ship = saved_ships;
+    MOX::leaders = saved_leaders;
+    Tear_Down_Galaxy_();
+}
+
+DOCTEST_TEST_CASE("only the player's own leaders count as the player's officers (the battle's officer_level)") {
+    Set_Up_Galaxy_();
+    std::vector<s_leader_data> leaders(MAX_LEADERS);
+    for (auto& leader : leaders) {
+        leader.player_index = -1; // in the pool
+    }
+    leaders[4].player_index = 0;
+    leaders[5].player_index = 1;
+    s_leader_data* saved_leaders = MOX::leaders;
+    MOX::leaders = leaders.data();
+    using antares::commands::internal::Player_Officer;
+    DOCTEST_CHECK(Player_Officer(0, 4));
+    DOCTEST_CHECK_FALSE(Player_Officer(1, 5));   // another empire's ship and its own leader
+    DOCTEST_CHECK_FALSE(Player_Officer(0, 5));   // a leader the player doesn't hold
+    DOCTEST_CHECK_FALSE(Player_Officer(1, 4));   // the player's leader, another empire's ship
+    DOCTEST_CHECK_FALSE(Player_Officer(0, -1));  // no officer
+    DOCTEST_CHECK_FALSE(Player_Officer(0, 0x42)); // the Antaran fortress's marker
+    DOCTEST_CHECK_FALSE(Player_Officer(MAX_PLAYERS + 2, 0x42));
+    DOCTEST_CHECK_FALSE(Player_Officer(0, MAX_LEADERS));
     MOX::leaders = saved_leaders;
     Tear_Down_Galaxy_();
 }

@@ -366,6 +366,8 @@ namespace OFFICER {
         return name;
     }
     void __cdecl Set_Officer_To_Player(int16_t, int16_t, uint8_t) {}
+    int16_t __cdecl Get_Officer_Level(int16_t) { return 0; }
+    int16_t __cdecl Owned_Officer_Level(int16_t) { return 0; }
 } // namespace OFFICER
 namespace REPORT {
     int8_t __cdecl Colonization_At_Star(int16_t, int16_t, int8_t, bool) { return 0; }

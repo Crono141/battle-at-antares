@@ -65,6 +65,9 @@ const PAN_NOTCH_DELTA := 25.0
 @onready var camera: Camera2D = $Camera
 
 var art: Node # art.gd, set by main.gd
+## The control whose theme colours the map's marks (the leader star): the map is no control and
+## takes no theme of its own. Set by frontend.gd.
+var theme_from: Control = null
 var data := {} # the `galaxy` query
 var stars: Array = []
 var fleets: Array = [] # the `fleets` query's list
