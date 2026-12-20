@@ -16,21 +16,24 @@ If you enjoy Battle at Antares, you can support it on [Ko-fi](https://ko-fi.com/
   same way in the planet lists, the system pane, battles, the Leaders panel and the bombard window.
   **Options > GALAXY LOOK** switches back to the original art.
 - **Bombing** shows fireballs.
+- **Hovering a planet's row** in the system pane marks it on the map.
 - **Selecting a battle:** click the planet or a fleet on the map to pick it; hovering one lights
   its row.
 
 ## Battles
 
-- **Cloaked ships** show as a dim, shimmering hull, as in the original, rather than vanishing. Your
-  own are a little brighter than the enemy's. **Phased-out ships** show as an outline on their
-  own side's turn and leave no trace for the other side: no camera move, map dot, initiative chip or
-  hover.
+- **Cloaked ships:** the shimmer over a cloaked hull no longer repeats, and your own cloaked ships
+  are a little brighter than the enemy's.
+- **Phased-out ships** show as an outline during your turn, as in the original, and not at all
+  during the enemy's. An enemy that phases out on its own turn leaves no trace: no camera move, map
+  dot, initiative chip or hover.
 - **Teleporting ships** fade out where they were and form where they arrive, in time with the
   sound.
 - **Order buttons:** Retreat, Board, Scan and Self-Destruct as buttons in every battle layout, as
-  well as on the ring.
+  well as on the ring. The battle's Options menu no longer hides under other panels, and with
+  camera follow off the camera stays put.
 - **Leader stars:** a ship with an officer shows a star with the officer's level on ships, fleets,
-  battles and portraits.
+  battles and portraits; a leader on the way shows an IN TRANSIT portrait.
 
 ## Panels
 
@@ -40,8 +43,9 @@ If you enjoy Battle at Antares, you can support it on [Ko-fi](https://ko-fi.com/
   officer's fleet is marked on the map; the system and fleet cycler stays in one place.
 - **To-do list:** opens under TO DO on the first load and stays open across END TURN.
 - **Colony view:** defences sit in balanced rows, so in a smaller window the Build column stays on
-  screen. The smallest window allowed is a little wider (1118 pixels).
-- **Joints in the interface frame** are drawn as welded pipes in every direction.
+  screen. The smallest window allowed is a little wider (1118 pixels), and the automatic interface
+  size is a step smaller on 1280x720, 1366x768 and 1440x900 screens.
+- **The Metal frame's joints** are drawn as welded pipes in every direction.
 
 ## Fixed
 
@@ -52,8 +56,8 @@ If you enjoy Battle at Antares, you can support it on [Ko-fi](https://ko-fi.com/
   sentences.
 - **Spy reports:** losses read as your own, and an assassinated spy is reported as serious.
 - **Setup:** importing the game files again from another copy (another language, say) replaces
-  every file that differs and removes the earlier copy's own, and translated copies start in their
-  own language.
+  every file that differs and removes the earlier copy's own; a stopped extraction starts over; and
+  translated copies start in their own language (see Updating).
 
 ## Known issues
 
@@ -75,6 +79,11 @@ If you enjoy Battle at Antares, you can support it on [Ko-fi](https://ko-fi.com/
 Windows installer, the Windows and Linux archives and the AppImage install it and start again. The
 Flatpak and the Mac version open this page instead. Saves, settings and HD packs stay as they are;
 1.0 saves load in 1.1.
+
+**Non-English copies of Master of Orion II** (French, German, Italian, Spanish) now start in
+their own language. If you set up Battle at Antares from one before this update, open **Game
+files** in the launcher and choose your Master of Orion II folder or GOG installer again. This
+copies the missing language file.
 
 **Network games** need everyone on the same version: 1.1 players can't join 1.0 games, and the
 other way round.
