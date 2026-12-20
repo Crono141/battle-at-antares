@@ -741,6 +741,13 @@ func _phased_shown() -> bool:
 	return not acting.is_empty() and _mine(acting)
 
 
+## A phased-out ship not drawn at all (the enemy's turn, item 98): nothing may mark its place, no
+## hover, crescent or acting ring (the original draws nothing for it then). While its phase-out's
+## darkening plays it is still drawn.
+func _unseen(index: int) -> bool:
+	return int(_ship(index).get("special_status", 0)) == 4 and not _phased_shown() and _cloak_darkness(index).is_empty()
+
+
 func _mine(ship: Dictionary) -> bool:
 	return int(ship.get("owner", -1)) == int(state.get("player", -2))
 
@@ -1037,7 +1044,7 @@ func _process(delta: float) -> void:
 		# The phase-out's own darkening plays first (Draw_Cloak runs before the status is set, but
 		# the state can bring status 4 while it plays): the outline only once it has finished.
 		var outlined := status == 4 and _phased_shown() and _cloak_darkness(index).is_empty()
-		if status == 4 and not outlined and _cloak_darkness(index).is_empty():
+		if _unseen(index):
 			look.a = 0.0
 		e.sprite.self_modulate = look
 		var globe: Node2D = e.get("globe")
@@ -1316,14 +1323,14 @@ func _draw_marks() -> void:
 			_marks.draw_rect(Rect2(at - half + Vector2(1, 1), half * 2.0 - Vector2(2, 2)), Color(AMBER, 0.55 if lit else 0.28), false, width)
 	# The acting ship's ring, in the aim channel's colour while it aims at the hovered enemy.
 	var aim := _aim_color(acting_ship)
-	if _alive(acting_ship) and _ships.has(acting):
+	if _alive(acting_ship) and _ships.has(acting) and not _unseen(acting):
 		var e: Dictionary = _ships[acting]
 		var ring := Color(aim, 0.85) if aim.a > 0.0 else Color(AMBER, 0.85 if _turn_shown() else 0.45)
 		_dashed_circle(e.shown, _ring_radius(acting), ring, 2.0 * width)
 	# Hull crescents: the hovered ship, or every ship with "Always show health" (or Alt held).
 	for index in _ships.keys():
 		var ship := _ship(index)
-		if not _alive(ship):
+		if not _alive(ship) or _unseen(index):
 			continue
 		if _always_health or _alt_held or index == _hover_ship:
 			_draw_crescent(_ships[index].shown, _radius(index) + 9.0 * maxf(1.0, 1.2 / _zoom), _view_ship(ship), width)
@@ -2013,7 +2020,7 @@ func _update_hover() -> void:
 	for index in _ships.keys():
 		var e: Dictionary = _ships[index]
 		var d: float = world.distance_to(e.shown)
-		if d < _radius(index) * 0.85 and d < best_d:
+		if d < _radius(index) * 0.85 and d < best_d and not _unseen(index):
 			best = index
 			best_d = d
 	var stack := -1
