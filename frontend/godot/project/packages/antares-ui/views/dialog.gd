@@ -5,6 +5,9 @@ extends PanelContainer
 ## game's own windows (its "popup" field names it): a leader's card when it has one, its text and
 ## its own buttons, answered with the button's index. The game thread waits until answered.
 
+const Globe := preload("../galaxy/globe.gd")
+const Themes := preload("../themes.gd")
+
 signal answered(id: int, value: int, text: String)
 
 var request_id := 0
@@ -282,6 +285,7 @@ func _leader_card(leader: Dictionary) -> Control:
 	if art:
 		portrait.bind(art)
 		portrait.show_sprite("OFFICER.LBX", int(leader.get("portrait", -1)))
+	preload("leader_star.gd").decorate_portrait(portrait, leader, 22.0)
 	row.add_child(portrait)
 	var names := VBoxContainer.new()
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -290,6 +294,9 @@ func _leader_card(leader: Dictionary) -> Control:
 	var title := Label.new()
 	title.theme_type_variation = &"Dim"
 	title.text = "%s · level %d" % [String(leader.get("title", "")), int(leader.get("level", 0)) + 1] if String(leader.get("title", "")) != "" else "Level %d" % (int(leader.get("level", 0)) + 1)
+	var arriving := int(leader.get("arriving", 0))
+	if arriving > 0:
+		title.text += " · arrives in %d turn%s" % [arriving, "" if arriving == 1 else "s"]
 	names.add_child(title)
 	for skill: Dictionary in leader.get("skills", []):
 		var line := HBoxContainer.new()
@@ -416,6 +423,7 @@ var _bombing_summary: Label
 var _bombing_buttons: VBoxContainer
 var _bombing_planet: TextureRect
 var _bombing_picture := {}
+var _bombing_rendered := true
 var _blast_layer: Control
 const PLANET_BOX := 220.0
 const HUGE_PLANET_PX := 150.0 # CMBTPLNT's huge planets
@@ -438,6 +446,7 @@ func _bombing_body(request: Dictionary) -> Control:
 	left.custom_minimum_size.x = 320
 	body.add_child(left)
 	_bombing_picture = request.get("picture", {})
+	_bombing_rendered = Globe.rendered_look() # the planet a globe (sprite_rect), the blasts shaders
 	_bombing_planet = preload("sprite_rect.gd").new()
 	_bombing_planet.custom_minimum_size = Vector2(PLANET_BOX, PLANET_BOX)
 	_bombing_planet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -617,8 +626,35 @@ func _fit_bombing_planet() -> void:
 		_bombing_planet.custom_minimum_size = side
 
 
+const BLAST_SHADER := preload("../galaxy/blast.gdshader")
+const BLAST_LIFE := 1.2 # seconds, the rendered blast
+const BLAST_SIZE := 22.0 # the rendered blast's half width in original pixels (the sprite is 30 across)
+
+
+## The rendered look's blasts: a fireball shader per bomb (owner, 2026-12-17), placed where the
+## picture's explosion would be centred, its clock set every frame.
+func _place_shader_blasts() -> void:
+	var k := PLANET_BOX / HUGE_PLANET_PX
+	var centre := _blast_layer.size * 0.5
+	var now := Time.get_ticks_msec() / 1000.0
+	for b: Dictionary in _blasts:
+		var node: Node2D = b.get("node")
+		if node == null:
+			node = Node2D.new()
+			var m := ShaderMaterial.new()
+			m.shader = BLAST_SHADER
+			m.set_shader_parameter("seed", randf())
+			node.material = m
+			node.draw.connect(func(): node.draw_rect(Rect2(-1, -1, 2, 2), Color.WHITE))
+			_blast_layer.add_child(node)
+			b["node"] = node
+		node.position = centre + Vector2(float(b.dx), float(b.dy)) * k
+		node.scale = Vector2.ONE * BLAST_SIZE * k
+		(node.material as ShaderMaterial).set_shader_parameter("t", clampf((now - float(b.born)) / BLAST_LIFE, 0.0, 1.0))
+
+
 func _draw_blasts() -> void:
-	if art == null or _bombing_planet == null:
+	if art == null or _bombing_planet == null or _bombing_rendered:
 		return
 	var planet: Dictionary = art.sprite(String(_bombing_picture.get("lbx", "")), int(_bombing_picture.get("entry", -1)))
 	if planet.is_empty():
@@ -644,6 +680,14 @@ func _process(_delta: float) -> void:
 	if _blasts.is_empty() or not is_instance_valid(_blast_layer):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
+	if _bombing_rendered:
+		_blasts = _blasts.filter(func(b: Dictionary) -> bool:
+			var alive := now - float(b.born) < BLAST_LIFE
+			if not alive and b.get("node") != null:
+				(b.node as Node).queue_free()
+			return alive)
+		_place_shader_blasts()
+		return
 	_blasts = _blasts.filter(func(b: Dictionary) -> bool:
 		var s: Dictionary = art.sprite(String(b.lbx), int(b.entry)) if art else {}
 		return s.is_empty() or (now - float(b.born)) * BLAST_FPS < (s.frames as Array).size())
@@ -679,19 +723,60 @@ signal fleet_row_hovered(owner: int)
 var _fleet_rows := {}
 
 
-## A fleet of the zoomed system hovered on the map: its side's row lit (-1: none).
+## A fleet of the zoomed system hovered on the map: its side's row lit (-1: none); a side whose
+## target is its colony (select combat lists the colony, not its ships) lights the colony's row.
 func hover_fleet_owner(owner: int) -> void:
 	var lit := get_theme_color("font_pressed_color", "ListItem")
 	for id: int in _fleet_rows:
 		var row: Button = _fleet_rows[id]
 		if not is_instance_valid(row):
 			continue
+		_brighten(row, id == owner)
 		if id == owner:
 			row.add_theme_color_override("font_color", lit)
 		elif row.has_meta("color"):
 			row.add_theme_color_override("font_color", row.get_meta("color"))
 		else:
 			row.remove_theme_color_override("font_color")
+	if not picks_fleets():
+		return
+	for id: int in _planet_rows:
+		var row: Button = _planet_rows[id]
+		if is_instance_valid(row) and _colony_owner(id) >= 0:
+			var on := owner >= 0 and not _fleet_rows.has(owner) and _colony_owner(id) == owner
+			if on:
+				row.add_theme_color_override("font_color", lit)
+			else:
+				row.remove_theme_color_override("font_color")
+			_brighten(row, on)
+
+
+## A popup whose targets are sides (select combat): a fleet on the map stands for its side. Not the
+## planet pickers (colonise, outposts), whose own fleet is in the system too.
+func picks_fleets() -> bool:
+	return popup_name == "attack_target" or options.any(func(o: Dictionary) -> bool: return o.has("fleet_owner"))
+
+
+func _colony_owner(planet_id: int) -> int:
+	return int((_planets.get(planet_id, {}) as Dictionary).get("colony", {}).get("owner", -1))
+
+
+## The target a map click on a side's fleet picks (owner, 2026-12-17: select combat's fleets and
+## planets clickable on the map), as this popup's answer, or -1: the side's own row, else its
+## colony's.
+func answer_for_fleet_owner(owner: int) -> int:
+	if owner < 0 or not picks_fleets():
+		return -1
+	for i in options.size():
+		var item: Dictionary = options[i]
+		if int(item.get("fleet_owner", -1)) == owner and bool(item.get("enabled", true)):
+			return OPTION_ANSWER + i
+	for i in options.size():
+		var item: Dictionary = options[i]
+		var planet_id := int(item.get("planet", -1))
+		if planet_id >= 0 and _colony_owner(planet_id) == owner and bool(item.get("enabled", true)):
+			return OPTION_ANSWER + i
+	return -1
 
 
 func _light_row(planet_id: int) -> void:
@@ -704,6 +789,14 @@ func _light_row(planet_id: int) -> void:
 			row.add_theme_color_override("font_color", lit)
 		else:
 			row.remove_theme_color_override("font_color")
+		_brighten(row, id == planet_id)
+
+
+## A row lit from the map, brighter than the theme's colour change alone (owner, 2026-12-17: the
+## lit row hardly showed), as the system pane lights its rows.
+static func _brighten(row: Control, on: bool) -> void:
+	var refused := row is BaseButton and (row as BaseButton).disabled # a refused target stays greyed
+	row.modulate = Color(1.45, 1.45, 1.35) if on and not refused else Color.WHITE
 
 
 ## The right click's card for a planet this popup knows (a row, or the planet on the map); false

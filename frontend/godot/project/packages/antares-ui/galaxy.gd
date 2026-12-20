@@ -65,11 +65,17 @@ const PAN_NOTCH_DELTA := 25.0
 @onready var camera: Camera2D = $Camera
 
 var art: Node # art.gd, set by main.gd
+## The control whose theme colours the map's marks (the leader star): the map is no control and
+## takes no theme of its own. Set by frontend.gd.
+var theme_from: Control = null
 var data := {} # the `galaxy` query
 var stars: Array = []
 var fleets: Array = [] # the `fleets` query's list
 var selected := -1 # the star whose system panel is open
 var influence_mode := 0 # as the legacy V key: 0 off, 1 filled, 2 borders only
+## The galaxy's look (owner, 2026-12-15): rendered stars, black holes and planets (shaders, true), or
+## the game's own pictures (false). Settings: [galaxy] rendered.
+var rendered := true
 var last_click_star := -1 # the star under the last fleet click (-1 none): a fleet being sent goes there
 var selected_fleet := -1 # the first ship of the fleet whose panel is open
 var preview := {} # the route preview: {"star": id, "line": "ok" or "blocked"}

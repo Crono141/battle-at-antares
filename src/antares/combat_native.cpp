@@ -164,6 +164,11 @@ namespace antares::combat {
             item.Int("moves", ship.movement_left);
             item.Int("speed", ship.current_speed);
             item.Int("flags", ship.combat_status_flags);
+            // The level of the player's own officer only: the original shows no leader's level in
+            // battle, so other empires' stay hidden.
+            if (commands::internal::Player_Officer(ship.owner, ship.officer_idx)) {
+                item.Int("officer_level", commands::internal::Leader_Level(ship.officer_idx));
+            }
             // The centre in combat pixels (square * 20 + Ship_Center_Offsets), as the legacy screen draws it.
             int16_t off_x = 0;
             int16_t off_y = 0;
@@ -444,6 +449,7 @@ namespace antares::combat {
         out.Int("initiative", MOX::combat_init);
         const int16_t viewer = View_Player();
         out.Int("player", viewer);
+        out.Bool("hotseat", MOX::game_type == 1); // the view's phased-ship rule (Draw_Ship_To_Bitmap shows them in hotseat)
         // WP6.4: a hotseat battle between two humans (the view changes hands between their ships).
         out.Bool("network", MOX::net_flag != 0); // WP6.6: two humans in lockstep over the network
         out.Bool("hotseat_versus", MOX::game_type == 1 && MOX::combat_attacker_player < MAX_PLAYERS &&
@@ -757,6 +763,43 @@ namespace antares::combat {
         native::Clear_Scene();
     }
 
+    namespace {
+        uint64_t s_quiet_logged_for = 0; // the request after which the quiet spell was logged
+
+        // Item 97 (2026-12-18: a battle hung on an Auto ship with nothing in the log): a native
+        // battle that keeps drawing without asking the frontend anything for 20 s says where it is,
+        // once per quiet spell. Moves, volleys and the player's turns are all requests, so a battle
+        // this quiet is stuck in the rules (or in a very long legacy effect).
+        void Watchdog(uint64_t now) {
+            if (!Animating()) {
+                return; // super fast or legacy drawing: quiet by design
+            }
+            const uint64_t last = native::Last_Request_Ms();
+            if (last == 0 || now - last < 20000 || s_quiet_logged_for == last) {
+                return;
+            }
+            s_quiet_logged_for = last;
+            const int16_t cur = MOX::cur_ship;
+            const bool valid = cur >= 0 && cur < MOX::combat_total_ship_count;
+            const s_combat_data* ship = valid ? &MOX::combat_data[cur] : nullptr;
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "combat: no request for %llu ms: turn %d, ship %d (owner %d, moves left %d, target type %d), auto %d/%d, "
+                "super fast %d",
+                (unsigned long long)(now - last), (int)MOX::combat_turn, (int)cur, ship ? (int)ship->owner : -1,
+                ship ? (int)ship->movement_left : -1, ship ? (int)ship->target_type_flag : -1, (int)MOX::auto_combat_flag[0],
+                (int)MOX::auto_combat_flag[1], (int)MOX::super_fast_flag);
+            if (ship != nullptr) {
+                for (int i = 0; i < 8; ++i) {
+                    const s_combat_weapon_slot& w = ship->weapons[i];
+                    if (w.weapon_id != 0) {
+                        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "combat:   weapon %d: id %d active %d shots %d ammo %d arc %d",
+                            i, (int)w.weapon_id, (int)w.active, (int)w.shots_left, (int)w.ammo, (int)w.arc);
+                    }
+                }
+            }
+        }
+    } // namespace
+
     void Frame() {
         Apply_Speed_Request();
         if (!s_active) {
@@ -768,6 +811,7 @@ namespace antares::combat {
             return;
         }
         s_last_frame_ms = now;
+        Watchdog(now);
         native::Post_Scene_Snapshot("combat");
         native::Serve_Sprites_Now(4); // the scene's art while no request waits (AI turns)
     }

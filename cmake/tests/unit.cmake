@@ -571,6 +571,7 @@ orion2re_add_unit_test(test_native_bridge
         tests/unit/info_queries_test.cpp
         tests/unit/design_queries_test.cpp
         tests/unit/save_queries_test.cpp
+        tests/unit/todo_message_text_test.cpp
     PRODUCTION_SOURCES
         src/antares/native.cpp
         src/game/user_paths.cpp # the theme packs' cache folder (native.cpp)
@@ -607,6 +608,11 @@ orion2re_add_unit_test(test_native_bridge
     LINK_SDL
 )
 target_include_directories(test_native_bridge PRIVATE ${ORION2RE_YYJSON_INCLUDE_DIRS})
+
+orion2re_add_unit_test(test_cmbtai_stuck
+    SOURCES
+        tests/unit/cmbtai_stuck_test.cpp
+)
 
 orion2re_add_unit_test(test_antares_random
     SOURCES

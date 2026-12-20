@@ -61,6 +61,18 @@ func show_todo(result: Dictionary) -> void:
 var _end_turn: Button
 
 
+## END TURN pressed: held until the next turn's list arrives (show_todo), so it is not sent twice;
+## the ending turn's rows can't be picked meanwhile.
+func ending_turn() -> void:
+	if _end_turn != null:
+		_end_turn.disabled = true
+		_end_turn.text = "ENDING TURN…"
+		_end_turn.tooltip_text = ""
+	for row in items_box.get_children():
+		if row is Button:
+			row.disabled = true
+
+
 ## END TURN on the title's row, at its right: disabled while choices hold the turn (owner,
 ## 2026-11-21); in the same place however long the list (owner 2026-11-23).
 func _show_end_turn(open: int) -> void:

@@ -80,7 +80,7 @@ namespace antares::game_install {
         std::vector<std::string> missing; // required files not there
         std::vector<std::string> empty;   // required files there but empty (a broken copy)
         bool patched = false;             // PATCH13.LBX: version 1.31
-        std::vector<std::string> to_copy; // every LBX file in it, as named on disk
+        std::vector<std::string> to_copy; // every LBX file in it and LANGUAGE.INI, as named on disk
         uint64_t bytes = 0;               // their size
         size_t found = 0;                 // required files present (and not empty)
         // Set when the copy comes out of an installer instead of a folder (D29 case 2): then
@@ -129,11 +129,14 @@ namespace antares::game_install {
 
     /** Copies check.to_copy into `target` (created if needed), each through a temporary name, so a
      *  cancelled or failed copy never leaves a half file under the real name. Files already there
-     *  with the same size are kept. Does nothing when `target` is the checked folder itself. */
+     *  with the same content are kept. Once every file is copied, the other LBX files and
+     *  LANGUAGE.INI in `target` (from an earlier, different copy) are removed; nothing else is.
+     *  Does nothing when `target` is the checked folder itself. */
     bool Copy_Files(const s_folder_check& check, const std::string& target, s_copy_progress* progress);
 
     /** Extracts the game files of a checked installer into `target`, as Copy_Files copies a
-     *  folder (through temporary names; cancel keeps whole files only). */
+     *  folder (through temporary names; cancel keeps whole files only; the other LBX files and
+     *  LANGUAGE.INI removed once done). Every file is extracted, even one already there. */
     bool Extract_Installer(const s_folder_check& check, const std::string& target, s_copy_progress* progress);
 
     /** A save found in the player's Master of Orion II. */

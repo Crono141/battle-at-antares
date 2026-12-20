@@ -374,6 +374,38 @@ DOCTEST_TEST_CASE("summary sorting config does not change serious-only triggers"
     REPORT::sort_serious_turn_summary_first = false;
 }
 
+DOCTEST_TEST_CASE("an assassinated spy is serious for its owner, not for the assassin's") {
+    TEST_REPORT::Reset_();
+    MOX::PLAYER_NUM = 0;
+    s_MSG msg = {};
+    msg.msg_type = MSG_TYPE_SPY_ASSASSINATION;
+    msg.u.spy_assasination.plr_a = 0; // our spy
+    msg.u.spy_assasination.plr_b = 1;
+    msg.u.spy_assasination.victim_id = 1; // their leader
+    DOCTEST_CHECK(REPORT::Is_Serious_Msg(msg));
+    msg.u.spy_assasination.plr_a = 1; // their spy, our leader
+    msg.u.spy_assasination.plr_b = 0;
+    msg.u.spy_assasination.victim_id = 0;
+    DOCTEST_CHECK_FALSE(REPORT::Is_Serious_Msg(msg));
+
+    // With only serious reports shown, the loss still shows.
+    MSG_::first_msg[0] = 0;
+    MSG_::n_msgs[0] = 1;
+    MSG_::msgs[0] = {};
+    MSG_::msgs[0].msg_type = MSG_TYPE_SPY_ASSASSINATION;
+    MSG_::msgs[0].u.spy_assasination.plr_a = 0;
+    MSG_::msgs[0].u.spy_assasination.plr_b = 1;
+    MSG_::msgs[0].u.spy_assasination.victim_id = 1;
+    MOX::settings.end_of_turn_summary = 1;
+    MOX::settings.only_show_serious_turn_summary_reports = 1;
+    REPORT::displayed_msgs = 0;
+    DOCTEST_CHECK(REPORT::Has_Msg(0, 0) == 4);
+    MSG_::msgs[0].u.spy_assasination.plr_a = 1;
+    MSG_::msgs[0].u.spy_assasination.plr_b = 0;
+    MSG_::msgs[0].u.spy_assasination.victim_id = 0;
+    DOCTEST_CHECK(REPORT::Has_Msg(0, 0) == 0);
+}
+
 DOCTEST_TEST_CASE("filtered colony prompt retains its ship for assignment cleanup") {
     TEST_REPORT::Reset_();
     TEST_REPORT::Add_Colony_Ship_();

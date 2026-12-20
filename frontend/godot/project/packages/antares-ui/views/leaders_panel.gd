@@ -11,8 +11,14 @@ extends "side_panel.gd"
 signal command(dict: Dictionary)
 ## The panel's width changed: the galaxy fits the space left of it again.
 signal width_changed
-## The star the galaxy marks (the shown system), or -1.
+## The star the galaxy marks (Colony Leaders: the shown system), or -1.
 signal star_marked(star: int)
+## The fleet the galaxy marks (Ship Officers: the shown fleet, by its first ship, boxed as the Fleets
+## panel's).
+signal fleet_marked(ship: int)
+## The fleet this panel marked is no longer shown: the galaxy unboxes it unless something else
+## has boxed a fleet since.
+signal fleet_unmarked(ship: int)
 
 const Themes := preload("../themes.gd")
 const WIDTH := 430.0
@@ -30,6 +36,7 @@ var place := 0 # the cycler's place
 var leaders: Array = []
 var picked := -1 # the picked leader
 var picked_ship := -1 # the picked warship (Ship Officers)
+var _marked_fleet := -1 # the fleet this panel boxed on the galaxy, or -1
 ## The fleet (its first ship) the Ship Officers tab opens on: the Fleets panel's fleet.
 var want_fleet := -1
 
@@ -70,6 +77,20 @@ func _ready() -> void:
 	close_button.custom_minimum_size = Vector2(34, 30)
 	close_button.pressed.connect(close)
 	header.add_child(close_button)
+	# The system or fleet cycler, under the title as the Fleets panel's.
+	var cycler := HBoxContainer.new()
+	box.add_child(cycler)
+	var previous := _button("◀", "The previous system or fleet")
+	previous.pressed.connect(func(): _cycle(-1))
+	cycler.add_child(previous)
+	_place_label = Label.new()
+	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_place_label.clip_text = true
+	cycler.add_child(_place_label)
+	var next := _button("▶", "The next system or fleet")
+	next.pressed.connect(func(): _cycle(1))
+	cycler.add_child(next)
 	# The top: the system, or the fleet's warships.
 	_view_holder = PanelContainer.new()
 	_view_holder.theme_type_variation = &"Row"
@@ -119,19 +140,6 @@ func _ready() -> void:
 	for b: Button in [_hire, _assign, _pool, _dismiss]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buttons.add_child(b)
-	var cycler := HBoxContainer.new()
-	box.add_child(cycler)
-	var previous := _button("◀", "The previous system or fleet")
-	previous.pressed.connect(func(): _cycle(-1))
-	cycler.add_child(previous)
-	_place_label = Label.new()
-	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_place_label.clip_text = true
-	cycler.add_child(_place_label)
-	var next := _button("▶", "The next system or fleet")
-	next.pressed.connect(func(): _cycle(1))
-	cycler.add_child(next)
 	resized.connect(func():
 		if visible and not _closing and _rect.size.x > 0.0:
 			if _tween == null or not _tween.is_running():
@@ -142,6 +150,7 @@ func _ready() -> void:
 func open_panel(area: Rect2, at_star := -1) -> void:
 	var width := _wanted_width(area)
 	open_in(Rect2(area.end.x - width, area.position.y, width, area.size.y))
+	_marked_fleet = -1 # opening boxes the shown fleet again, even one this panel boxed before
 	_set_tab(tab, at_star)
 
 
@@ -242,11 +251,36 @@ func select_star(star: int) -> bool:
 
 func close() -> void:
 	if visible and not _closing:
-		star_marked.emit(-1)
+		_mark(-1, -1)
 	super.close()
 
 
+## What the galaxy marks: a system ringed, or a fleet boxed (one at a time). A fleet is boxed only
+## when the shown fleet changes, so a refresh leaves a fleet box opened since alone. Only a fleet
+## this panel boxed is unboxed; a fleet box opened beside Colony Leaders keeps its frame.
+func _mark(star: int, fleet: int) -> void:
+	star_marked.emit(star)
+	if fleet >= 0:
+		if fleet == _marked_fleet:
+			return
+		_marked_fleet = fleet
+		fleet_marked.emit(fleet)
+	elif _marked_fleet >= 0:
+		var was := _marked_fleet
+		_marked_fleet = -1
+		fleet_unmarked.emit(was)
+
+
 # ---- The place (top and cycler) ----
+
+## A leader assigned to a post and still travelling there (the `leaders` query's status 1, eta > 0).
+static func _on_the_way(leader: Dictionary) -> bool:
+	return int(leader.get("status", -1)) == 1 and int(leader.get("eta", 0)) > 0
+
+
+static func _turns(n: int) -> String:
+	return "%d turn%s" % [n, "" if n == 1 else "s"]
+
 
 func _cycle(step: int) -> void:
 	if places.is_empty():
@@ -264,13 +298,21 @@ func _show_place() -> void:
 	if places.is_empty():
 		_place_label.text = "No colonies" if tab == "colony" else "No warships"
 		_system_view.show_system({}, {})
-		star_marked.emit(-1)
+		_mark(-1, -1)
 		_update_buttons()
 		return
 	var p: Dictionary = places[place]
 	_place_label.text = String(p.name)
+	# A governor on the way: "Sol (Kaelen, 5 turns)", as the Leaders screen titled the system.
+	var governor := _leader(int(p.get("governor", -1))) if tab == "colony" else {}
+	if _on_the_way(governor):
+		_place_label.text = "%s (%s, %s)" % [String(p.name), String(governor.get("card", {}).get("name", "")),
+			_turns(int(governor.eta))]
 	var star := int(p.get("star", -1))
-	star_marked.emit(star)
+	if tab == "ship":
+		_mark(-1, int(p.get("fleet", -1)))
+	else:
+		_mark(star, -1)
 	if tab == "colony" and star >= 0:
 		var star_entry: Dictionary = stars[star] if star < stars.size() else {}
 		command.emit({"verb": "query", "what": "system", "star": star, "_reply_to": "_on_system"})
@@ -281,16 +323,13 @@ func _show_place() -> void:
 			tile.toggle_mode = true
 			tile.focus_mode = Control.FOCUS_NONE
 			tile.custom_minimum_size = SHIP_TILE
-			tile.expand_icon = true
-			tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			var officer := int(ship.officer)
 			var aboard := _leader(officer) if officer >= 0 else {}
 			tile.tooltip_text = String(ship.name) + ("" if officer < 0 else "\nOfficer: %s %s" % [String(aboard.get("card", {}).get("title", "")),
 				String(aboard.get("card", {}).get("name", "an officer"))])
-			tile.set_meta("art", ["SHIPS.LBX", int(ship.picture)])
-			if art != null:
-				tile.icon = art.texture("SHIPS.LBX", int(ship.picture))
-				_watch_art()
+			if _on_the_way(aboard):
+				tile.tooltip_text += " (arrives in %s)" % _turns(int(aboard.eta))
+			preload("fleets_panel.gd").ship_picture(tile, art, "SHIPS.LBX", int(ship.picture))
 			for state in ["normal", "disabled", "focus"]:
 				tile.add_theme_stylebox_override(state, preload("fleets_panel.gd")._tile_style(false, false))
 			tile.add_theme_stylebox_override("hover", preload("fleets_panel.gd")._tile_style(false, true))
@@ -313,6 +352,9 @@ func _show_place() -> void:
 				if art != null:
 					badge.bind(art)
 					badge.show_sprite("OFFICER.LBX", int(aboard.get("card", {}).get("portrait", -1)))
+				# No level star on the badge: the leader's card below shows the level. Grey
+				# while they are on the way.
+				preload("leader_star.gd").decorate_portrait(badge, aboard.get("card", {}), 0.0)
 				tile.add_child(badge)
 				if officer == picked:
 					var ring := Panel.new()
@@ -401,6 +443,7 @@ func _card(leader: Dictionary) -> Control:
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait.bind(art)
 	portrait.show_sprite("OFFICER.LBX", int(card.get("portrait", -1)))
+	preload("leader_star.gd").decorate_portrait(portrait, card, 20.0)
 	left.add_child(portrait)
 	var state := Label.new()
 	state.text = String(leader.get("state", ""))
@@ -411,6 +454,16 @@ func _card(leader: Dictionary) -> Control:
 	if leader.get("for_hire", false):
 		state.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35))
 	left.add_child(state)
+	# On the way to its post: the turns left, dimmed (its bonuses start when it arrives).
+	if _on_the_way(leader):
+		state.theme_type_variation = &"Dim"
+		var turns := Label.new()
+		turns.text = _turns(int(leader.eta))
+		turns.theme_type_variation = &"Dim"
+		turns.add_theme_font_size_override("font_size", 12)
+		turns.custom_minimum_size.x = 72
+		turns.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		left.add_child(turns)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 0)
@@ -473,7 +526,7 @@ func _update_buttons() -> void:
 	_hire.disabled = l.is_empty() or not for_hire
 	_assign.disabled = l.is_empty() or for_hire or places.is_empty() or (tab == "ship" and picked_ship < 0)
 	_pool.disabled = l.is_empty() or int(l.get("status", -1)) != 1
-	_dismiss.disabled = l.is_empty() or for_hire
+	_dismiss.disabled = l.is_empty()
 
 
 func _act(what: String) -> void:
@@ -525,19 +578,3 @@ func _clear(holder: Control) -> void:
 	for child in holder.get_children():
 		holder.remove_child(child)
 		child.queue_free()
-
-
-## Ship pictures that weren't loaded when the tiles were made fill in as they arrive (owner,
-## 2026-11-15: the first fleet of a kind showed empty tiles until clicked again).
-func _watch_art() -> void:
-	if art != null and not art.loaded.is_connected(_on_art_loaded):
-		art.loaded.connect(_on_art_loaded)
-
-
-func _on_art_loaded(_key: String) -> void:
-	if not is_instance_valid(_ships):
-		return
-	for tile: Node in _ships.get_children():
-		if tile is Button and (tile as Button).icon == null and tile.has_meta("art"):
-			var wanted: Array = tile.get_meta("art")
-			(tile as Button).icon = art.texture(String(wanted[0]), int(wanted[1]))

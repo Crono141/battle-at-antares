@@ -18,6 +18,7 @@ extends TextureRect
 		_refresh()
 
 var _art: Node
+const Globe := preload("../galaxy/globe.gd")
 
 
 func bind(art: Node) -> void:
@@ -47,8 +48,10 @@ func _refresh() -> void:
 		return
 	if _art == null or lbx == "" or entry < 0:
 		texture = null
+		Globe.dress(self, lbx, entry)
 		return
 	texture = _art.texture(lbx, entry, frame)
+	Globe.dress(self, lbx, entry) # a planet picture as the rendered globe (with the Rendered look)
 
 
 func _notification(what: int) -> void:

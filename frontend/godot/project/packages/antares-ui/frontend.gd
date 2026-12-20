@@ -113,6 +113,7 @@ var _shot_question := false # smoke: one screenshot of a turn's question over th
 ## Themes (WP3.3g): the enabled theme packages' looks, the one in use, and the frame it draws
 ## round the whole view.
 const Themes := preload("themes.gd")
+const Weld := preload("views/frame_weld.gd")
 var _themes: Array = [] # [{id, name, built}]
 var theme_id := ""
 var ui_scale := 100.0 # percent: the window's content scale (Options)
@@ -139,6 +140,7 @@ func _ready() -> void:
 	add_child(chat_poll)
 	chat_poll.start()
 	galaxy.art = art
+	galaxy.theme_from = native_layer
 	# Art that arrives later (a fleet's first icon) is drawn at once, not at the next zoom (owner,
 	# 2026-11-13: a flag-coloured square until then).
 	art.loaded.connect(func(_key: String): galaxy.redraw())
@@ -162,7 +164,9 @@ func _ready() -> void:
 	galaxy.planet_hovered.connect(_on_planet_hovered)
 	galaxy.fleet_owner_hovered.connect(func(owner: int):
 		if overlay.visible and _views.has("dialog") and _views.dialog.visible:
-			_views.dialog.hover_fleet_owner(owner))
+			_views.dialog.hover_fleet_owner(owner)
+			if _popup_zoom >= 0 and _views.dialog.picks_fleets():
+				galaxy.lit_owner = owner) # its side's fleets marked on the map, as the row's hover does
 	galaxy.empty_clicked.connect(_on_empty_clicked)
 	galaxy.planet_right_clicked.connect(_on_planet_right_clicked)
 	galaxy.system_panned.connect(func(away: bool):
@@ -187,6 +191,7 @@ func _ready() -> void:
 		_add_click(node)
 	_load_themes()
 	galaxy.flight_time = Themes.saved_flight_time(galaxy.FLIGHT_TIME)
+	galaxy.rendered = bool(Themes.saved_value("galaxy", "rendered", true))
 	mode_button.pressed.connect(func(): _set_native(not native))
 	$UI/Bar.hide() # the owner's layout (WP3.3f): Ctrl+G stays, the button goes
 	overlay.hide()
@@ -587,7 +592,9 @@ func _on_native_screen(screen: int) -> void:
 	elif not want_legacy:
 		legacy.visible = false
 	galaxy.visible = in_galaxy or keep_galaxy
-	galaxy.set_process_unhandled_input(screen == Screens.MAIN)
+	# A question zoomed on a system takes map hovers and clicks on any screen (owner, 2026-12-17:
+	# select combat comes on the battle screen, and its planets and fleets did nothing).
+	galaxy.set_process_unhandled_input(screen == Screens.MAIN or ((_popup_zoom >= 0 or _popup_pick_star) and overlay.visible and galaxy.visible))
 	var bar := _view("galaxy_bar")
 	bar.visible = screen == Screens.MAIN
 	var controls := _view("map_controls")
@@ -910,9 +917,20 @@ func _draw_frame() -> void:
 		if box and "grow" in box:
 			grow = Vector2(box.grow[0], box.grow[2])
 		var r := view.get_global_rect()
+		# Where the pocket is drawn: Godot snaps a control to whole pixels (gui snap_controls_to_pixels),
+		# and the centred top bar can sit on a half pixel (owner, 2026-12-18: the top joints a pixel
+		# left of its bars).
+		r.position = r.position.round()
 		var top: bool = view_name == "galaxy_bar"
 		var y: float = c if top else _frame_view.size.y - c
-		for x in [r.position.x - grow.x + c, r.end.x + grow.y - c]:
+		var xs := [r.position.x - grow.x + c, r.end.x + grow.y - c]
+		for i in 2:
+			var x: float = xs[i]
+			# Welded joints (owner, 2026-12-18), each lit as the bars it joins: the screen's top or
+			# bottom bar, the pocket's left or right side.
+			if Weld.draw(_frame_view, _frame, c, Vector2(x, y), Weld.Side.TOP if top else Weld.Side.BOTTOM,
+					Vector2.DOWN if top else Vector2.UP, Weld.Side.LEFT if i == 0 else Weld.Side.RIGHT):
+				continue
 			# The art is the bottom joint (a bar from above): upside down for the top.
 			if top: # upside down, its top flush with the screen's top (owner): mirrored about the
 				# joint's own height, so it spans y 0 to its height
@@ -1110,6 +1128,17 @@ const MIN_LOGICAL := Vector2(1280, 720) # the panes side by side over the galaxy
 const PANES_MARGIN := 110.0
 ## The build pane's narrowest layout (its two columns), across (interface pixels).
 const BUILD_PANE_MIN := 560.0
+## The system and colony panes across with their frames and scroll bars, before they are built
+## (interface pixels; Chrome's and Glass's at the time of writing).
+const SYSTEM_PANE_OUTER := 380.0
+const COLONY_PANE_OUTER := 440.0
+
+
+## A pane's outer width as its theme draws it: its minimum width (fixed content plus the theme's
+## margins), or `fallback` before it exists.
+func _pane_outer(view_name: String, fallback: float) -> float:
+	var pane: Control = _views.get(view_name)
+	return maxf(fallback, pane.get_combined_minimum_size().x) if pane != null else fallback
 
 
 func _apply_saved_scale() -> void:
@@ -1165,7 +1194,10 @@ func max_ui_scale() -> float:
 	# A fixed width for the build pane, never its measured one: that changes with the layout the
 	# scale itself gives, and the two fed each other until the message queue overflowed (owner,
 	# 2026-11-14: a crash dragging the window wider with the build pane open).
-	need.x = maxf(need.x, 372.0 + 340.0 + BUILD_PANE_MIN + PANES_MARGIN)
+	# The panes' outer widths: the system and colony panes as the theme draws them (their content
+	# has a fixed width, so this doesn't change with the scale), the build pane its narrowest.
+	need.x = maxf(need.x, _pane_outer("system_pane", SYSTEM_PANE_OUTER) + _pane_outer("colony_pane", COLONY_PANE_OUTER)
+		+ BUILD_PANE_MIN + PANES_MARGIN)
 	if _views.has("side_tabs"):
 		var tabs: Control = _views.side_tabs
 		need.y = maxf(need.y, tabs.get_combined_minimum_size().y + tabs.offset_top - tabs.offset_bottom)
@@ -1276,6 +1308,7 @@ func apply_theme(id: String, remember := true) -> void:
 		_combat.tee = built.get("tee", {})
 	_frame = built.get("frame")
 	_frame_view.queue_redraw()
+	galaxy.redraw() # the map's marks take colours from the theme
 	if remember and id != "":
 		Themes.save_choice(id)
 	if _views.has("options_menu"):
@@ -1321,6 +1354,14 @@ func _view(scene_name: String) -> Control:
 			view.theme_chosen.connect(apply_theme)
 		if view.has_signal("scale_changed"):
 			view.scale_changed.connect(func(percent: float, final: bool): set_ui_scale(percent, final))
+		if view.has_signal("galaxy_look_changed"):
+			view.galaxy_look_changed.connect(func(rendered: bool):
+				galaxy.rendered = rendered
+				if _combat != null:
+					_combat.rendered_look = rendered
+				preload("galaxy/globe.gd").set_rendered(rendered)
+				preload("galaxy/globe.gd").redress_all(get_tree()) # the interface's planet pictures
+				Themes.save_value("galaxy", "rendered", rendered))
 		if view.has_signal("flight_changed"):
 			view.flight_changed.connect(func(seconds: float):
 				galaxy.flight_time = seconds
@@ -1365,6 +1406,8 @@ func _view(scene_name: String) -> Control:
 			view.colony_chosen.connect(_on_colony_chosen)
 		if view.has_signal("planet_selected"):
 			view.planet_selected.connect(_on_pane_planet)
+		if view.has_signal("planet_row_hovered"):
+			view.planet_row_hovered.connect(func(planet_id: int): galaxy.hovered_planet = planet_id)
 		if view.has_signal("width_changed"):
 			view.width_changed.connect(_fit_beside_panel.bind(view))
 		if view.has_signal("pin_changed"):
@@ -1373,6 +1416,12 @@ func _view(scene_name: String) -> Control:
 			view.fleet_marked.connect(func(ship: int):
 				galaxy.selected_fleet = ship
 				galaxy.redraw())
+		if view.has_signal("fleet_unmarked"):
+			view.fleet_unmarked.connect(func(ship: int):
+				# Another fleet boxed since, or the fleet panel showing this one, keeps its frame.
+				if galaxy.selected_fleet == ship and _fleet_ship != ship:
+					galaxy.selected_fleet = -1
+					galaxy.redraw())
 		if view.has_signal("build_chosen"):
 			view.build_chosen.connect(_colonies_build)
 		if view.has_signal("colony_opened"):
@@ -1401,6 +1450,7 @@ func _view(scene_name: String) -> Control:
 			_apply_saved_scale.call_deferred()
 		if scene_name == "options_menu":
 			view.show_flight(galaxy.flight_time)
+			view.show_galaxy_look(galaxy.rendered)
 			view.show_todo_auto(todo_auto)
 			view.show_themes(_themes, theme_id)
 			view.show_scale(ui_scale, max_ui_scale(), MIN_UI_SCALE, is_ui_scale_automatic())
@@ -1571,9 +1621,13 @@ func _open_todo() -> void:
 	_todo_shown_stardate = _todo_turn_of(_todo)
 	if not todo.item_chosen.is_connected(_on_todo_item):
 		todo.item_chosen.connect(_on_todo_item)
+		# The list stays open into the next turn and shows its list; with nothing in that one it
+		# closes. A turn that does not end gives the button back.
 		todo.end_turn_requested.connect(func():
-			todo.close()
-			_send({"verb": "end_turn"}))
+			todo.ending_turn()
+			_send({"verb": "end_turn"}, func(result: Dictionary):
+				if not result.get("ok", false) and todo.visible:
+					todo.show_todo(_todo)))
 	_todo_seen = _todo_total()
 	_todo_pending = false
 	_bring_up(todo)
@@ -1595,7 +1649,7 @@ const TODO_AUTO_SETTLE := 0.8 # seconds after an item opens before the next may
 
 
 func _auto_todo_step() -> void:
-	if not _todo_may_open():
+	if not _todo_may_open(true):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if _landing_followup_since >= 0.0:
@@ -1634,7 +1688,7 @@ func _auto_todo_step() -> void:
 ## free, as the original's discovery popup came up (owner 2026-11-23: a splinter colony joined
 ## unnoticed in the list). Once per item a turn; with AUTO ADDRESS TO-DOS every item opens anyway.
 func _gain_discovery_step() -> bool:
-	if not _todo_may_open():
+	if not _todo_may_open(true):
 		return false
 	for item: Dictionary in _todo.get("items", []):
 		if String(item.get("kind", "")) != "new_system" or not item.get("gain", false) or item.get("done", false):
@@ -1648,14 +1702,31 @@ func _gain_discovery_step() -> bool:
 	return false
 
 
-func _todo_may_open() -> bool:
+var _bar_laid_out := false # the galaxy bar's buttons have their places: the list opens under TO DO
+
+
+## With `past_list`, the to-do list's being open doesn't count: whether it is open never changes
+## what AUTO ADDRESS TO-DOS or a discovery's window does (opening an item closes the list).
+func _todo_may_open(past_list := false) -> bool:
 	if native_screen != Screens.MAIN or overlay.visible or legacy.visible or not galaxy.visible:
+		return false
+	if not _bar_laid_out:
+		var row: Container = _view("galaxy_bar").get_node("Row")
+		if not row.sort_children.is_connected(_on_bar_sorted):
+			row.sort_children.connect(_on_bar_sorted, CONNECT_ONE_SHOT)
+			row.queue_sort()
 		return false
 	for scene_name in FLYOUTS:
 		var other: Control = _views.get(scene_name)
 		if other != null and other.visible:
+			if past_list and scene_name == "todo_panel":
+				continue
 			return false
 	return _todo_total() > 0
+
+
+func _on_bar_sorted() -> void:
+	_bar_laid_out = true
 
 
 var _orphan_system_time := 0.0
@@ -2322,6 +2393,11 @@ func _on_snapshot(snapshot_name: String, result: Dictionary) -> void:
 					# for their next turn.
 					_todo_backlogs[old_player] = _todo_backlog
 					_todo_backlog = _todo_backlogs.get(new_player, [])
+					# The last player's list doesn't stay open for the next.
+					var held_list: Control = _views.get("todo_panel")
+					if held_list != null:
+						held_list.set_meta("was_open", false)
+						held_list.hide()
 				_todo_seen = -1 # a new turn's list
 				_todo_auto_opened = {}
 				_todo_auto_last = {}
@@ -4485,6 +4561,7 @@ func _start_popup_map(dialog: Control, request: Dictionary) -> void:
 		_popup_zoom = -1
 		_popup_pick_star = false
 		return
+	galaxy.set_process_unhandled_input(true) # the map answers it, on the battle screen too
 	if _popup_zoom >= 0:
 		# The system in the middle of the map, the window just left of it (owner, 2026-11-20: it
 		# sat at the screen's far left); the select-combat window's fleet on its right. A system
@@ -4515,6 +4592,7 @@ func _start_popup_map(dialog: Control, request: Dictionary) -> void:
 
 
 func _end_popup_map() -> void:
+	galaxy.set_process_unhandled_input(native_screen == Screens.MAIN)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.color.a = 0.45
 	if _popup_zoom >= 0 and _panel_star != _popup_zoom:
@@ -5076,13 +5154,13 @@ func _frame_system(star_id: int) -> void:
 	# still off-screen from the last close gave the whole screen (owner, 2026-11-13).
 	var system_pane: Control = _views.get("system_pane")
 	if system_pane != null:
-		left = float(system_pane._shown_left) + 372.0
+		left = float(system_pane._shown_left) + _pane_outer("system_pane", SYSTEM_PANE_OUTER)
 	# The zoom is the one that fits the space right of both panes, open or not (owner,
 	# 2026-11-13: the colony pane changed it); only the centre moves when it opens or closes.
 	var colony_pane: Control = _views.get("colony_pane")
 	var left_both := left + 6.0 + 340.0
 	if colony_pane != null:
-		left_both = float(colony_pane._shown_left) + float(colony_pane.WIDTH)
+		left_both = float(colony_pane._shown_left) + _pane_outer("colony_pane", COLONY_PANE_OUTER)
 	if colony_pane != null and colony_pane.colony_id >= 0:
 		left = left_both
 	# The free area runs to the side tabs (owner, 2026-11-13: the star sat near the screen's centre
@@ -5402,6 +5480,20 @@ func _on_pane_planet(planet_id: int) -> void:
 func _on_map_fleet_clicked(ship_id: int) -> void:
 	var star: int = galaxy.last_click_star
 	galaxy.last_click_star = -1
+	# A popup zoomed on a system (select combat): a side's fleet picks that side's target, as its
+	# row does (owner, 2026-12-17); no fleet panel opens under the popup.
+	if overlay.visible and _popup_zoom >= 0 and _views.has("dialog") and _views.dialog.visible and _views.dialog.picks_fleets():
+		var owner := -1
+		for f: Dictionary in galaxy.fleets:
+			if int(f.ship) == ship_id:
+				owner = int(f.owner)
+		var value: int = _views.dialog.answer_for_fleet_owner(owner)
+		galaxy._log("fleet %d (owner %d) clicked under a zoomed popup: answer %d" % [ship_id, owner, value])
+		if value >= 0:
+			_views.dialog._answer(value)
+		return
+	if overlay.visible and (_popup_zoom >= 0 or _popup_pick_star):
+		return # another map question's fleets: nothing opens under it
 	if star >= 0:
 		var fleet_panel := _view("fleet_panel")
 		var sending: bool = fleet_panel.visible and not fleet_panel.selected_ships().is_empty()
@@ -5860,6 +5952,86 @@ func _smoke_native() -> void:
 			print("smoke: pane after a tall frame mid-slide: %s (settled %s)" % [pane.get_rect(), settled])
 			if pane.size.y > limit or pane.position.y < 0.0:
 				await host.smoke_fail("the system pane stayed stretched after a tall frame")
+				return
+			game.request_game_quit()
+			return
+		if arg == "--colony-columns":
+			# Play-test item 81 (owner, 2026-12-17): in a small window the colony column took half the
+			# screen (its defences in one row) and the build pane ran off it. The colony with the most
+			# defences, its build pane open: the three columns on the screen, defences in balanced rows.
+			var wide := OS.get_environment("SMOKE_WINDOW").split("x")
+			# The smallest window the game allows by default (the request is held to its minimum).
+			get_window().size = Vector2i(int(wide[0]), int(wide[1])) if wide.size() == 2 else Vector2i(800, 500)
+			await get_tree().create_timer(0.8).timeout
+			var table := {0: [], 1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [3, 2], 6: [3, 3], 7: [4, 3]}
+			var split_ok := table.keys().all(func(k: int) -> bool: return preload("views/colony_pane.gd").defence_rows(k) == table[k])
+			print("smoke: colony columns: defence rows for 0..7 as the owner's table %s" % split_ok)
+			var source := {}
+			var most := -1
+			for c in 250:
+				var data: Dictionary = await _query_args({"what": "colony", "colony": c})
+				if data.get("ok", false) and data.get("mine", true) and not data.get("outpost", false):
+					var built := (data.get("defences", []) as Array).filter(func(d: Dictionary) -> bool: return d.built).size()
+					if built > most:
+						most = built
+						source = data
+			if source.is_empty():
+				await host.smoke_fail("no colony of the player's to open")
+				return
+			_open_colony_at(int(source.star), int(source.colony), false)
+			await get_tree().create_timer(1.0).timeout
+			_open_build_pane(int(source.colony), false)
+			await get_tree().create_timer(1.2).timeout
+			var pane := _view("colony_pane")
+			var build := _view("build_pane")
+			var view := get_viewport().get_visible_rect()
+			var rows: Array = []
+			var holder: Control = pane.get_node("Scroll/Box/Defences")
+			if holder.get_child_count() > 0:
+				for row: Node in holder.get_child(0).get_children():
+					rows.append(row.get_child_count())
+			var rects := [_view("system_pane").get_global_rect(), pane.get_global_rect(), build.get_global_rect()]
+			var on_screen: bool = rects.all(func(r: Rect2) -> bool: return view.grow(1.0).encloses(r))
+			print("smoke: colony columns at window %s (scale %.2f, view %s): colony %d with %d defences in rows %s; system %s, colony %s, build %s; all on screen %s" % [
+				get_window().size, get_window().content_scale_factor, view.size, int(source.colony), most, rows, rects[0], rects[1], rects[2], on_screen])
+			if shots != "":
+				await host.shot(shots + "/colony-columns.png")
+			var wanted: Array = table.get(most, [])
+			if not split_ok or not on_screen or rows != wanted:
+				await host.smoke_fail("the colony columns don't fit (rows %s, wanted %s; colony pane %.0f wide)" % [rows, wanted, pane.size.x])
+				return
+			# Long rows on two lines (owner, 2026-12-17: BC as the defences wrap; population and the
+			# job outputs too): split at the screen's gap, or by race; short rows stay on one.
+			var cp := preload("views/colony_pane.gd")
+			var long_bc := [{"kind": "net", "sprite": 1, "count": 9}, {"kind": "gap"}, {"kind": "export", "sprite": 1, "count": 4}]
+			var short_bc := [{"kind": "net", "sprite": 1, "count": 3}, {"kind": "gap"}, {"kind": "export", "sprite": 1, "count": 2}]
+			var lines_ok: bool = cp.output_lines(long_bc).size() == 2 and (cp.output_lines(long_bc)[1] as Array).size() == 1 \
+				and cp.output_lines(short_bc).size() == 1 and cp.output_lines([{"kind": "net", "sprite": 1, "count": 14}]).size() == 1
+			var breaks_ok: bool = cp.colonist_break([1, 1, 1, 1], 26.0) == 0 and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2], 26.0) == 9 and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2], 26.0) == 6 \
+				and cp.colonist_break([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 26.0) == 6 and cp.colonist_break([1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3], 26.0) == 5
+			print("smoke: colony columns: output rows split at the gap %s, colonists split by race %s" % [lines_ok, breaks_ok])
+			# The colony whose BC row is longest, as the pane shows it.
+			var bc_source := {}
+			var bc_most := -1
+			for c in 250:
+				var data: Dictionary = await _query_args({"what": "colony", "colony": c})
+				if data.get("ok", false) and data.get("mine", true) and not data.get("outpost", false):
+					var n := 0
+					for r: Dictionary in data.rows.bc.icons:
+						n += int(r.get("count", 1)) if r.kind != "gap" else 1
+					if n > bc_most:
+						bc_most = n
+						bc_source = data
+			_open_colony_at(int(bc_source.star), int(bc_source.colony), false)
+			await get_tree().create_timer(1.2).timeout
+			var money: Control = pane.get_node("Scroll/Box/Money").get_child(0)
+			var money_lines := money.get_child_count() if money is VBoxContainer else 1
+			var want_lines: int = cp.output_lines(bc_source.rows.bc.icons).size()
+			print("smoke: colony columns: colony %d's BC row of %d icons on %d lines (wanted %d), pane %.0f wide" % [int(bc_source.colony), bc_most, money_lines, want_lines, pane.size.x])
+			if shots != "":
+				await host.shot(shots + "/colony-columns-bc.png")
+			if not lines_ok or not breaks_ok or money_lines != want_lines:
+				await host.smoke_fail("the colony pane's long rows don't wrap as wanted")
 				return
 			game.request_game_quit()
 			return
@@ -6432,6 +6604,9 @@ func _smoke_native() -> void:
 						JSON.stringify(cf.ships[0]).left(700), JSON.stringify(cf.enemies), cf.scanner])
 					break
 			var sc_box := {}
+			# The real window comes on the battle screen, where the map takes no input (owner,
+			# 2026-12-17: its planets and fleets did nothing there): the window must turn it on.
+			galaxy.set_process_unhandled_input(false)
 			_send({"verb": "preview_popup", "popup": "attack_target", "star": sc_star}, func(r: Dictionary): sc_box["r"] = r)
 			for i in 40:
 				await get_tree().create_timer(0.1).timeout
@@ -6454,6 +6629,9 @@ func _smoke_native() -> void:
 			# A side's ships row and its fleets on the map light each other (owner, 2026-11-20).
 			_views.dialog.fleet_row_hovered.emit(1)
 			var map_lit: bool = galaxy.lit_owner == 1
+			await get_tree().create_timer(0.3).timeout
+			if shots != "":
+				await host.shot(shots + "/select-combat-lit.png") # the lit fleets' ellipses (owner, 2026-12-15)
 			var probe := Button.new()
 			_views.dialog._fleet_rows[1] = probe
 			galaxy.fleet_owner_hovered.emit(1)
@@ -6461,6 +6639,43 @@ func _smoke_native() -> void:
 			_views.dialog._fleet_rows.erase(1)
 			probe.free()
 			print("smoke: select combat links: a ships row frames its fleets %s, a fleet lights its row %s" % [map_lit, row_lit])
+			# The targets on the map (owner, 2026-12-17): a click on the enemy colony's planet or on
+			# its side's fleet picks that row.
+			var sc_planet := -1
+			var sc_owner := -1
+			for planet: Dictionary in galaxy.system.get("planets", []):
+				var colony: Dictionary = planet.get("colony", {})
+				if not colony.is_empty() and not colony.get("mine", false):
+					sc_planet = int(planet.planet)
+					sc_owner = int(colony.get("owner", -1))
+					break
+			# A real pointer over the target's planet (owner, 2026-12-17: hovering the map lit nothing):
+			# its selector ellipse on the map and its row lit.
+			var t_fade := Time.get_ticks_msec()
+			while galaxy.get_node("Orbits").modulate.a < 0.99 and Time.get_ticks_msec() - t_fade < 4000:
+				await get_tree().process_frame
+			print("smoke: select combat orbits alpha %.2f after %d ms more (flight %.2f s)" % [galaxy.get_node("Orbits").modulate.a, Time.get_ticks_msec() - t_fade, galaxy.flight_time])
+			var world: Vector2 = galaxy.get_node("Orbits").center_of(sc_planet)
+			var screen_at: Vector2 = (galaxy.get_global_transform_with_canvas() * world) * get_window().content_scale_factor
+			var hover_motion := InputEventMouseMotion.new()
+			hover_motion.position = screen_at
+			Input.parse_input_event(hover_motion)
+			await get_tree().create_timer(0.3).timeout
+			var planet_row: Button = _views.dialog._planet_rows.get(sc_planet)
+			var row_lit_by_map: bool = planet_row != null and planet_row.modulate != Color.WHITE # brightened (a preselected row has a colour already)
+			print("smoke: select combat pointer over planet %d at %s: map marks %d, row lit %s; under the pointer %s, orbits alpha %.2f, system view %s" % [sc_planet, screen_at,
+				galaxy.hovered_planet, row_lit_by_map, get_viewport().gui_get_hovered_control(), galaxy.get_node("Orbits").modulate.a, galaxy.system.get("view", "?")])
+			if shots != "":
+				await host.shot(shots + "/select-combat-map-hover.png")
+			if galaxy.hovered_planet != sc_planet or not row_lit_by_map:
+				await host.smoke_fail("hovering the select-combat target's planet on the map didn't mark it and light its row")
+				return
+			var by_planet: int = _views.dialog.answer_for_planet(sc_planet)
+			var by_fleet: int = _views.dialog.answer_for_fleet_owner(sc_owner)
+			print("smoke: select combat map picks: planet %d -> %d, side %d's fleet -> %d" % [sc_planet, by_planet, sc_owner, by_fleet])
+			if by_planet < 0 or by_fleet < 0:
+				await host.smoke_fail("a click on the select-combat target's planet or fleet picks nothing")
+				return
 			# Panels locked while it waits (owner 2026-11-24): a side tab does nothing; Options opens
 			# over the window, MERGE RELOC. and DISTANCE greyed out.
 			_on_view_action("colonies")
@@ -7053,6 +7268,156 @@ func _smoke_native() -> void:
 			if not menu_shown or target < 0 or not asked or set_to != target or not cleared or not backed:
 				await host.smoke_fail("relocation from the system pane did not work")
 				return
+			game.request_game_quit()
+			return
+		if arg == "--galaxy-art":
+			# Owner, 2026-12-15: rendered stars, black holes and planets. Shots of the map, a black
+			# hole close up and a few systems, each rendered and then with the pictures.
+			var home := -1
+			var hole := -1
+			for st: Dictionary in galaxy.stars:
+				if home < 0 and int(st.get("label_owner", -1)) == int(galaxy.data.get("player", -2)):
+					home = int(st.id)
+				if hole < 0 and st.black_hole:
+					hole = int(st.id)
+			var picks := [home]
+			for st: Dictionary in galaxy.stars:
+				if picks.size() >= 4:
+					break
+				if not st.black_hole and int(st.id) != home and st.visited:
+					picks.append(int(st.id))
+			var menu: Control = _view("options_menu")
+			for look: bool in [true, false]:
+				# Chosen as the player does, from the Options menu's GALAXY LOOK (owner, 2026-12-15).
+				var pick: OptionButton = menu._look_pick
+				pick.select(0 if look else 1)
+				pick.item_selected.emit(0 if look else 1)
+				var saved: bool = bool(Themes.saved_value("galaxy", "rendered", true))
+				print("smoke: galaxy-art: look %s chosen in Options: galaxy %s, saved %s" % [look, galaxy.rendered, saved])
+				if galaxy.rendered != look or saved != look:
+					await host.smoke_fail("galaxy-art: the Options look switch did not take (galaxy %s, saved %s)" % [galaxy.rendered, saved])
+					return
+				var tag := "rendered" if look else "pictures"
+				await get_tree().create_timer(1.0).timeout
+				var star_bodies: int = galaxy.get_node("Stars").get_child_count()
+				if star_bodies != (galaxy.stars.size() if look else 0):
+					await host.smoke_fail("galaxy-art %s: %d star bodies for %d stars" % [tag, star_bodies, galaxy.stars.size()])
+					return
+				if shots != "":
+					await host.shot(shots + "/galaxy-art-map-%s.png" % tag)
+				var nebulae: Array = galaxy.data.get("nebulae", [])
+				if not nebulae.is_empty():
+					var tex: Texture2D = galaxy.art.texture("STARBG.LBX", int(nebulae[0].sprite))
+					var middle := Vector2(float(nebulae[0].x), float(nebulae[0].y))
+					if tex != null:
+						var sp: Dictionary = galaxy.art.sprite("STARBG.LBX", int(nebulae[0].sprite))
+						middle += sp.size * 0.5
+					galaxy.set_camera({"position": middle, "zoom": 1.5}) # the same view in both looks
+					await get_tree().create_timer(1.5).timeout
+					if shots != "":
+						await host.shot(shots + "/galaxy-art-nebula-%s.png" % tag)
+				if hole >= 0:
+					galaxy.focus(hole)
+					galaxy.zoom_by(6.0, get_viewport().get_visible_rect().size * 0.5)
+					await get_tree().create_timer(1.5).timeout
+					if shots != "":
+						await host.shot(shots + "/galaxy-art-hole-%s.png" % tag)
+				for star_id: int in picks:
+					_open_system(star_id)
+					await get_tree().create_timer(2.5).timeout
+					# Close in on the planets for the shot.
+					galaxy.zoom_by(3.0, galaxy.get_global_transform_with_canvas() * galaxy.star_position(star_id))
+					await get_tree().create_timer(1.0).timeout
+					var bodies := 0
+					for layer: Node in [galaxy.get_node("Orbits"), galaxy.get_node("OrbitsBack")]:
+						for child in layer.get_children():
+							bodies += 1 if child.name.begins_with("Planet") else 0
+					var globes := 0
+					for pl: Dictionary in galaxy.system.get("planets", []):
+						globes += 1 if int(pl.sprite) >= 0 else 0
+					if bodies != (globes if look else 0):
+						await host.smoke_fail("galaxy-art %s: star %d has %d globes for %d planets" % [tag, star_id, bodies, globes])
+						return
+					print("smoke: galaxy-art %s: star %d, %d planets, %d rendered" % [tag, star_id, galaxy.system.get("planets", []).size(), bodies])
+					# The system pane's planet pictures as globes too (owner, 2026-12-17), asteroids not.
+					var pane_globes := 0
+					var pane_planets := 0
+					for pl: Dictionary in galaxy.system.get("planets", []):
+						pane_planets += 1 if String(pl.get("type", "")) != "asteroids" else 0
+					for icon: Node in _view("system_pane").planets_box.find_children("*", "TextureRect", true, false):
+						pane_globes += 1 if icon.get_node_or_null("Globe") != null and icon.is_visible_in_tree() else 0
+					print("smoke: galaxy-art %s: star %d, system pane globes %d for %d planets" % [tag, star_id, pane_globes, pane_planets])
+					if pane_globes != (pane_planets if look else 0):
+						await host.smoke_fail("galaxy-art %s: star %d's system pane shows %d globes for %d planets" % [tag, star_id, pane_globes, pane_planets])
+						return
+					if shots != "":
+						await host.shot(shots + "/galaxy-art-system%d-%s.png" % [star_id, tag])
+					# The planet mark shows on hover only (owner, 2026-12-15), from the map or from the
+					# system pane's list: the pointer goes onto the first globe's row, the map must mark it.
+					for pl: Dictionary in galaxy.system.get("planets", []):
+						if int(pl.sprite) >= 0:
+							var row_rect: Rect2 = _view("system_pane").planet_row_rect(int(pl.planet))
+							var move := InputEventMouseMotion.new()
+							move.position = row_rect.get_center() * get_window().content_scale_factor
+							Input.parse_input_event(move)
+							await get_tree().create_timer(0.4).timeout
+							print("smoke: galaxy-art %s: row of planet %d hovered at %s, map marks %d" % [tag, int(pl.planet), row_rect, galaxy.hovered_planet])
+							if galaxy.hovered_planet != int(pl.planet):
+								await host.smoke_fail("galaxy-art: hovering planet %d's row did not mark it on the map" % int(pl.planet))
+								return
+							if shots != "":
+								await host.shot(shots + "/galaxy-art-system%d-%s-hover.png" % [star_id, tag])
+							var away := InputEventMouseMotion.new()
+							away.position = Vector2(4, 4)
+							Input.parse_input_event(away)
+							galaxy.hovered_planet = -1
+							break
+					galaxy.hide_system()
+					await get_tree().create_timer(0.5).timeout
+			menu._look_pick.select(0)
+			menu._look_pick.item_selected.emit(0) # back to the default for later runs
+			_on_view_action("options")
+			await get_tree().create_timer(1.2).timeout
+			var fit := menu.get_node("Fit") as ScrollContainer
+			if fit != null:
+				fit.ensure_control_visible(menu._look_pick)
+				await get_tree().create_timer(0.3).timeout
+			if shots != "":
+				await host.shot(shots + "/galaxy-art-options.png")
+			_on_view_action("options")
+			# The battle question's fleet rows light that empire's fleets in the open system: a glowing
+			# ellipse in its colour under each icon (owner, 2026-12-15; it was a white frame).
+			var alien := {}
+			for f: Dictionary in galaxy.fleets:
+				if int(f.owner) != int(galaxy.data.get("player", -1)) and int(f.get("star", -1)) >= 0:
+					alien = f
+					break
+			if not alien.is_empty():
+				_open_system(int(alien.star))
+				await get_tree().create_timer(2.5).timeout
+				galaxy.lit_owner = int(alien.owner)
+				galaxy.get_node("Fleets").queue_redraw()
+				await get_tree().create_timer(0.3).timeout
+				if shots != "":
+					await host.shot(shots + "/galaxy-art-fleet-lit.png")
+				galaxy.lit_owner = -1
+				galaxy.hide_system()
+			print("smoke: galaxy-art: lit fleet of owner %d at star %d" % [int(alien.get("owner", -1)), int(alien.get("star", -1))])
+			# The open fleet's mark: an ellipse under its icon in its owner's colour (owner, 2026-12-16).
+			var own := {}
+			for f: Dictionary in galaxy.fleets:
+				if int(f.owner) == int(galaxy.data.get("player", -1)):
+					own = f
+					break
+			if not own.is_empty():
+				galaxy.focus_point(galaxy.star_position(int(own.get("star", 0))) if int(own.get("star", -1)) >= 0 else Vector2(float(own.get("x", 0)), float(own.get("y", 0))))
+				galaxy.selected_fleet = int(own.ship)
+				galaxy.get_node("Fleets").queue_redraw()
+				await get_tree().create_timer(0.6).timeout
+				if shots != "":
+					await host.shot(shots + "/galaxy-art-fleet-selected.png")
+				galaxy.selected_fleet = -1
+			print("smoke: galaxy-art: black hole %d, systems %s" % [hole, picks])
 			game.request_game_quit()
 			return
 		if arg == "--measure":
@@ -8045,14 +8410,26 @@ func _smoke_colony(pane: Control, shots: String) -> bool:
 		await get_tree().create_timer(0.1).timeout
 		waited += 0.1
 	await get_tree().create_timer(0.8).timeout
+	# A building the pane lists: one not queued already (the options include queued ones, which the
+	# pane hides; 2026-12-07, save 5's Justa I had its only one, Pleasure Dome, queued, and the step
+	# queued it twice, so it never came back to the list). None left: a plain unit (freighters or a
+	# spy) for Cancel and OK, and the list check the other way round. Not trade goods or housing: an item after them makes
+	# the game ask to delete them (Handle_Queue_Blockers), which the design step below would meet.
 	var pick := -1
 	for item: Dictionary in build.options.buildings:
-		if int(item.id) > 0:
+		if int(item.id) > 0 and not build._queued(int(item.id)):
 			pick = int(item.id)
 			break
+	var building_pick := pick != -1
+	if not building_pick:
+		for want in [-15, -7]: # COLONY_PRODUCTION_FREIGHTERS, COLONY_PRODUCTION_SPY
+			if build.options.units.any(func(u: Dictionary) -> bool: return int(u.get("id", 0)) == want):
+				pick = want
+				break
+		print("smoke: build pane: every building is queued already; adding unit %d" % pick)
 	print("smoke: build pane: %d buildings, %d units, queue %s, auto %s; adding %d" % [build.options.buildings.size(),
 		build.options.units.size(), build.options.queue.map(func(q: Dictionary) -> String: return q.name), build.options.auto, pick])
-	if pick < 0 or build.options.units.is_empty():
+	if pick == -1 or build.options.units.is_empty():
 		await host.smoke_fail("the build pane offered nothing")
 		return false
 	# Beside the colony pane at its real width (owner, 2026-11-19: the build list sat over it).
@@ -8097,28 +8474,48 @@ func _smoke_colony(pane: Control, shots: String) -> bool:
 		await get_tree().create_timer(0.1).timeout
 		waited += 0.1
 	await get_tree().create_timer(0.6).timeout
-	build._add(pick)
 	# A building queued leaves the BUILDINGS list; taken off the queue it comes back (owner,
-	# 2026-11-19: the same building could be queued again and again).
+	# 2026-11-19: the same building could be queued again and again). Every building queued already:
+	# the other way round, one of the queued ones taken off (back in the list), then queued again.
+	var check := pick
+	if not building_pick:
+		check = -1
+		for q: Dictionary in build._queue:
+			if build.options.buildings.any(func(o: Dictionary) -> bool: return int(o.get("id", 0)) == int(q.id) and int(q.id) > 0):
+				check = int(q.id)
+				break
 	var listed := func() -> bool:
 		for b in build.items_box.get_children():
-			if b is Button and not b.is_queued_for_deletion() and (b as Button).text == String(build._names.get(pick, {}).get("name", "")):
+			if b is Button and not b.is_queued_for_deletion() and (b as Button).text == String(build._names.get(check, {}).get("name", "")):
 				return true
 		return false
+	var slot_of := func() -> int:
+		for slot in build._queue.size():
+			if int(build._queue[slot].id) == check:
+				return slot
+		return build._queue.size() - 1
 	# The lists are rebuilt (the old buttons freed at the frame's end): checked a few frames on,
 	# and the item taken off by its own slot.
-	for i in 3:
-		await get_tree().process_frame
-	var hidden_after_add: bool = pick in [build.HOUSING, build.TRADE_GOODS] or not listed.call()
-	var queued_slot: int = build._queue.size() - 1
-	for slot in build._queue.size():
-		if int(build._queue[slot].id) == pick:
-			queued_slot = slot
-	build._delete(queued_slot)
-	for i in 3:
-		await get_tree().process_frame
-	var back_after_delete: bool = listed.call()
-	print("smoke: build list: building %d hidden once queued %s, back once removed %s" % [pick, hidden_after_add, back_after_delete])
+	var hidden_after_add := true
+	var back_after_delete := true
+	if check != -1:
+		if building_pick:
+			build._add(check)
+			for i in 3:
+				await get_tree().process_frame
+			hidden_after_add = not listed.call()
+		build._delete(slot_of.call())
+		for i in 3:
+			await get_tree().process_frame
+		back_after_delete = listed.call()
+		if not building_pick:
+			build._add(check) # queued again (at the end), as the save had it
+			for i in 3:
+				await get_tree().process_frame
+			hidden_after_add = not listed.call()
+		print("smoke: build list: building %d hidden once queued %s, back once removed %s" % [check, hidden_after_add, back_after_delete])
+	else:
+		print("smoke: build list: no building to check (none offered or queued)")
 	if not back_after_delete:
 		print("smoke: build list debug: queue %s; listed %s; option ids %s" % [build._queue.map(func(q: Dictionary) -> int: return int(q.id)),
 			build.items_box.get_children().filter(func(b: Node) -> bool: return b is Button and not b.is_queued_for_deletion()).map(func(b: Node) -> String: return (b as Button).text),
@@ -12469,9 +12866,52 @@ func _smoke_combat(shots: String) -> bool:
 			print("smoke: layout %s: target card %s%s" % [layout_name, card_rect, " overlaps a panel" if card_clash else ""])
 			if shots != "":
 				await host.shot(shots + "/combat-layout-%s-target.png" % layout_name)
+			# The battle's Options over every panel in this layout (owner, 2026-12-15: it slid in behind).
+			view._open_options()
+			await get_tree().create_timer(0.6).timeout
+			# Three layers (owner, 2026-12-17): the tab, the bar and the frame's joints over the flyout,
+			# the flyout over every other panel.
+			var top_four: Array = view.get_children().slice(view.get_child_count() - 4)
+			var on_top: bool = top_four == [view._options_panel, view._options_tab, view._timeline, view._frame_overlay]
+			print("smoke: layout %s: options on top %s" % [layout_name, on_top])
+			if not on_top:
+				print("smoke: FAILED: the battle's Options flyout is not under its tab and over the other panels in the %s layout: %s" % [layout_name, top_four])
+			# The buttons as the owner laid them out (2026-12-17).
+			var rows_seen := []
+			var home: VBoxContainer = {"clear": view._actions_rows, "bridge": view._bridge_rows, "console": view._console_buttons}[layout_name]
+			for row: Node in home.get_children():
+				if (row as Control).visible:
+					rows_seen.append(row.get_children().map(func(b: Button) -> String: return b.text))
+			var destruct_home: Node = view._order_buttons.self_destruct.get_parent()
+			print("smoke: layout %s: buttons %s, Self-Destruct in %s" % [layout_name, rows_seen, destruct_home.get_parent().name if destruct_home else "nothing"])
+			if layout_name == "bridge":
+				var map_w: float = view._minimap.size.x
+				var card_w: float = view._bridge_card.size.x
+				print("smoke: layout bridge: map %.0f wide, card %.0f" % [map_w, card_w])
+				if absf(map_w - card_w) > 1.0:
+					print("smoke: FAILED: the Bridge's map pocket (%.0f) is not the card's width (%.0f)" % [map_w, card_w])
+			if shots != "":
+				await host.shot(shots + "/combat-layout-%s-options.png" % layout_name)
+			view._close_options()
+			await get_tree().create_timer(0.4).timeout
 			view._hover_ship = -1
 			view._place_card()
 			if layout_name == "console":
+				# One frame height whatever ship acts (owner, 2026-12-17: it jumped between hulls).
+				var acting_before: int = int(view.state.get("ship", -1))
+				var heights := {}
+				for i in view._ships_list().size():
+					if view._alive(view._ship(i)) and view._mine(view._ship(i)):
+						view.state["ship"] = i
+						view._refresh_console()
+						await get_tree().process_frame
+						await get_tree().process_frame
+						heights[roundi(view._console.size.y)] = true
+				view.state["ship"] = acting_before
+				view._refresh_console()
+				print("smoke: layout console: frame heights over the player's ships %s" % [heights.keys()])
+				if heights.size() > 1:
+					bad.append("the console's height changes with the acting ship")
 				# The console's hover area holds the last ship pointed at (owner 2026-11-24).
 				var held: bool = view._card_box.visible and view._card_box.get_parent() == view._console_hover and view._card_title.text != ""
 				print("smoke: layout console: hover area %s (%s)" % ["holds the last ship" if held else "EMPTY", view._card_title.text])
@@ -12481,6 +12921,15 @@ func _smoke_combat(shots: String) -> bool:
 				print("smoke: FAILED: the %s layout's panels collide" % layout_name)
 			if "--keep-layout" not in OS.get_cmdline_user_args():
 				view._set_battle_layout(before) # the saved setting as it was
+	# A planet's initiative chip as its globe (owner, 2026-12-17: it still showed the old picture).
+	var chip_globes := 0
+	for rect: Node in view._timeline_row.find_children("*", "TextureRect", true, false):
+		if rect.get_node_or_null("Globe") != null:
+			chip_globes += 1
+	var planets_in_battle: int = view._ships_list().filter(func(sh: Dictionary) -> bool: return bool(sh.get("planet", false))).size()
+	print("smoke: combat initiative chips as globes %d (planets in the battle %d)" % [chip_globes, planets_in_battle])
+	if planets_in_battle > 0 and chip_globes == 0 and preload("galaxy/globe.gd").rendered_look():
+		print("smoke: FAILED: the planet's initiative chip shows its old picture")
 	# The planet under the pointer: its defences still standing and its people (owner 2026-11-23).
 	var planet_scan: Dictionary = view._ship(0).get("scan", {})
 	if planet_scan.has("colony"):
@@ -12565,7 +13014,7 @@ func _smoke_combat(shots: String) -> bool:
 				if enemy < 0 or view._center(s6).distance_to(view._center(ship)) < view._center(view._ship(enemy)).distance_to(view._center(ship)):
 					enemy = int(s6.i)
 		if enemy >= 0:
-			var on_enemy: Vector2 = view._to_screen(view._ships[enemy].shown)
+			var on_enemy: Vector2 = view._to_screen(view._ships[enemy].shown) * get_window().content_scale_factor # window pixels
 			Input.warp_mouse(on_enemy)
 			var hover := InputEventMouseMotion.new()
 			hover.position = on_enemy
@@ -12590,7 +13039,7 @@ func _smoke_combat(shots: String) -> bool:
 				await host.shot(shots + "/combat-scan.png")
 			# A right click on the scan's first weapon: its help (served while the battle waits).
 			if view._scan_body.get_child_count() > 0:
-				var row_at: Vector2 = (view._scan_body.get_child(0) as Control).get_global_rect().get_center()
+				var row_at: Vector2 = (view._scan_body.get_child(0) as Control).get_global_rect().get_center() * get_window().content_scale_factor
 				for pressed in [true, false]:
 					var rc := InputEventMouseButton.new()
 					rc.button_index = MOUSE_BUTTON_RIGHT
@@ -12603,7 +13052,7 @@ func _smoke_combat(shots: String) -> bool:
 				if shots != "":
 					await host.shot(shots + "/combat-scan-help.png")
 				# A click elsewhere closes the help popup, as a player's would.
-				var away := Vector2(view.size.x * 0.5, view.size.y * 0.55)
+				var away := Vector2(view.size.x * 0.5, view.size.y * 0.55) * get_window().content_scale_factor
 				for pressed in [true, false]:
 					var lc := InputEventMouseButton.new()
 					lc.button_index = MOUSE_BUTTON_LEFT
@@ -12615,7 +13064,7 @@ func _smoke_combat(shots: String) -> bool:
 				await get_tree().create_timer(0.2).timeout
 			view._hide_scan()
 			# The initiative bar scrolls (owner 2026-11-22): a wheel notch over it, as a player does it.
-			var bar_at: Vector2 = view._tl_scroll.get_global_rect().get_center()
+			var bar_at: Vector2 = view._tl_scroll.get_global_rect().get_center() * get_window().content_scale_factor
 			var scroll_before: int = view._tl_scroll.scroll_horizontal
 			for pressed in [true, false]:
 				var wheel := InputEventMouseButton.new()
@@ -12631,7 +13080,7 @@ func _smoke_combat(shots: String) -> bool:
 			await get_tree().process_frame
 			# Its right arrow, clicked as a player clicks it.
 			var arrow_button: Control = view._tl_scroll.get_parent().get_child(view._tl_scroll.get_index() + 1)
-			var arrow_at: Vector2 = arrow_button.get_global_rect().get_center()
+			var arrow_at: Vector2 = arrow_button.get_global_rect().get_center() * get_window().content_scale_factor
 			for pressed in [true, false]:
 				var click := InputEventMouseButton.new()
 				click.button_index = MOUSE_BUTTON_LEFT
@@ -12684,7 +13133,11 @@ func _smoke_combat(shots: String) -> bool:
 				await _smoke_effects_gallery(view, int(ship.i), enemy, shots)
 		# As a player does it: the pointer onto the square, then a left click (real input events).
 		var square := Vector2i(best / 1000, best % 1000)
-		var at: Vector2 = view._to_screen(view._square_center(square, ship))
+		# The view's point in the interface's units; input events come in window pixels, so at an
+		# interface scale other than 1 (the automatic scale on a window narrower than the panes need,
+		# 2026-12-18) the click must be scaled, or it lands a square off ("the move did not land").
+		var at: Vector2 = view._to_screen(view._square_center(square, ship)) * get_window().content_scale_factor
+		print("smoke: interface scale %.3f" % get_window().content_scale_factor)
 		Input.warp_mouse(at)
 		var motion := InputEventMouseMotion.new()
 		motion.position = at
@@ -13884,7 +14337,8 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 		[{"kind": "blast", "ship": enemy, "type": 4}, 0.5],
 		[{"kind": "lightning", "ship": enemy}, 0.3],
 		[{"kind": "retreat", "ship": enemy}, 0.6],
-		[{"kind": "teleport", "ship": enemy, "x0": int(view._ship(enemy).get("x", 0)) - 3, "y0": int(view._ship(enemy).get("y", 0))}, 0.35],
+		[{"kind": "teleport", "ship": enemy, "x0": int(view._ship(enemy).get("x", 0)), "y0": int(view._ship(enemy).get("y", 0)),
+			"x1": int(view._ship(enemy).get("x", 0)) - 3, "y1": int(view._ship(enemy).get("y", 0))}, 0.35],
 		[{"kind": "cloak", "ship": enemy, "kind_": 1}, 0.9],
 		[{"kind": "cloak", "ship": enemy, "kind_": 4}, 2.0],
 		[{"kind": "blast", "ship": enemy, "type": 3}, 0.12],
@@ -13924,6 +14378,22 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 			await get_tree().process_frame
 		await host.shot(shots + "/gallery-%02d-%s%s.png" % [n, String(event.kind), ("-%d" % int(event.get("type", 0))) if event.has("type") else ""])
 		n += 1
+		if String(event.kind) == "teleport" and not effect.is_empty():
+			# Item 83 (owner, 2026-12-18: the ship just appeared at its new place): halfway, a picture
+			# at each place and the ship itself hidden; once formed, the ship at its new place.
+			var ghosts := (effect.parts as Array).filter(func(p: Dictionary) -> bool: return String(p.type) == "ghost").size()
+			var hidden: bool = view._ship_effect_look(enemy).a == 0.0
+			effect.t = float(effect.life) + 0.01
+			var e: Dictionary = view._ships[enemy]
+			view._hold_teleport(enemy, e)
+			var dest: Vector2 = view._teleports.get(enemy, {}).get("dest", Vector2.INF)
+			var placed: bool = (e.shown as Vector2).is_equal_approx(dest)
+			print("smoke: gallery: teleport pictures %d, ship hidden while forming %s, put at its new place after %s" % [ghosts, hidden, placed])
+			if ghosts != 2 or not hidden or not placed:
+				print("smoke: FAILED: the teleport didn't dissolve and form at both places (item 83)")
+				return
+			view._teleports.erase(enemy)
+			e.shown = e.goal
 	# The officer's cry (sound 0x21, owner 2026-11-23): with an explosion, and with the drive blast
 	# that follows a drive-core death.
 	for pair: Array in [[{"kind": "destroyed", "ship": enemy, "death": 1, "size": 2, "officer_sound": true}, {}],
@@ -13949,12 +14419,19 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 	view._effects.clear()
 	view._gone.clear()
 	# The lasting looks, set on the enemy in the shown state.
-	for look in ["stasis", "webbed", "black_hole", "absorbing", "tractor"]:
+	for look in ["stasis", "webbed", "black_hole", "absorbing", "tractor", "phased", "cloaked", "cloaked-own"]:
 		var st: Dictionary = view.state
 		var ship: Dictionary = view._ship(enemy)
 		var keep := ship.duplicate()
+		var keep_mine_status = view._ship(mine).get("special_status")
 		if look == "tractor":
 			view._ship(mine)["tractor"] = enemy
+		elif look == "phased":
+			ship["special_status"] = 4 # the Phasing Cloak: an outline on the player's turn (owner 2026-12-18)
+		elif look == "cloaked":
+			ship["special_status"] = 1 # the Cloaking Device: darkened, shimmering
+		elif look == "cloaked-own":
+			view._ship(mine)["special_status"] = 1 # the player's own: lighter (owner 2026-12-19)
 		else:
 			ship[look] = true
 		for part in [["stasis", "cmbtsfx.lbx!shield"], ["webbed", "cmbtsfx.lbx!glass=web"], ["black_hole", "cmbtsfx.lbx!glass=bhg"]]:
@@ -13963,11 +14440,58 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 			await get_tree().create_timer(0.1).timeout
 		await host.shot(shots + "/gallery-%02d-lasting-%s.png" % [n, look])
 		n += 1
+		if look == "phased":
+			var e: Dictionary = view._ships[enemy]
+			var outlined := float((e.sprite.material as ShaderMaterial).get_shader_parameter("outline_only")) > 0.5
+			print("smoke: gallery: phased enemy on the player's turn: outline %s, shown %s (my turn %s)" % [outlined, e.sprite.self_modulate.a > 0.0, view._phased_shown()])
+			if view._phased_shown() and (not outlined or e.sprite.self_modulate.a <= 0.0):
+				print("smoke: FAILED: a phased-out ship wasn't drawn as an outline on the player's turn")
+			# Item 98: on the enemy's turn (the phased enemy acting) nothing marks its place. First the
+			# control: on the player's turn the pointer on it picks it.
+			view.warp_mouse(view._to_screen(e.shown))
+			view._update_hover()
+			var picked_shown: bool = view._hover_ship == enemy
+			# Then its own turn.
+			var keep_acting = view.state.get("ship")
+			var keep_hotseat = view.state.get("hotseat")
+			view.state["ship"] = enemy
+			view.state["hotseat"] = false
+			view._always_health = true
+			for i in 3:
+				await get_tree().process_frame
+			var unseen: bool = view._unseen(enemy)
+			var hidden: bool = e.sprite.self_modulate.a == 0.0
+			view.warp_mouse(view._to_screen(e.shown))
+			view._update_hover()
+			var picked_unseen: bool = view._hover_ship == enemy
+			print("smoke: gallery: phased enemy on its own turn: unseen %s, hidden %s, hover picks it %s (on the player's turn %s)" % [unseen, hidden, picked_unseen, picked_shown])
+			if not unseen or not hidden or picked_unseen or not picked_shown:
+				print("smoke: FAILED: a phased-out enemy's place shows on its turn (item 98)")
+			view._always_health = bool(view._load_setting("always_show_health", false))
+			view.state["ship"] = keep_acting
+			if keep_hotseat == null:
+				view.state.erase("hotseat")
+			else:
+				view.state["hotseat"] = keep_hotseat
 		for k in ship.keys():
 			if not keep.has(k):
 				ship.erase(k)
 		for k in keep.keys():
 			ship[k] = keep[k]
+		if look == "cloaked":
+			var dark_enemy := float((view._ships[enemy].sprite.material as ShaderMaterial).get_shader_parameter("darkness"))
+			print("smoke: gallery: enemy cloaked ship darkness %.1f" % dark_enemy)
+			if absf(dark_enemy - 6.0) > 0.01:
+				print("smoke: FAILED: the enemy's cloaked ship isn't at the original's darkness 6")
+		if look == "cloaked-own":
+			var dark_own := float((view._ships[mine].sprite.material as ShaderMaterial).get_shader_parameter("darkness"))
+			print("smoke: gallery: own cloaked ship darkness %.1f (enemy's 6)" % dark_own)
+			if absf(dark_own - view.OWN_CLOAK_DARKNESS) > 0.01:
+				print("smoke: FAILED: the player's own cloaked ship isn't drawn lighter")
+			if keep_mine_status == null:
+				view._ship(mine).erase("special_status")
+			else:
+				view._ship(mine)["special_status"] = keep_mine_status
 		view._ship(mine).erase("tractor")
 	view.smoke_hold = false
 	view._zoom = keep_zoom

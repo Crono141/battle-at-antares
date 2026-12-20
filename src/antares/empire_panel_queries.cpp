@@ -165,10 +165,6 @@ namespace antares::commands::internal {
             if (!args.Int("leader", &leader) || !Players_Leader(leader, out)) {
                 return;
             }
-            if (MOX::leaders[leader].status == 4) {
-                out.Fail("refused", "a leader for hire is not hired");
-                return;
-            }
             s_officer_tab tab(MOX::leaders[leader].type);
             char format[200];
             char text[200];

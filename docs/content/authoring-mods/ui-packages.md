@@ -150,7 +150,11 @@ The views ask the theme for these type variations: `Pane`, `Row`, `RowOpen`, `Sl
 (`PanelContainer`); `SlotButton` (the bar's figures), `SideTab` (the right edge's tabs) and
 `Toggle` (`Button`); `Heading`, `Name`, `Dim` and `Section` (`Label`). An armed button (a pressed
 toggle) letters in the button's `font_pressed_color`, glowing with the `Button` constant `glow`
-and colour `glow_color`. `packages/antares-ui/themes.gd` has the details;
+and colour `glow_color`. The leader star (a leader aboard a ship or fleet, with their level
+inside) takes the colours `fill_color`, `outline_color` and `font_color` (the level) of the theme
+type `LeaderStar`. A leader's portrait turns grey while they are on the way, and is then multiplied
+by `arriving_color` of the same type. A theme that leaves these out gets a gold star and a light
+grey. `packages/antares-ui/themes.gd` has the details;
 `packages/antares-ui-glass/theme.gd` is a short example made of `StyleBoxFlat`s.
 
 A theme reads its own files (images, fonts) as files, not as imported Godot resources:

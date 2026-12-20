@@ -2,6 +2,7 @@
 #include "antares/combat_native.h"
 
 #include "game/boarding.h"
+#include "game/cmbtai_stuck.h"
 
 namespace CMBTAI {
 
@@ -194,7 +195,11 @@ namespace CMBTAI {
 
                 int16_t last_target = -1;
                 int16_t weapon_idx = 0;
+                s_pass_state before; // Antares item 97: a pass that changes nothing (cmbtai_stuck.h)
                 do {
+                    const int16_t last_target_before = last_target; // the AI's own memory, part of the pass's input too
+                    before.Take(MOX::combat_data, sizeof(s_combat_data) * MAX_COMBAT_SHIPS, MOX::missile,
+                        MOX::missile != nullptr ? sizeof(s_missile) * MAX_COMBAT_FLYERS : 0, game_random::Get_Random_Seed());
                     int16_t weapon_id = ship->weapons[weapon_idx].weapon_id;
                     bool skip_fire = false;
                     bool advance_weapon = false;
@@ -284,6 +289,18 @@ namespace CMBTAI {
                     CMBTDRW1::Draw_Main_Combat_Screen();
                     RUSS::Mox_Sync_Update();
                     Ai_Stasis_Check(ship->owner);
+                    if (!advance_weapon && last_target == last_target_before &&
+                        before.Unchanged(MOX::combat_data, sizeof(s_combat_data) * MAX_COMBAT_SHIPS, MOX::missile,
+                            MOX::missile != nullptr ? sizeof(s_missile) * MAX_COMBAT_FLYERS : 0, game_random::Get_Random_Seed())) {
+                        // The same pass would run again forever (no weapon here may fire at the target
+                        // chosen): on to the next weapon.
+                        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                            "combat: auto ship %d: weapon %d (id %d) can't fire at %s %d, nothing changed: next weapon (item 97)",
+                            (int)MOX::cur_ship, (int)weapon_idx, (int)ship->weapons[weapon_idx].weapon_id,
+                            ship->target_type_flag == TARGET_TYPE_MISSILE ? "flyer" : "ship", (int)last_target);
+                        advance_weapon = true;
+                        ship->weapons[weapon_idx].active = -1; // passed over as the original passes over a skipped one
+                    }
                     if (advance_weapon) {
                         weapon_idx++;
                     }
