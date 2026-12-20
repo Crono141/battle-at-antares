@@ -11,8 +11,14 @@ extends "side_panel.gd"
 signal command(dict: Dictionary)
 ## The panel's width changed: the galaxy fits the space left of it again.
 signal width_changed
-## The star the galaxy marks (the shown system), or -1.
+## The star the galaxy marks (Colony Leaders: the shown system), or -1.
 signal star_marked(star: int)
+## The fleet the galaxy marks (Ship Officers: the shown fleet, by its first ship, boxed as the Fleets
+## panel's).
+signal fleet_marked(ship: int)
+## The fleet this panel marked is no longer shown: the galaxy unboxes it unless something else
+## has boxed a fleet since.
+signal fleet_unmarked(ship: int)
 
 const Themes := preload("../themes.gd")
 const WIDTH := 430.0
@@ -30,6 +36,7 @@ var place := 0 # the cycler's place
 var leaders: Array = []
 var picked := -1 # the picked leader
 var picked_ship := -1 # the picked warship (Ship Officers)
+var _marked_fleet := -1 # the fleet this panel boxed on the galaxy, or -1
 ## The fleet (its first ship) the Ship Officers tab opens on: the Fleets panel's fleet.
 var want_fleet := -1
 
@@ -143,6 +150,7 @@ func _ready() -> void:
 func open_panel(area: Rect2, at_star := -1) -> void:
 	var width := _wanted_width(area)
 	open_in(Rect2(area.end.x - width, area.position.y, width, area.size.y))
+	_marked_fleet = -1 # opening boxes the shown fleet again, even one this panel boxed before
 	_set_tab(tab, at_star)
 
 
@@ -243,8 +251,24 @@ func select_star(star: int) -> bool:
 
 func close() -> void:
 	if visible and not _closing:
-		star_marked.emit(-1)
+		_mark(-1, -1)
 	super.close()
+
+
+## What the galaxy marks: a system ringed, or a fleet boxed (one at a time). A fleet is boxed only
+## when the shown fleet changes, so a refresh leaves a fleet box opened since alone. Only a fleet
+## this panel boxed is unboxed; a fleet box opened beside Colony Leaders keeps its frame.
+func _mark(star: int, fleet: int) -> void:
+	star_marked.emit(star)
+	if fleet >= 0:
+		if fleet == _marked_fleet:
+			return
+		_marked_fleet = fleet
+		fleet_marked.emit(fleet)
+	elif _marked_fleet >= 0:
+		var was := _marked_fleet
+		_marked_fleet = -1
+		fleet_unmarked.emit(was)
 
 
 # ---- The place (top and cycler) ----
@@ -274,7 +298,7 @@ func _show_place() -> void:
 	if places.is_empty():
 		_place_label.text = "No colonies" if tab == "colony" else "No warships"
 		_system_view.show_system({}, {})
-		star_marked.emit(-1)
+		_mark(-1, -1)
 		_update_buttons()
 		return
 	var p: Dictionary = places[place]
@@ -285,7 +309,10 @@ func _show_place() -> void:
 		_place_label.text = "%s (%s, %s)" % [String(p.name), String(governor.get("card", {}).get("name", "")),
 			_turns(int(governor.eta))]
 	var star := int(p.get("star", -1))
-	star_marked.emit(star)
+	if tab == "ship":
+		_mark(-1, int(p.get("fleet", -1)))
+	else:
+		_mark(star, -1)
 	if tab == "colony" and star >= 0:
 		var star_entry: Dictionary = stars[star] if star < stars.size() else {}
 		command.emit({"verb": "query", "what": "system", "star": star, "_reply_to": "_on_system"})
