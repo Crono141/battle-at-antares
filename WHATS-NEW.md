@@ -1,49 +1,59 @@
-# Battle at Antares 1.0.0
+# Battle at Antares 1.1.0
 
-Multiplayer in the new interface. Network and hotseat games now play on the same galaxy map,
-panels and battles as single player, and online games find Orion2 Redone players too. With this,
-every part of Master of Orion II runs in the new interface.
+A new look for the galaxy, cloaked and teleporting ships in battle drawn as in the original, a
+battle that could freeze on Auto fixed, and many panel improvements from dafugg.
 
 You need your own Master of Orion II 1.31 (GOG or Steam). None of the original game's files are in
 these downloads.
 
 If you enjoy Battle at Antares, you can support it on [Ko-fi](https://ko-fi.com/crono141).
 
-## Multiplayer
+## Galaxy
 
-- **Online, LAN and hotseat games in the new interface:** hosting, joining, the race pick (custom
-  races too), loading a saved network game and picking your empire, all as native screens.
-- **The next-turn wait** shows every player with their status (turn ended, in combat, in a
-  meeting...) and a chat on the side. While you wait there's a pastime, **Iso Snake**, also on
-  the title screen under **PASTIMES**.
-- **Chat** between turns and during the turn, in conversations with one player or several.
-- **Battles between players** in the new battle view, and **meetings with another player** in the
-  native diplomacy room, with its music and a chat.
-- **Hotseat:** each player keeps their own view of the galaxy.
-- **Online play is on by default.** New installs use the community router that Orion2 Redone uses,
-  so Battle at Antares and Redone players see each other's games with no setup.
-- **Cross-play:** Battle at Antares can host or join a game with players on the classic interface
-  (Battle at Antares' `antares`, or a current Orion2 Redone build), as long as everyone has the
-  same rules. Battle at Antares now starts new players on **Basic** rules, as Redone does, so new
-  players of both can meet.
+- **Rendered galaxy:** stars, black holes, planets, nebulae and orbits are drawn by the graphics
+  card, so they stay sharp at any zoom and move: stars with coronas, black holes that bend the map
+  behind them, turning planets for each climate, drifting asteroid belts. Planets are drawn the
+  same way in the planet lists, the system pane, battles, the Leaders panel and the bombard window.
+  **Options > GALAXY LOOK** switches back to the original art.
+- **Bombing** shows fireballs.
+- **Selecting a battle:** click the planet or a fleet on the map to pick it; hovering one lights
+  its row.
 
-## Also new
+## Battles
 
-- **New defaults for new players:** full screen, Basic rules, and any HD art packs you have
-  installed switched on (once: a pack you switch off stays off). Your own settings are kept.
-- **Galaxy fleet icons** show the fleet's lead ship with its ship count and leader star.
-- **Battles:** aim lines show which weapons can fire at the target and say why the others can't;
-  each weapon's modifications are listed; hovering a missile or fighter stack shows its card.
-- **Panels:** the Colonies and Planets panels open on the system you were looking at and follow
-  the previous/next colony buttons; VIEW COLONY is remembered; spies can't be lost by moving too
-  many.
-- **New icons** on every platform.
+- **Cloaked ships** show as a dim, shimmering hull, as in the original, rather than vanishing. Your
+  own are a little brighter than the enemy's. **Phased-out ships** show as an outline on their
+  own side's turn and leave no trace for the other side: no camera move, map dot, initiative chip or
+  hover.
+- **Teleporting ships** fade out where they were and form where they arrive, in time with the
+  sound.
+- **Order buttons:** Retreat, Board, Scan and Self-Destruct as buttons in every battle layout, as
+  well as on the ring.
+- **Leader stars:** a ship with an officer shows a star with the officer's level on ships, fleets,
+  battles and portraits.
+
+## Panels
+
+- **Fleets:** with SUPPORT or COMBAT on, the arrows step only through fleets that have such ships; the ship strip fits five weapons and two specials; ships are drawn at their hull's size,
+  also in the Leaders panel and when selecting a battle.
+- **Leaders:** a leader on the way shows the turns left; a leader for hire can be dismissed; a ship
+  officer's fleet is marked on the map; the system and fleet cycler stays in one place.
+- **To-do list:** opens under TO DO on the first load and stays open across END TURN.
+- **Colony view:** defences sit in balanced rows, so in a smaller window the Build column stays on
+  screen. The smallest window allowed is a little wider (1118 pixels).
+- **Joints in the interface frame** are drawn as welded pipes in every direction.
 
 ## Fixed
 
-- A second colony base at the same star can be ordered in the same turn.
-- Rules fixes from Orion2 Redone: score modifiers kept after a government change, reserved ship
-  slots, Auto boarding, surrender and at-war farewells in network games.
+- **A battle could freeze when a ship was put on Auto** (its turn never ended, and turning Auto off
+  didn't help).
+- **Star bases and the other satellites** can be sold from the colony view.
+- **Help text** from the Basic, Improved and ICE rules showed stray "X13" markers in the middle of
+  sentences.
+- **Spy reports:** losses read as your own, and an assassinated spy is reported as serious.
+- **Setup:** importing the game files again from another copy (another language, say) replaces
+  every file that differs and removes the earlier copy's own, and translated copies start in their
+  own language.
 
 ## Known issues
 
@@ -61,20 +71,17 @@ If you enjoy Battle at Antares, you can support it on [Ko-fi](https://ko-fi.com/
 
 ## Updating
 
-**From 0.8 or 0.9:** the launcher offers the update itself (**Update** in its title). The Windows
-installer, the Windows and Linux archives and the AppImage install it and start again. The Flatpak
-and the Mac version open this page instead. Saves, settings and HD packs stay as they are; 0.9
-saves load in 1.0.
+**From 0.8 or later:** the launcher offers the update itself (**Update** in its title). The
+Windows installer, the Windows and Linux archives and the AppImage install it and start again. The
+Flatpak and the Mac version open this page instead. Saves, settings and HD packs stay as they are;
+1.0 saves load in 1.1.
 
-**Online play after updating:** the first time the 1.0 launcher starts, it adds the community
-router to your settings, unless you already set a router of your own. Nothing else in your
-settings is changed. To use another router, change it in the launcher, under **Settings > Common
-> Multiplayer**.
+**Network games** need everyone on the same version: 1.1 players can't join 1.0 games, and the
+other way round.
 
 **From 0.7 or earlier:** see the [0.8.0 release](https://github.com/Crono141/battle-at-antares/releases/tag/v0.8.0).
 
 ## Thanks
 
-To dafugg for the fleet icons, the battle aiming and weapon tables, and many panel fixes; and to
-the Orion2 Redone project (Serge Koval, Rocco and others) for the rules fixes, the multiplayer
-fixes that make cross-play work, and the community router.
+To dafugg for the leader stars, the Fleets and Leaders panel work, the to-do list fixes, the spy
+reports and the setup fixes; and to the Orion2 Redone project for the rules the game is built on.

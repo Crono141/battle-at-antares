@@ -11,11 +11,11 @@
 namespace antares {
     inline constexpr char PRODUCT_NAME[] = "Battle at Antares";
     inline constexpr uint32_t PRODUCT_VERSION_MAJOR = 1;
-    inline constexpr uint32_t PRODUCT_VERSION_MINOR = 0;
+    inline constexpr uint32_t PRODUCT_VERSION_MINOR = 1;
     inline constexpr uint32_t PRODUCT_VERSION_PATCH = 0;
-    inline constexpr char PRODUCT_VERSION[] = "1.0.0";
+    inline constexpr char PRODUCT_VERSION[] = "1.1.0";
     /** Shown on the main menu where the original prints "Version 2.00". */
-    inline constexpr char PRODUCT_VERSION_LABEL[] = "Antares 1.0.0";
+    inline constexpr char PRODUCT_VERSION_LABEL[] = "Antares 1.1.0";
     /** The network build string (D31): the router, the setup packets and the Lua network identity
      *  compare it, so Antares refuses Redone clients and other Antares versions at join. It was
      *  Redone's GAME_BUILD_DATE. Changes with every release, since rules can change between them. */
