@@ -366,7 +366,7 @@ func on_request(id: int, request: Dictionary) -> void:
 	if acting != _last_acting:
 		_last_acting = acting
 		var ship := _ship(acting)
-		if not ship.is_empty() and _camera_follow and not _on_screen(_center(ship)):
+		if not ship.is_empty() and _camera_follow and not _on_screen(_center(ship)) and not _unseen(acting): # item 98
 			_cam_goal = _center(ship) # not with the camera follow off (owner, 2026-12-17: it still jumped to a new ship)
 	_refresh_hud()
 	_marks.queue_redraw()
@@ -548,7 +548,7 @@ func _frame_enemy_fire(event: Dictionary) -> void:
 	if kind == "move":
 		actor = int(event.get("ship", -1))
 		var ship := _ship(actor)
-		if not _alive(ship) or not _ships.has(actor):
+		if not _alive(ship) or not _ships.has(actor) or _unseen(actor): # item 98: an unseen phased ship's move
 			return
 		var off := _center(ship) - Vector2(float(ship.get("x", 0)), float(ship.get("y", 0))) * 20.0
 		points = [Vector2(float(event.get("x0", 0)), float(event.get("y0", 0))) + off, Vector2(float(event.get("x1", 0)), float(event.get("y1", 0))) + off]
@@ -2024,7 +2024,7 @@ func _update_hover() -> void:
 			best = index
 			best_d = d
 	var stack := -1
-	if _chip_hover >= 0 and _ships.has(_chip_hover):
+	if _chip_hover >= 0 and _ships.has(_chip_hover) and not _unseen(_chip_hover):
 		best = _chip_hover # its initiative chip is under the pointer
 	else:
 		stack = _missile_at(world)
@@ -2999,7 +2999,7 @@ func _timeline_input(event: InputEvent, index: int) -> void:
 			_tl_press = button.global_position
 			_tl_dragged = false
 		else:
-			if not _tl_dragged and index >= 0 and _ships.has(index):
+			if not _tl_dragged and index >= 0 and _ships.has(index) and not _unseen(index): # item 98
 				_cam_goal = _ships[index].shown
 			_tl_press = Vector2.INF
 		accept_event()
@@ -5788,7 +5788,7 @@ func _draw_minimap() -> void:
 	var ships := _ships_list()
 	for i in ships.size():
 		var ship: Dictionary = ships[i]
-		if not _alive(ship):
+		if not _alive(ship) or _unseen(i): # item 98: nothing marks an unseen phased ship
 			continue
 		var p: Vector2 = at + _center(ship) * k
 		if bool(ship.get("planet", false)):

@@ -14430,7 +14430,7 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 			view.warp_mouse(view._to_screen(e.shown))
 			view._update_hover()
 			var picked_shown: bool = view._hover_ship == enemy
-			# Item 98: on the enemy's turn (the phased enemy acting) nothing marks its place.
+			# Then its own turn.
 			var keep_acting = view.state.get("ship")
 			var keep_hotseat = view.state.get("hotseat")
 			view.state["ship"] = enemy
