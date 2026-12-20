@@ -14425,6 +14425,33 @@ func _smoke_effects_gallery(view: Control, mine: int, enemy: int, shots: String)
 			print("smoke: gallery: phased enemy on the player's turn: outline %s, shown %s (my turn %s)" % [outlined, e.sprite.self_modulate.a > 0.0, view._phased_shown()])
 			if view._phased_shown() and (not outlined or e.sprite.self_modulate.a <= 0.0):
 				print("smoke: FAILED: a phased-out ship wasn't drawn as an outline on the player's turn")
+			# Item 98: on the enemy's turn (the phased enemy acting) nothing marks its place. First the
+			# control: on the player's turn the pointer on it picks it.
+			view.warp_mouse(view._to_screen(e.shown))
+			view._update_hover()
+			var picked_shown: bool = view._hover_ship == enemy
+			# Then its own turn.
+			var keep_acting = view.state.get("ship")
+			var keep_hotseat = view.state.get("hotseat")
+			view.state["ship"] = enemy
+			view.state["hotseat"] = false
+			view._always_health = true
+			for i in 3:
+				await get_tree().process_frame
+			var unseen: bool = view._unseen(enemy)
+			var hidden: bool = e.sprite.self_modulate.a == 0.0
+			view.warp_mouse(view._to_screen(e.shown))
+			view._update_hover()
+			var picked_unseen: bool = view._hover_ship == enemy
+			print("smoke: gallery: phased enemy on its own turn: unseen %s, hidden %s, hover picks it %s (on the player's turn %s)" % [unseen, hidden, picked_unseen, picked_shown])
+			if not unseen or not hidden or picked_unseen or not picked_shown:
+				print("smoke: FAILED: a phased-out enemy's place shows on its turn (item 98)")
+			view._always_health = bool(view._load_setting("always_show_health", false))
+			view.state["ship"] = keep_acting
+			if keep_hotseat == null:
+				view.state.erase("hotseat")
+			else:
+				view.state["hotseat"] = keep_hotseat
 		for k in ship.keys():
 			if not keep.has(k):
 				ship.erase(k)
