@@ -158,7 +158,8 @@ func show_races(answer: Dictionary) -> void:
 			if r.contact and not r.eliminated:
 				picked = int(r.player)
 				break
-	_bonuses.text = "BONUSES   %s %d%%   %s %d%%" % [String(answer.spy_bonus_label).strip_edges().trim_suffix(":"), int(answer.spy_bonus),
+	# Flat values with a sign, as the Races screen prints them (Redone 2.0.3, fdc68696).
+	_bonuses.text = "BONUSES   %s %+d   %s %+d" % [String(answer.spy_bonus_label).strip_edges().trim_suffix(":"), int(answer.spy_bonus),
 		String(answer.agent_bonus_label).strip_edges().trim_suffix(":"), int(answer.agent_bonus)]
 	_home_strip.setup(art, int(answer.get("spy_icon", -1)), int(answer.agents))
 	_show_home_count(int(answer.agents))
