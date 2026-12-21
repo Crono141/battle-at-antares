@@ -12,6 +12,8 @@ const GOLD := Color8(240, 214, 150)
 const DIM := Color8(170, 172, 180)
 const AMBER := Color8(255, 138, 28)
 const STEEL := Color8(118, 124, 140)
+const GOOD := Color(0.45, 0.9, 0.45)
+const BAD := Color(1.0, 0.4, 0.35)
 
 var _dir := ""
 
@@ -98,6 +100,13 @@ func build(dir: String) -> Dictionary:
 	_label(t, "Name", saira_bold, 19, GOLD)
 	_label(t, "Dim", saira, 15, DIM)
 	_label(t, "Section", saira_bold, 14, DIM)
+	t.set_color("good_color", "Label", GOOD)
+	t.set_color("bad_color", "Label", BAD)
+	# The build pane's detail box: its rows of figures, their room before the scroll bar, the line
+	# above the help text.
+	t.set_font_size("font_size", "Detail", 15)
+	t.set_constant("scroll_gap", "Detail", 8)
+	t.set_constant("divider", "Detail", 10)
 	t.set_color("font_color", "CheckButton", LIGHT)
 
 	return {

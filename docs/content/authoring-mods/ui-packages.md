@@ -157,6 +157,17 @@ by `arriving_color` of the same type. A theme that leaves these out gets a gold 
 grey. `packages/antares-ui/themes.gd` has the details;
 `packages/antares-ui-glass/theme.gd` is a short example made of `StyleBoxFlat`s.
 
+Some views also read these entries. A theme needn't set them: the views fall back to the values
+given here.
+
+| Entry | Type | Kind | What it is | Fallback |
+|---|---|---|---|---|
+| `good_color` | `Label` | colour | good news: a figure that goes up in the build pane's effects, a colony's good event | `Color(0.45, 0.9, 0.45)` |
+| `bad_color` | `Label` | colour | bad news: a figure that goes down in the build pane's effects, a colony's bad event or blockade, a shrinking population, a shortage, a deficit | `Color(1.0, 0.4, 0.35)` |
+| `font_size` | `Detail` | font size | the build pane's detail box: its rows of figures (cost, build time, what an item would change) | 15 |
+| `scroll_gap` | `Detail` | constant | the room between a detail row's right-aligned figure and the scroll bar, while the bar shows | 8 |
+| `divider` | `Detail` | constant | the height of the line between the detail box's figures and the help text | 10 |
+
 A theme reads its own files (images, fonts) as files, not as imported Godot resources:
 `Image.load_from_file()` and `FontFile.load_dynamic_font()` on paths under `dir`. So a plain zip
 of the folder works, with no Godot export. The chrome theme's metal is cut from the player's own
