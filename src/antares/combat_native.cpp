@@ -311,12 +311,30 @@ namespace antares::combat {
                 scan.Int("speed", ship.combat_speed_base);
                 scan.Str("crew", Utf8(CMBTDRW1::Crew_Quality_String(ship.crew_quality), 60));
             }
-            scan.Str("shield", Utf8(TECHDATA::shields[ship.shield_type].name, 40));
+            // The shield row reads a *building* name when the slot holds a building id: a planet's
+            // shield_type carries the building id of its planetary shield (this crash's save: the
+            // Radiation Shield, 28), and the legacy HUD draws those the same way (shield_type >= 10
+            // -> TECHDATA::buildings, cmbtdrw1.cpp). Indexing the six-entry shield table with one
+            // read 1.4 KB past it and handed the garbage it found there to Utf8, which crashed in
+            // strnlen when a native battle opened at that colony (owner, 2026-12-23: EXC_BAD_ACCESS
+            // at 0x20, four reports, one stack). Both lookups are bounded here, as the hull is a
+            // line above.
+            const int16_t shield_slot = ship.shield_type;
+            const bool shield_is_building = shield_slot >= 10 && shield_slot < BUILDING_COUNT;
+            const int16_t shield_index = SDL_clamp((int32_t)shield_slot, 0, SHIELD_COUNT - 1);
+            if (shield_slot >= SHIELD_COUNT) {
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: ship %d (%s) shield slot %d is %s '%s'",
+                    (int)i, ship.name, (int)shield_slot, shield_is_building ? "building" : "out of range",
+                    shield_is_building ? TECHDATA::buildings[shield_slot].name : "");
+            }
+            scan.Str("shield", Utf8(shield_is_building ? TECHDATA::buildings[shield_slot].name
+                                                       : TECHDATA::shields[shield_index].name, 40));
             scan.Str("computer", Utf8(TECHDATA::computers[ship.computer_type].name, 40));
             scan.Str("armor", Utf8(TECHDATA::armor[ship.armor_type].name, 40));
             // Each part's help record (the right click, as the design panel's).
             s_out help = scan.Add_Object("help");
-            help.Int("shield", TECHDATA::shields[ship.shield_type].tech_app_id);
+            help.Int("shield", shield_is_building ? TECHDATA::buildings[shield_slot].tech_app
+                                                  : TECHDATA::shields[shield_index].tech_app_id);
             help.Int("computer", TECHDATA::computers[ship.computer_type].tech_app_id);
             help.Int("armor", TECHDATA::armor[ship.armor_type].tech_app_id);
             if (!planet) {
